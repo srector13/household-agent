@@ -94,6 +94,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # The widgets fetch from the brain themselves, usually plain http://host:8080 on the tailnet.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Second Brain's widgets read your day from your brain server on your home network or tailnet.
 
   # Screenshot tests: drive the app against a real brain (see .github/workflows/ios.yml).
   SecondBrainUITests:

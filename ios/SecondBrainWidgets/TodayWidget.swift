@@ -26,6 +26,19 @@ enum WidgetStore {
         }
         return UserDefaults.standard.string(forKey: key)
     }
+
+    /// The last day that loaded, shown (marked offline) when the brain can't be reached.
+    static func save(_ data: WidgetData) {
+        let enc = JSONEncoder()
+        if let d = try? enc.encode(data) { UserDefaults.standard.set(d, forKey: "last") }
+    }
+
+    static func last() -> WidgetData? {
+        guard let d = UserDefaults.standard.data(forKey: "last"),
+              let w = try? BrainAPI.decoder.decode(WidgetData.self, from: d) else { return nil }
+        // Only today's: yesterday's schedule would be wrong.
+        return w.date == BrainDate.dayString(Date()) ? w : nil
+    }
 }
 
 /// Ticks a reminder off right from the widget (yours or Second Brain's).
@@ -62,6 +75,7 @@ struct DayEntry: WidgetKit.TimelineEntry {
     var data: WidgetData?
     var connection: String?
     var problem: Problem?
+    var detail: String?
 
     enum Problem { case setup, offline }
 
@@ -112,9 +126,14 @@ struct DayProvider: AppIntentTimelineProvider {
         }
         do {
             let data = try await BrainAPI(config: cfg).widget()
+            WidgetStore.save(data)
             return DayEntry(date: Date(), data: data, connection: code, problem: nil)
         } catch {
-            return DayEntry(date: Date(), data: nil, connection: code, problem: .offline)
+            var why = error.localizedDescription
+            if case BrainError.server(let status, _) = error, status == 404 {
+                why = "Your brain is too old for widgets. Update it on the Mac."
+            }
+            return DayEntry(date: Date(), data: WidgetStore.last(), connection: code, problem: .offline, detail: why)
         }
     }
 }
@@ -215,6 +234,21 @@ private struct SectionTitle: View {
         }
         .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
         .widgetAccentable()
+    }
+}
+
+/// Couldn't reach the brain and nothing cached from today: say so instead of "all clear".
+private struct OfflineView: View {
+    let detail: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: "wifi.exclamationmark").font(.title2).foregroundStyle(.orange)
+            Text("Can't reach your brain").font(.headline)
+            Text(detail ?? "Check that the brain is running and your phone is on your network or tailnet.")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -348,6 +382,8 @@ struct TodayWidgetView: View {
     var body: some View {
         if entry.problem == .setup {
             if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+        } else if entry.problem == .offline && entry.data == nil {
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView(detail: entry.detail) }
         } else {
             switch family {
             case .accessoryInline: inline
@@ -488,6 +524,8 @@ struct TodosWidgetView: View {
     var body: some View {
         if entry.problem == .setup {
             if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+        } else if entry.problem == .offline && entry.data == nil {
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView(detail: entry.detail) }
         } else if family == .accessoryRectangular {
             VStack(alignment: .leading, spacing: 1) {
                 Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s")").font(.headline).widgetAccentable()
@@ -543,6 +581,8 @@ struct UpNextView: View {
     var body: some View {
         if entry.problem == .setup {
             if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+        } else if entry.problem == .offline && entry.data == nil {
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView(detail: entry.detail) }
         } else if family == .accessoryRectangular {
             NextCard(e: entry.data?.next, now: entry.date)
                 .frame(maxWidth: .infinity, alignment: .leading)
