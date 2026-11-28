@@ -81,8 +81,8 @@ struct WidgetSetupView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Today on your Home Screen").font(.title3.bold())
-                    Text("Your next events and reminders, with circles you can tick right from the widget.")
+                    Text("Your day on the Home Screen").font(.title3.bold())
+                    Text("Three widgets: Today (what's next, the schedule and your to-dos), To-Dos (a checklist you can tick right from the widget) and Up Next (a countdown to your next event). Lock Screen sizes too.")
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -99,8 +99,8 @@ struct WidgetSetupView: View {
             }
             Section("How to Add It") {
                 Label("Touch and hold the Home Screen, tap Edit, then Add Widget.", systemImage: "1.circle")
-                Label("Pick Second Brain → Today, in any size.", systemImage: "2.circle")
-                Label("Touch and hold the widget, tap Edit Widget, and paste the code.", systemImage: "3.circle")
+                Label("Pick Second Brain → Today, To-Dos or Up Next, in any size.", systemImage: "2.circle")
+                Label("Touch and hold the widget, tap Edit Widget, and paste the code. Do it once; your other Second Brain widgets pick it up.", systemImage: "3.circle")
             }
         }
         .listStyle(.insetGrouped)

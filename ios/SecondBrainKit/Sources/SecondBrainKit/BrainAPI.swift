@@ -283,6 +283,8 @@ public final class BrainAPI: @unchecked Sendable {
     /// One day's timeline; `day` is "YYYY-MM-DD" (nil = today on the brain's clock).
     public func timeline(day: String? = nil) async throws -> Timeline { try await get("/api/v1/timeline", query: ["day": day]) }
 
+    public func widget() async throws -> WidgetData { try await get("/api/v1/widget") }
+
     public func sources() async throws -> Sources { try await get("/api/v1/sources") }
 
     /// kind: "calendar" | "list". Second Brain's own calendars and lists stay shown.

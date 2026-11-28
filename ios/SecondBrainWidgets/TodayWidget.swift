@@ -3,17 +3,32 @@ import SecondBrainKit
 import SwiftUI
 import WidgetKit
 
-// MARK: - Configuration
+// MARK: - Connection
 
 struct TodayWidgetConfig: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Today"
-    static var description = IntentDescription("What's next on your timeline.")
+    static var title: LocalizedStringResource = "Second Brain"
+    static var description = IntentDescription("Your day from Second Brain.")
 
-    @Parameter(title: "Connection code", description: "Copy it in Second Brain → More → Today Widget.")
+    @Parameter(title: "Connection code", description: "Copy it in Second Brain → More → Today Widget. Paste it once; your other Second Brain widgets pick it up.")
     var connection: String?
 }
 
-/// Ticks a reminder off right from the widget.
+/// The widgets can't read the app's settings (no App Group), so the first code you paste is kept in
+/// the widget extension's own storage and every Second Brain widget uses it.
+enum WidgetStore {
+    private static let key = "connection"
+
+    static func resolve(_ pasted: String?) -> String? {
+        if let p = pasted?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty,
+           WidgetConnection.config(from: p) != nil {
+            UserDefaults.standard.set(p, forKey: key)
+            return p
+        }
+        return UserDefaults.standard.string(forKey: key)
+    }
+}
+
+/// Ticks a reminder off right from the widget (yours or Second Brain's).
 struct TickIntent: AppIntent {
     static var title: LocalizedStringResource = "Mark done"
     static var isDiscoverable = false
@@ -40,144 +55,554 @@ struct TickIntent: AppIntent {
 
 // MARK: - Timeline
 
-struct TodayEntry: WidgetKit.TimelineEntry {
-    var date: Date
-    var items: [TimelineEntry_]
-    var connection: String?
-    var problem: String?
+typealias TLEntry = SecondBrainKit.TimelineEntry
 
-    typealias TimelineEntry_ = SecondBrainKit.TimelineEntry
+struct DayEntry: WidgetKit.TimelineEntry {
+    var date: Date
+    var data: WidgetData?
+    var connection: String?
+    var problem: Problem?
+
+    enum Problem { case setup, offline }
+
+    static let sample: DayEntry = {
+        let cal = Calendar.current
+        let now = Date()
+        func at(_ h: Int, _ m: Int = 0) -> String {
+            BrainDate.localISO(cal.date(bySettingHour: h, minute: m, second: 0, of: now) ?? now)
+        }
+        let soccer = TLEntry(id: "e1", kind: "event", title: "Soccer practice", at: at(15, 15), start: at(15, 15),
+                           end: at(16, 15), ours: true, color: "#FF9500", calendar: "Family", location: "Riverside Park")
+        let dinner = TLEntry(id: "e2", kind: "event", title: "Dinner with the Kims", at: at(18, 30), start: at(18, 30),
+                           end: at(20), color: "#0A7AFF", calendar: "Personal")
+        let todos = [
+            TLEntry(id: "r1", kind: "reminder", title: "Return library books", late: true, color: "#FF9500", calendar: "Household"),
+            TLEntry(id: "r2", kind: "reminder", title: "Send Sarah the photos", ours: true, category: "promise"),
+            TLEntry(id: "r3", kind: "reminder", title: "Call the plumber", ours: true),
+            TLEntry(id: "r4", kind: "reminder", title: "Order the birthday cake", ours: true),
+        ]
+        let data = WidgetData(now: BrainDate.localISO(now), date: BrainDate.dayString(now), next: soccer,
+                              schedule: [soccer, dinner], todos: todos,
+                              counts: .init(schedule: 2, todos: 4, overdue: 1, doneToday: 3))
+        return DayEntry(date: now, data: data, connection: nil, problem: nil)
+    }()
 }
 
-struct TodayProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> TodayEntry {
-        TodayEntry(date: Date(), items: [], connection: nil, problem: nil)
+struct DayProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> DayEntry { .sample }
+
+    func snapshot(for configuration: TodayWidgetConfig, in context: Context) async -> DayEntry {
+        if context.isPreview { return .sample }
+        return await load(configuration)
     }
 
-    func snapshot(for configuration: TodayWidgetConfig, in context: Context) async -> TodayEntry {
-        await load(configuration)
-    }
-
-    func timeline(for configuration: TodayWidgetConfig, in context: Context) async -> WidgetKit.Timeline<TodayEntry> {
+    func timeline(for configuration: TodayWidgetConfig, in context: Context) async -> WidgetKit.Timeline<DayEntry> {
         let entry = await load(configuration)
-        return WidgetKit.Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(15 * 60)))
+        // Refresh in 15 minutes, or sooner when the next thing starts or ends.
+        var next = Date().addingTimeInterval(15 * 60)
+        for e in entry.data?.schedule ?? [] {
+            for d in [e.startDate ?? e.atDate, e.endDate].compactMap({ $0 }) where d > Date() && d < next { next = d }
+        }
+        return WidgetKit.Timeline(entries: [entry], policy: .after(next))
     }
 
-    private func load(_ c: TodayWidgetConfig) async -> TodayEntry {
-        guard let cfg = WidgetConnection.config(from: c.connection) else {
-            return TodayEntry(date: Date(), items: [], connection: nil, problem: "setup")
+    private func load(_ c: TodayWidgetConfig) async -> DayEntry {
+        guard let code = WidgetStore.resolve(c.connection), let cfg = WidgetConnection.config(from: code) else {
+            return DayEntry(date: Date(), data: nil, connection: nil, problem: .setup)
         }
         do {
-            let t = try await BrainAPI(config: cfg).timeline(day: nil)
-            let now = Date()
-            let upcoming = t.entries.filter { e in
-                if e.done { return false }
-                if e.isEvent { return (e.endDate ?? e.startDate ?? now) > now }
-                return true
-            }
-            return TodayEntry(date: now, items: upcoming, connection: c.connection, problem: nil)
+            let data = try await BrainAPI(config: cfg).widget()
+            return DayEntry(date: Date(), data: data, connection: code, problem: nil)
         } catch {
-            return TodayEntry(date: Date(), items: [], connection: c.connection, problem: "offline")
+            return DayEntry(date: Date(), data: nil, connection: code, problem: .offline)
         }
     }
 }
 
-// MARK: - Widget
+// MARK: - Widgets
 
+/// Today: what's next, the rest of the schedule, and to-dos with no time.
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.today", intent: TodayWidgetConfig.self,
-                               provider: TodayProvider()) { entry in
+                               provider: DayProvider()) { entry in
             TodayWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(for: .widget) { WidgetBackground() }
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Today")
-        .description("Your next events and reminders. Tick reminders off right here.")
+        .description("What's next, the rest of today, and your to-dos. Tick them off right here.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline,
+                            .accessoryCircular])
+    }
+}
+
+/// To-Dos: a checklist of everything without a time, overdue first.
+struct TodosWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "PolarReality.SecondBrain.todos", intent: TodayWidgetConfig.self,
+                               provider: DayProvider()) { entry in
+            TodosWidgetView(entry: entry)
+                .containerBackground(for: .widget) { WidgetBackground() }
+                .widgetURL(URL(string: "secondbrain:///items"))
+        }
+        .configurationDisplayName("To-Dos")
+        .description("Things to do with no set time, overdue first. Tick them off right here.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
     }
 }
 
-struct TodayWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    let entry: TodayEntry
+/// Up Next: one big card for the next event, with a countdown.
+struct UpNextWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "PolarReality.SecondBrain.next", intent: TodayWidgetConfig.self,
+                               provider: DayProvider()) { entry in
+            UpNextView(entry: entry)
+                .containerBackground(for: .widget) { UpNextBackground(entry: entry) }
+                .widgetURL(URL(string: "secondbrain:///"))
+        }
+        .configurationDisplayName("Up Next")
+        .description("Your next event or timed reminder, counting down.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    }
+}
 
-    private var limit: Int {
-        switch family {
-        case .systemSmall: return 3
-        case .systemMedium: return 3
-        case .systemLarge: return 8
-        default: return 2
+// MARK: - Shared pieces
+
+struct WidgetBackground: View {
+    var body: some View {
+        LinearGradient(colors: [Color(.systemBackground), Color(.secondarySystemBackground)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+}
+
+private struct UpNextBackground: View {
+    let entry: DayEntry
+    var body: some View {
+        let c = Color(widgetHex: entry.data?.next?.color) ?? .blue
+        ZStack {
+            Color(.systemBackground)
+            LinearGradient(colors: [c.opacity(0.32), c.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
+}
+
+private struct DateHeader: View {
+    let date: Date
+    var big = true
 
     var body: some View {
-        if entry.problem == "setup" {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Today", systemImage: "calendar.day.timeline.left").font(.headline)
-                Text("Copy the code in Second Brain → More → Today Widget, then edit this widget and paste it.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if family == .accessoryRectangular {
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(entry.items.prefix(limit)) { e in
-                    Text((e.timeText.map { $0 + " " } ?? "") + e.title).font(.caption).lineLimit(1)
+        VStack(alignment: .leading, spacing: -2) {
+            Text(date.formatted(.dateTime.weekday(.wide)).uppercased())
+                .font(.caption2.weight(.bold)).foregroundStyle(.red).widgetAccentable()
+            Text(date.formatted(.dateTime.day()))
+                .font(.system(size: big ? 34 : 24, weight: .semibold, design: .rounded))
+        }
+    }
+}
+
+private struct SectionTitle: View {
+    let title: String
+    let symbol: String
+    var count: Int?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+            Text(title.uppercased())
+            if let count, count > 0 { Text("\(count)").foregroundStyle(.tertiary) }
+            Spacer(minLength: 0)
+        }
+        .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        .widgetAccentable()
+    }
+}
+
+private struct SetupView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: "link.badge.plus").font(.title2).foregroundStyle(.tint)
+            Text("Connect").font(.headline)
+            Text("Copy the code in Second Brain → More → Today Widget, then edit this widget and paste it.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// A schedule line: time on the left, a bar in the calendar's color, the title.
+private struct ScheduleRow: View {
+    let e: TLEntry
+    var compact = false
+
+    var body: some View {
+        let c = Color(widgetHex: e.color) ?? (e.isEvent ? .green : .secondary)
+        HStack(spacing: 8) {
+            Text(e.widgetTime ?? "")
+                .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                .frame(width: 38, alignment: .trailing)
+            RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4).frame(maxHeight: compact ? 18 : 30)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 3) {
+                    Text(e.title).font(.subheadline.weight(e.isEvent ? .semibold : .regular)).lineLimit(1)
+                    if e.ours { Image(systemName: "sparkle").font(.system(size: 8, weight: .bold)).foregroundStyle(c) }
                 }
-                if entry.items.isEmpty { Text("Nothing else today").font(.caption) }
+                if !compact, let sub = e.widgetSubtitle {
+                    Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// A to-do line with a circle you can tick from the Home Screen.
+private struct TodoRow: View {
+    let e: TLEntry
+    let connection: String?
+    var showMeta = true
+
+    var body: some View {
+        let ring = e.late ? Color.red : e.category == "promise" ? .teal : (Color(widgetHex: e.color) ?? Color.secondary)
+        HStack(spacing: 8) {
+            Group {
+                if let connection {
+                    Button(intent: TickIntent(itemId: e.itemId, appleId: e.appleId, connection: connection)) {
+                        Image(systemName: "circle").font(.body.weight(.medium)).foregroundStyle(ring)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Image(systemName: "circle").font(.body.weight(.medium)).foregroundStyle(ring)
+                }
+            }
+            .widgetAccentable()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(e.title).font(.subheadline).lineLimit(1)
+                if showMeta, let m = e.todoMeta {
+                    Text(m).font(.caption2).foregroundStyle(e.late ? Color.red : .secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct Chip: View {
+    let text: String
+    let symbol: String
+    var color: Color = .secondary
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.caption2.weight(.semibold)).foregroundStyle(color)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(color.opacity(0.14), in: .capsule)
+            .lineLimit(1)
+    }
+}
+
+/// The next thing, big: title, countdown, where.
+private struct NextCard: View {
+    let e: TLEntry?
+    let now: Date
+    var large = false
+
+    var body: some View {
+        if let e {
+            let c = Color(widgetHex: e.color) ?? .blue
+            VStack(alignment: .leading, spacing: 3) {
+                countdown(e).font(.caption.weight(.bold)).foregroundStyle(c).widgetAccentable()
+                Text(e.title).font(large ? .title3.weight(.bold) : .headline).lineLimit(2)
+                if let sub = e.widgetSubtitle { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
         } else {
-            VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 8) {
-                HStack {
-                    Text(entry.date.formatted(.dateTime.weekday(.wide)).uppercased())
-                        .font(.caption2.weight(.bold)).foregroundStyle(.red)
-                    Spacer()
-                    if entry.problem == "offline" { Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(.secondary) }
-                }
-                if entry.items.isEmpty {
-                    Text("Nothing else today").font(.subheadline).foregroundStyle(.secondary)
-                }
-                ForEach(entry.items.prefix(limit)) { e in row(e) }
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("NOTHING ELSE").font(.caption.weight(.bold)).foregroundStyle(.green).widgetAccentable()
+                Text("The rest of today is yours").font(.headline).lineLimit(2)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
     @ViewBuilder
-    private func row(_ e: SecondBrainKit.TimelineEntry) -> some View {
-        let c = Color(widgetHex: e.color) ?? (e.isEvent ? .green : .secondary)
-        HStack(spacing: 8) {
-            if e.isEvent {
-                RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4, height: 26)
-            } else if let code = entry.connection {
-                Button(intent: TickIntent(itemId: e.itemId, appleId: e.appleId, connection: code)) {
-                    Image(systemName: "circle").font(.body).foregroundStyle(e.late ? Color.red : c)
-                }
-                .buttonStyle(.plain)
+    private func countdown(_ e: TLEntry) -> some View {
+        if let s = e.startDate ?? e.atDate {
+            if s <= now, let end = e.endDate {
+                Text("NOW · until \(end.formatted(date: .omitted, time: .shortened))")
+            } else if s.timeIntervalSince(now) < 3 * 3600 {
+                Text("IN \(s, style: .relative)").monospacedDigit()
+            } else {
+                Text("AT \(s.formatted(date: .omitted, time: .shortened))")
             }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(e.title).font(.subheadline.weight(e.isEvent ? .semibold : .regular)).lineLimit(1)
-                if let t = e.timeText, family != .systemSmall || e.isEvent {
-                    Text(t).font(.caption).foregroundStyle(e.late ? Color.red : .secondary).lineLimit(1)
+        } else {
+            Text("UP NEXT")
+        }
+    }
+}
+
+// MARK: - Today
+
+struct TodayWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: DayEntry
+
+    var body: some View {
+        if entry.problem == .setup {
+            if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+        } else {
+            switch family {
+            case .accessoryInline: inline
+            case .accessoryCircular: circular
+            case .accessoryRectangular: rectangular
+            case .systemSmall: small
+            case .systemMedium: medium
+            default: large
+            }
+        }
+    }
+
+    private var data: WidgetData? { entry.data }
+    private var todos: [Entry] { data?.todos ?? [] }
+    private var schedule: [Entry] { data?.schedule ?? [] }
+
+    // Lock Screen
+
+    @ViewBuilder
+    private var inline: some View {
+        if let n = data?.next, let t = n.widgetTime {
+            Text("\(t) \(n.title)")
+        } else {
+            Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s") left")
+        }
+    }
+
+    private var circular: some View {
+        let done = data?.counts.doneToday ?? 0
+        let total = done + todos.count + schedule.filter { !$0.isEvent }.count
+        return Gauge(value: Double(done), in: 0...Double(max(total, 1))) {
+            Image(systemName: "checkmark")
+        } currentValueLabel: {
+            Text("\(todos.count)")
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .widgetAccentable()
+    }
+
+    private var rectangular: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let n = data?.next {
+                Text((n.widgetTime.map { $0 + " " } ?? "") + n.title).font(.headline).lineLimit(1).widgetAccentable()
+            }
+            ForEach(todos.prefix(data?.next == nil ? 3 : 2)) { e in
+                Label(e.title, systemImage: "circle").font(.caption).lineLimit(1)
+            }
+            if data?.next == nil && todos.isEmpty { Text("All clear").font(.headline) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // Home Screen
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top) {
+                DateHeader(date: entry.date, big: false)
+                Spacer()
+                if entry.problem == .offline { Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(.secondary) }
+            }
+            NextCard(e: data?.next, now: entry.date)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                Chip(text: "\(todos.count)", symbol: "circle", color: .accentColor)
+                if let o = data?.counts.overdue, o > 0 { Chip(text: "\(o)", symbol: "exclamationmark", color: .red) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var medium: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                DateHeader(date: entry.date, big: false)
+                NextCard(e: data?.next, now: entry.date)
+                Spacer(minLength: 0)
+                if let later = schedule.first(where: { $0.id != data?.next?.id }) {
+                    ScheduleRow(e: later, compact: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 7) {
+                SectionTitle(title: "To-Dos", symbol: "checklist", count: todos.count)
+                if todos.isEmpty {
+                    Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(todos.prefix(3)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top) {
+                DateHeader(date: entry.date)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let d = data?.counts.doneToday, d > 0 { Chip(text: "\(d) done", symbol: "checkmark", color: .green) }
+                    if let o = data?.counts.overdue, o > 0 { Chip(text: "\(o) overdue", symbol: "exclamationmark", color: .red) }
+                }
+            }
+            if let all = data?.allDay, !all.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(all.prefix(2)) { e in
+                        Chip(text: e.title, symbol: "calendar", color: Color(widgetHex: e.color) ?? .orange)
+                    }
+                }
+            }
+            SectionTitle(title: "Schedule", symbol: "calendar.day.timeline.left", count: schedule.count)
+            if schedule.isEmpty {
+                Text("Nothing else scheduled today").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(schedule.prefix(todos.count > 3 ? 3 : 4)) { e in ScheduleRow(e: e) }
+            Divider().padding(.vertical, 2)
+            SectionTitle(title: "To-Dos", symbol: "checklist", count: todos.count)
+            if todos.isEmpty {
+                Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(todos.prefix(schedule.count > 3 ? 4 : 5)) { e in TodoRow(e: e, connection: entry.connection) }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: - To-Dos
+
+struct TodosWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: DayEntry
+
+    private var todos: [Entry] { entry.data?.todos ?? [] }
+    private var limit: Int { family == .systemLarge ? 9 : family == .systemMedium ? 4 : 4 }
+
+    var body: some View {
+        if entry.problem == .setup {
+            if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+        } else if family == .accessoryRectangular {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s")").font(.headline).widgetAccentable()
+                ForEach(todos.prefix(2)) { e in Label(e.title, systemImage: "circle").font(.caption).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("To-Dos").font(.headline).foregroundStyle(.tint).widgetAccentable()
+                    Spacer()
+                    Text("\(todos.count)").font(.system(.title2, design: .rounded).weight(.bold))
+                }
+                if todos.isEmpty {
+                    Spacer()
+                    Label("All clear", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.green)
+                    Spacer()
+                } else if family == .systemMedium {
+                    let half = Array(todos.prefix(limit * 2))
+                    HStack(alignment: .top, spacing: 12) {
+                        column(Array(half.prefix(limit)))
+                        column(Array(half.dropFirst(limit)))
+                    }
+                } else {
+                    column(Array(todos.prefix(limit)))
+                }
+                Spacer(minLength: 0)
+                if todos.count > visible {
+                    Text("+\(todos.count - visible) more").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private var visible: Int { family == .systemMedium ? limit * 2 : limit }
+
+    private func column(_ rows: [Entry]) -> some View {
+        VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 7) {
+            ForEach(rows) { e in TodoRow(e: e, connection: entry.connection, showMeta: family == .systemLarge) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Up Next
+
+struct UpNextView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: DayEntry
+
+    var body: some View {
+        if entry.problem == .setup {
+            if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+        } else if family == .accessoryRectangular {
+            NextCard(e: entry.data?.next, now: entry.date)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            let later = (entry.data?.schedule ?? []).filter { $0.id != entry.data?.next?.id }
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(entry.date.formatted(.dateTime.weekday(.abbreviated).day()).uppercased())
+                        .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    NextCard(e: entry.data?.next, now: entry.date, large: true)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if family == .systemMedium {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionTitle(title: "Later", symbol: "clock", count: nil)
+                        if later.isEmpty { Text("Nothing else").font(.subheadline).foregroundStyle(.secondary) }
+                        ForEach(later.prefix(3)) { e in ScheduleRow(e: e, compact: true) }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
     }
 }
 
+// MARK: - Helpers
+
+extension WidgetFamily {
+    var isAccessory: Bool { [.accessoryInline, .accessoryCircular, .accessoryRectangular].contains(self) }
+}
+
 private extension SecondBrainKit.TimelineEntry {
-    var timeText: String? {
-        if late { return "Overdue" }
-        if carried { return "Now" }
-        if isEvent, let s = startDate { return BrainDate.time(s) }
-        guard dueTime != nil, let a = atDate else { return nil }
-        return BrainDate.time(a)
+    var widgetTime: String? {
+        if let s = startDate, isEvent { return s.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) }
+        guard dueTime != nil, !carried, let a = atDate else { return nil }
+        return a.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+    }
+
+    var widgetSubtitle: String? {
+        var parts: [String] = []
+        if let s = startDate, let e = endDate, isEvent {
+            parts.append("\(s.formatted(date: .omitted, time: .shortened))–\(e.formatted(date: .omitted, time: .shortened))")
+        }
+        if let l = location { parts.append(l) } else if let c = calendar { parts.append(c) }
+        if let p = person?.label, !isEvent { parts.append(p) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var todoMeta: String? {
+        var parts: [String] = []
+        if late { parts.append("Overdue") }
+        if category == "promise" { parts.append("You promised") } else if category == "waiting" { parts.append("Waiting on") }
+        if let p = person?.label { parts.append(p) } else if let c = calendar { parts.append(c) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
-private extension Color {
+extension Color {
     init?(widgetHex hex: String?) {
         guard var s = hex?.trimmingCharacters(in: .whitespaces), !s.isEmpty else { return nil }
         if s.hasPrefix("#") { s.removeFirst() }

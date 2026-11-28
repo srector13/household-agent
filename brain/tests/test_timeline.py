@@ -265,3 +265,24 @@ def test_skip_duplicates(client, llm):
     ev = client.get("/api/events/imessage:3").json()["event"]
     assert ev["status"] == "skipped" and "already on Groceries" in ev["reason"]
     assert len([i for i in items(client) if i["title"].startswith("Milk")]) == 0
+
+
+def test_widget_has_schedule_and_undated_todos(client, llm):
+    snapshot(client)
+    llm.responder = lambda p: extraction(reminder("Call the plumber"),            # no date at all
+                                         reminder("Order the cake", due=day(0)),  # today, no time
+                                         reminder("Take out the trash", due=day(0), time="23:59"))
+    post(client, event_id="imessage:w1", text="plumber, cake, trash", is_from_me=False)
+    run_mac(client)
+    w = g(client, "/api/v1/widget")
+    todos = [e["title"] for e in w["todos"]]
+    sched = [e["title"] for e in w["schedule"]]
+    assert any(t.startswith("Call the plumber") for t in todos), todos            # undated → to-dos
+    assert any(t.startswith("Order the cake") for t in todos), todos              # today, untimed → to-dos
+    assert todos[0] == "Return library books" and w["todos"][0]["late"]           # overdue first
+    assert any(t.startswith("Take out the trash") for t in sched), sched          # timed → schedule
+    assert not any(t.startswith("Call the plumber") for t in sched)
+    assert "Milk" not in todos                                                    # your undated lists stay in Reminders
+    assert w["counts"]["todos"] == len(w["todos"]) and w["counts"]["overdue"] >= 1
+    assert w["date"] == day(0) and "done_today" in w["counts"]
+    save("widget", w)

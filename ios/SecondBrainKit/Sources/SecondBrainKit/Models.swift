@@ -727,6 +727,58 @@ private extension KeyedDecodingContainer {
     }
 }
 
+/// GET /api/v1/widget — what the Home Screen widgets show: the rest of today's schedule and the
+/// to-dos with no time (or no date at all).
+public struct WidgetData: Codable, Hashable, Sendable {
+    public var now: String
+    public var date: String
+    public var next: TimelineEntry?
+    public var schedule: [TimelineEntry]
+    public var todos: [TimelineEntry]
+    public var allDay: [TimelineEntry]
+    public var counts: Counts
+
+    public struct Counts: Codable, Hashable, Sendable {
+        public var schedule: Int
+        public var todos: Int
+        public var overdue: Int
+        public var doneToday: Int
+
+        enum CodingKeys: String, CodingKey { case schedule, todos, overdue, doneToday = "done_today" }
+
+        public init(schedule: Int = 0, todos: Int = 0, overdue: Int = 0, doneToday: Int = 0) {
+            self.schedule = schedule; self.todos = todos; self.overdue = overdue; self.doneToday = doneToday
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schedule = try c.lenient(.schedule, 0)
+            todos = try c.lenient(.todos, 0)
+            overdue = try c.lenient(.overdue, 0)
+            doneToday = try c.lenient(.doneToday, 0)
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case now, date, next, schedule, todos, allDay = "all_day", counts }
+
+    public init(now: String, date: String, next: TimelineEntry? = nil, schedule: [TimelineEntry] = [],
+                todos: [TimelineEntry] = [], allDay: [TimelineEntry] = [], counts: Counts = Counts()) {
+        self.now = now; self.date = date; self.next = next; self.schedule = schedule
+        self.todos = todos; self.allDay = allDay; self.counts = counts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        now = try c.lenient(.now, "")
+        date = try c.lenient(.date, "")
+        next = try c.decodeIfPresent(TimelineEntry.self, forKey: .next)
+        schedule = try c.lenient(.schedule, [])
+        todos = try c.lenient(.todos, [])
+        allDay = try c.lenient(.allDay, [])
+        counts = try c.lenient(.counts, Counts())
+    }
+}
+
 /// GET /api/v1/timeline — one day as a timeline of events and reminders.
 public struct Timeline: Codable, Hashable, Sendable {
     public var date: String

@@ -11,10 +11,9 @@ struct TimelineHome: View {
     @State private var showSources = false
 
     var body: some View {
-        Loader({ [day] api in try await api.timeline(day: day) }) { t in
+        Loader(key: day ?? "today", { [day] api in try await api.timeline(day: day) }) { t in
             TimelineScroll(t: t, day: $day)
         }
-        .id(day ?? "today")
         .navigationTitle(title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -58,6 +57,11 @@ private struct TimelineScroll: View {
 
                 WeekStrip(week: t.week, selected: t.date, today: t.today) { picked in
                     withAnimation(.snappy) { day = picked == t.today ? nil : picked }
+                } shift: { days in
+                    guard let d = BrainDate.day(t.date),
+                          let moved = Calendar.current.date(byAdding: .day, value: days, to: d) else { return }
+                    let s = BrainDate.dayString(moved)
+                    withAnimation(.snappy) { day = s == t.today ? nil : s }
                 }
                 .padding(.horizontal, 12)
 
@@ -135,11 +139,14 @@ private struct TimelineScroll: View {
 
 // MARK: Week strip
 
+/// Seven days; tap one, or swipe sideways for the previous or next week.
 struct WeekStrip: View {
     let week: [WeekDay]
     let selected: String
     let today: String
     var pick: (String) -> Void
+    var shift: (Int) -> Void = { _ in }
+    @State private var drag: CGFloat = 0
 
     var body: some View {
         HStack(spacing: 2) {
@@ -168,7 +175,35 @@ struct WeekStrip: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .offset(x: drag)
+        .opacity(1 - min(abs(drag) / 400, 0.4))
+        .contentShape(.rect)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 15)
+                .onChanged { v in
+                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                    drag = v.translation.width * 0.6
+                }
+                .onEnded { v in
+                    let w = v.translation.width, h = v.translation.height
+                    let flick = v.predictedEndTranslation.width
+                    if abs(w) > abs(h) && (abs(w) > 50 || abs(flick) > 140) {
+                        let dir = (abs(w) > 50 ? w : flick) < 0 ? 1 : -1
+                        withAnimation(.snappy(duration: 0.18)) { drag = CGFloat(-dir) * 120 }
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(120))
+                            shift(dir * 7)
+                            drag = CGFloat(dir) * 120
+                            withAnimation(.snappy) { drag = 0 }
+                        }
+                    } else {
+                        withAnimation(.snappy) { drag = 0 }
+                    }
+                }
+        )
         .sensoryFeedback(.selection, trigger: selected)
+        .accessibilityAction(named: "Previous week") { shift(-7) }
+        .accessibilityAction(named: "Next week") { shift(7) }
     }
 }
 

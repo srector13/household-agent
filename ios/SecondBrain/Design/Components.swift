@@ -297,7 +297,11 @@ struct Loader<T, Content: View>: View {
     @State private var value: T?
     @State private var error: String?
 
-    init(_ load: @escaping (BrainAPI) async throws -> T, @ViewBuilder content: @escaping (T) -> Content) {
+    /// Reloads when `key` changes too, keeping what's on screen until the new value arrives.
+    var key: AnyHashable = 0
+
+    init(key: AnyHashable = 0, _ load: @escaping (BrainAPI) async throws -> T, @ViewBuilder content: @escaping (T) -> Content) {
+        self.key = key
         self.load = load
         self.content = content
     }
@@ -318,7 +322,7 @@ struct Loader<T, Content: View>: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: app.tick) { await reload() }
+        .task(id: [AnyHashable(app.tick), key]) { await reload() }
         .refreshable { await reload() }
     }
 

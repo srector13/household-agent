@@ -383,6 +383,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                          if first else None)
         return _plain(out)
 
+    @r.get("/widget")
+    async def widget():
+        """The Home Screen widgets: the rest of today's schedule, plus to-dos with no time or no date."""
+        return _plain(timeline_builder.widget(datetime.now(cfg.tz), daily.today()))
+
     # ---- calendars & lists shown on Today ---------------------------------------------------------
     @r.get("/sources")
     async def sources():

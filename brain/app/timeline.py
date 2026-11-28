@@ -203,3 +203,43 @@ class Timeline:
                             (start.astimezone(timezone.utc).isoformat(),))["n"]
         return {"date": day.isoformat(), "today": today.isoformat(), "now": now.isoformat(), "week": week,
                 "added_today": added, "all_day": got["all_day"], "entries": got["entries"]}
+
+    # ---- widget ------------------------------------------------------------------------------------
+    def _undated(self, people: dict) -> list[dict[str, Any]]:
+        """Second Brain's open to-dos with no date at all (they never land on a day's timeline)."""
+        out = []
+        for it in self.db.all("""SELECT * FROM items WHERE collection IS NULL AND kind='reminder'
+                                 AND status IN ('planned','active') ORDER BY created_at DESC LIMIT 60"""):
+            st = json.loads(it["state"]) if isinstance(it["state"], str) else (it["state"] or {})
+            if st.get("due"):
+                continue
+            person = people.get(it.get("person")) if it.get("person") not in (None, "Me") else None
+            lst = st.get("list")
+            out.append(self._entry(id=f"item:{it['item_id']}", title=it["title"], ours=True, item_id=it["item_id"],
+                                   apple_id=it.get("apple_item_id"), category=it.get("category") or "todo",
+                                   person=person, origin_event_id=it.get("origin_event_id"), calendar=lst,
+                                   color=self.external.color_of("reminder", lst)))
+        return out
+
+    def widget(self, now: datetime, today: date) -> dict[str, Any]:
+        """What the Home Screen widgets show: the rest of today's schedule and the to-dos with no time."""
+        people = self._people_index()
+        got = self.day(today, now, today, people=people)
+        open_ = [e for e in got["entries"] if not e["done"]]
+        schedule = [e for e in open_ if (e["kind"] == "event" and not e["past"])
+                    or (e["kind"] == "reminder" and e["due_time"] and not e["carried"])]
+        todos = [e for e in open_ if e["kind"] == "reminder" and e not in schedule]
+        seen = {e["id"] for e in todos}
+        todos += [e for e in self._undated(people) if e["id"] not in seen]
+        # overdue first, then promises, then the rest as they came
+        todos.sort(key=lambda e: (0 if e["late"] else 1, 0 if e["category"] == "promise" else 1))
+        nxt = next((e for e in schedule if e["kind"] == "event" or (e["at"] or "") >= now.isoformat()), None)
+        start = datetime.combine(today, time(0), self.cfg.tz).astimezone(timezone.utc).isoformat()
+        done = self.db.one("""SELECT COUNT(*) n FROM items WHERE status='completed' AND completed_at >= ?
+                              AND collection IS NULL""", (start,))["n"]
+        done += sum(1 for e in got["entries"] if e["done"] and not e["ours"])
+        return {"now": now.isoformat(), "date": today.isoformat(), "next": nxt, "schedule": schedule,
+                "todos": todos, "all_day": [e for e in got["all_day"] if not e["past"]],
+                "counts": {"schedule": len(schedule), "todos": len(todos),
+                           "overdue": sum(1 for e in todos if e["late"]), "done_today": done}}
+

@@ -6,6 +6,8 @@ import WidgetKit
 struct SecondBrainWidgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
+        TodosWidget()
+        UpNextWidget()
         CaptureControl()
         CaptureLockWidget()
     }

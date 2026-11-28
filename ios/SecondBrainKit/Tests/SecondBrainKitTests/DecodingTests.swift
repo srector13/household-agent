@@ -50,6 +50,17 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(groceries.shown)
     }
 
+    func testWidget() throws {
+        let w: WidgetData = try fixture("widget")
+        XCTAssertFalse(w.todos.isEmpty)
+        XCTAssertTrue(w.todos.first?.late ?? false)
+        XCTAssertTrue(w.todos.contains { $0.ours && $0.due == nil })
+        XCTAssertTrue(w.schedule.contains { $0.dueTime != nil })
+        XCTAssertEqual(w.counts.todos, w.todos.count)
+        let empty = try BrainAPI.decoder.decode(WidgetData.self, from: Data(#"{"date":"2026-11-28"}"#.utf8))
+        XCTAssertTrue(empty.todos.isEmpty && empty.next == nil)
+    }
+
     func testTimelineIsLenient() throws {
         let json = ##"{"date":"2026-11-28","entries":[{"id":"item:x","title":"Milk"}]}"##
         let t = try BrainAPI.decoder.decode(Timeline.self, from: Data(json.utf8))
