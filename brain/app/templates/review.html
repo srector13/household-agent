@@ -16,6 +16,12 @@
 {% endif %}{{ e.text }}</div>
     <div class="grid" style="gap:8px">
       {% for c in it.cmds %}{{ cmd_card(c) }}
+      {% if (c.meta or {}).get("collection") %}{% set who = (c.meta or {}).get("person") or (c.payload.section or "") %}
+      <label class="row-flex forwho" style="gap:8px;font-size:13.5px;margin:-2px 0 4px 8px">
+        <span class="muted">{{ "🎁 Gift for" if c.meta.collection == "gift_ideas" else "For" }}</span>
+        <input class="input" list="people-names" data-cmd="{{ c.command_id }}" data-orig="{{ who }}" value="{{ who }}"
+               style="max-width:220px;padding:6px 10px" aria-label="Who it's for">
+      </label>{% endif %}
       {% else %}<div class="notice info">{{ icon("pencil") }}<span class="body">The planner couldn't build an item from this. Open it and use <b>Edit</b> to fill in the details.</span></div>{% endfor %}
     </div>
     <div class="why muted">{{ icon("alert", 14) }} {{ e.reason }}</div>
@@ -29,14 +35,34 @@
   <div class="card empty">{{ icon("review", 40) }}<div style="font-weight:600;color:var(--text)">All caught up</div><div>Nothing is waiting for review.</div></div>
   {% endfor %}
 </div>
+<datalist id="people-names">{% for n in people %}<option value="{{ n }}">{% endfor %}<option value="Me"></datalist>
 {% endblock %}
 {% block scripts %}
 <script>
-function decide(btn, action) {
-  HA.action(btn, action, btn.dataset.id, { done: action === "approve" ? "Approved — sending to the Mac" : "Rejected", onDone: () => {
-    const card = btn.closest(".reviewcard"); card.classList.add("gone");
-    setTimeout(() => { card.remove(); HA.refreshShell(); if (!document.querySelector(".reviewcard")) location.reload(); }, 350);
-  }});
+function gone(btn) {
+  const card = btn.closest(".reviewcard"); card.classList.add("gone");
+  setTimeout(() => { card.remove(); HA.refreshShell(); if (!document.querySelector(".reviewcard")) location.reload(); }, 350);
+}
+async function decide(btn, action) {
+  // Changed who a gift idea (or other saved item) is for? Approve with those edits.
+  const edits = {};
+  btn.closest(".reviewcard").querySelectorAll("input[data-cmd]").forEach(i => {
+    const v = i.value.trim();
+    if (v && v !== i.dataset.orig) edits[i.dataset.cmd] = { person: v };
+  });
+  if (action === "approve" && Object.keys(edits).length) {
+    btn.disabled = true;
+    const r = await fetch("/api/v1/review/approve", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ event_id: btn.dataset.id, edits }) });
+    btn.disabled = false;
+    if (!r.ok) { HA.toast((await r.json().catch(() => ({}))).detail || "Couldn't approve", "bad"); return; }
+    HA.toast("Approved — sending to the Mac");
+    gone(btn);
+    return;
+  }
+  HA.action(btn, action, btn.dataset.id, { done: action === "approve" ? "Approved — sending to the Mac" : "Rejected",
+                                            onDone: () => gone(btn) });
 }
 </script>
 {% endblock %}

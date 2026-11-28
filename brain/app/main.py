@@ -599,7 +599,8 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
         for e in db.recent_events(limit=200, status=m.NEEDS_REVIEW):
             cmds = [c for c in db.commands_for_event(e["event_id"]) if c["generation"] == e["generation"]]
             items.append({"e": e, "cmds": [c for c in cmds if c["status"] == "held"]})
-        return page(request, "review.html", "review", items=items)
+        names = [p["label"] for p in people.roster() if not p.get("group")]
+        return page(request, "review.html", "review", items=items, people=names)
 
     @app.get("/items", response_class=HTMLResponse, dependencies=[Depends(dash_auth)])
     async def items_page(request: Request, tab: str = "todos"):

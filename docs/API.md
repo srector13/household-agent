@@ -330,6 +330,7 @@ password, when one is set); no Origin header is needed. Read-only screens:
 | `GET /api/v1/system` | health, funnel, latency, 14-day chart, alerts, open commands |
 | `GET /api/v1/notifications?after=ID` | the notification feed (what web push sends), for local notifications |
 | `GET /api/v1/timeline?day=YYYY-MM-DD` | one day as a timeline (brain ≥ 0.11, see below) |
+| `POST /api/v1/review/approve` | `{event_id, edits: {command_id: {person?, title?}}}` — approve what's held after changing a title, or who a saved item (gift idea …) is for; 409 if it isn't waiting for review or the person edit isn't on a saved item |
 | `GET /api/v1/widget` | the Home Screen widgets: `next`, the rest of today's `schedule` (events + timed reminders), `todos` (overdue, untimed today and undated, overdue first), `all_day`, `counts` {schedule, todos, overdue, done_today}; entries have the timeline's entry shape |
 | `GET /api/v1/sources` | calendars and reminder lists, and which are shown on Today |
 

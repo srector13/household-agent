@@ -266,26 +266,65 @@ class Pipeline:
             raise ActionError("unknown event")
         return row
 
-    async def approve(self, event_id: str) -> None:
+    async def approve(self, event_id: str, edits: dict[str, dict[str, Any]] | None = None) -> None:
+        """Send what was held. `edits` (by command id) can change a proposal first: its `title`, or
+        for a collection item the `person` it's about (a gift idea is for Emma, not the sender)."""
         row = self._require(event_id)
         if row["status"] != m.NEEDS_REVIEW:
             raise ActionError(f"event is {row['status']}, not needs_review")
         held = [c for c in self.db.commands_for_event(event_id) if c["status"] == "held"]
         if not held:
             raise ActionError("nothing to approve — use “Reprocess with edits” to add items")
+        edits = edits or {}
+        unknown = set(edits) - {c["command_id"] for c in held}
+        if unknown:
+            raise ActionError(f"not waiting for review: {', '.join(sorted(unknown))}")
         for c in held:
             fields: dict[str, Any] = {"status": "pending"}
+            meta = c["meta"] or {}
+            payload = dict(c["payload"])
             item = self.items.get(c["item_id"])
             if item and item["status"] == "proposed":
                 self.items.update(item["item_id"], status="planned")
-            if (c["op"] == "create_reminder" and not (c["meta"] or {}).get("collection")
-                    and c["payload"].get("list") != self.cfg.rules.reminder_list):
+            if (c["op"] == "create_reminder" and not meta.get("collection")
+                    and meta.get("default_list", meta.get("category") in (None, "todo", "promise"))
+                    and payload.get("list") != self.cfg.rules.reminder_list):
                 # The list may have been changed in Settings while this waited for review.
-                fields["payload"] = json.dumps({**c["payload"], "list": self.cfg.rules.reminder_list})
+                payload["list"] = self.cfg.rules.reminder_list
+            if c["command_id"] in edits:
+                payload, meta = self._edit_proposal(c, payload, meta, edits[c["command_id"]], item, event_id)
+                fields["meta"] = json.dumps(meta)
+            if payload != c["payload"]:
+                fields["payload"] = json.dumps(payload)
             self.db.update_command(c["command_id"], **fields)
-        self.db.trace(event_id, "review", {"decision": "approved", "command_ids": [c["command_id"] for c in held]})
+        self.db.trace(event_id, "review", {"decision": "approved", "command_ids": [c["command_id"] for c in held],
+                                           **({"edits": edits} if edits else {})})
         self._set(event_id, status=m.QUEUED, reason="approved")
         await self.queue.wake()
+
+    def _edit_proposal(self, c: dict, payload: dict, meta: dict, edit: dict[str, Any], item: dict | None,
+                       event_id: str) -> tuple[dict, dict]:
+        from .planner import _organize  # the same section/#tag rules the planner used
+        title = (edit.get("title") or "").strip()
+        person = (edit.get("person") or "").strip()
+        item_fields: dict[str, Any] = {}
+        if title and title != payload.get("title"):
+            payload["title"] = title
+            item_fields["title"] = title
+        col = self.cfg.collection(meta.get("collection")) if meta.get("collection") else None
+        if person and col and person != meta.get("person"):
+            payload["list"] = col.list.format(person=person)
+            payload = _organize(self.cfg, payload, None if person == "Me" else person,
+                                section=col.group_by_person and person != "Me")
+            meta = {**meta, "person": person}
+            item_fields["person"] = person
+        elif person and not col:
+            raise ActionError("only saved items (like gift ideas) can be moved to another person")
+        if item and item_fields:
+            from .items import state_from_payload
+            self.items.update(item["item_id"], state=state_from_payload(c["op"], payload), **item_fields)
+            self.items.log(item["item_id"], event_id, "edited", {"changes": item_fields, "in_review": True})
+        return payload, meta
 
     async def reject(self, event_id: str) -> None:
         row = self._require(event_id)

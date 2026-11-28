@@ -74,6 +74,9 @@ class RulesConfig(BaseModel):
     # A to-do with no time of day ("pack a bag for the kids") is due right now, not at the default
     # alert time — today or with no date at all. Later days ("tomorrow") still use default_alert_time.
     no_time_due_now: bool = True
+    # Gift ideas always wait for a yes, so you can say who each one is for (links shared while
+    # planning Christmas are often for someone other than the sender).
+    review_gifts: bool = True
     # Put a to-do in one of your own Reminders lists when it clearly belongs there ("milk" → Groceries).
     route_to_lists: bool = True
     # Don't create what's already there: "milk" already on Groceries, the dentist already on your calendar.

@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .gate import normalize_handle
+from .pipeline import ActionError
 from .people import AvatarIn, AvatarReport
 from .settings import SettingsError
 from .timeline import Timeline
@@ -25,6 +26,16 @@ from . import __version__
 from . import models as m
 from . import views
 from .home import home as build_home
+
+
+class ProposalEdit(BaseModel):
+    person: str | None = Field(None, max_length=80)
+    title: str | None = Field(None, max_length=300)
+
+
+class ApproveBody(BaseModel):
+    event_id: str
+    edits: dict[str, ProposalEdit] = Field(default_factory=dict)
 
 
 class SourceToggle(BaseModel):
@@ -171,7 +182,9 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                         "title": p.get("title") or meta.get("title") or "item",
                         "due": p.get("due"), "due_time": p.get("due_time"), "start": p.get("start"),
                         "all_day": bool(p.get("all_day")), "list": p.get("list") or p.get("calendar"),
-                        "collection": collection_label(meta.get("collection")), "person": meta.get("person"),
+                        "collection": collection_label(meta.get("collection")),
+                        "collection_key": meta.get("collection"),
+                        "person": meta.get("person") or (items.get(c["item_id"]) or {}).get("person"),
                         "summary": meta.get("summary")})
         return out
 
@@ -387,6 +400,17 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     async def widget():
         """The Home Screen widgets: the rest of today's schedule, plus to-dos with no time or no date."""
         return _plain(timeline_builder.widget(datetime.now(cfg.tz), daily.today()))
+
+    @r.post("/review/approve")
+    async def approve_with_edits(body: ApproveBody):
+        """Add what's waiting for review, optionally after changing who a gift idea is for or a title."""
+        try:
+            await pipeline.approve(body.event_id, {k: v.model_dump(exclude_none=True) for k, v in body.edits.items()})
+        except ActionError as e:
+            raise HTTPException(409, str(e)) from None
+        if bus:
+            bus.publish({"type": "status"})
+        return {"ok": True, "status": "approved"}
 
     # ---- calendars & lists shown on Today ---------------------------------------------------------
     @r.get("/sources")

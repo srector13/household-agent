@@ -280,7 +280,8 @@ def plan(cfg: Config, ev: Event, ex: Extraction, now: datetime, *, force: bool =
                 "due_time": due_time.strftime("%H:%M") if (due and due_time) else None,
                 "alert": alert, "url": a.url, "notes": _notes(cfg, ev, a, tag, person, kind=kind, me=me), "tag": tag,
             }, tag_person, section=False)
-            p.commands.append(PlannedCommand(op="create_reminder", payload=payload, meta={"category": kind},
+            p.commands.append(PlannedCommand(op="create_reminder", payload=payload,
+                                             meta={"category": kind, "default_list": not routed},
                                              new_item={"seq": seq, "kind": "reminder", "collection": None,
                                                        "person": person, "title": shown, "category": kind,
                                                        "state": state_from_payload("create_reminder", payload),
@@ -314,12 +315,15 @@ def plan(cfg: Config, ev: Event, ex: Extraction, now: datetime, *, force: bool =
                 p.review_reasons.append(f"{title}: unknown or disabled collection {a.collection!r}")
                 continue
             about = (a.person or "").strip() or person
+            if col.key == "gift_ideas" and cfg.rules.review_gifts and not force:
+                p.review_reasons.append(f"{title}: check who this gift is for")
             payload = _organize(cfg, {
                 "title": title, "list": col.list.format(person=about), "create_list_if_missing": True,
                 "due": None, "due_time": None, "alert": None, "url": a.url,
                 "notes": _notes(cfg, ev, a, tag, person, me=me), "tag": tag,
             }, None if about == "Me" else about, section=col.group_by_person and about != "Me")
-            p.commands.append(PlannedCommand(op="create_reminder", payload=payload, meta={"collection": col.key},
+            p.commands.append(PlannedCommand(op="create_reminder", payload=payload,
+                                             meta={"collection": col.key, "person": about},
                                              new_item={"seq": seq, "kind": "reminder", "collection": col.key,
                                                        "person": about, "title": title,
                                                        "state": state_from_payload("create_reminder", payload),

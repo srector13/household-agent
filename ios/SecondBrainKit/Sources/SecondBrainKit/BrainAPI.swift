@@ -283,6 +283,19 @@ public final class BrainAPI: @unchecked Sendable {
     /// One day's timeline; `day` is "YYYY-MM-DD" (nil = today on the brain's clock).
     public func timeline(day: String? = nil) async throws -> Timeline { try await get("/api/v1/timeline", query: ["day": day]) }
 
+    /// Approve what's waiting for review, after changing who a saved item is for or a title.
+    public func approve(_ eventId: String, edits: [String: ProposalEdit]) async throws -> ActionReply {
+        var e: [String: JSONValue] = [:]
+        for (id, edit) in edits where !edit.isEmpty {
+            var o: [String: JSONValue] = [:]
+            if let p = edit.person, !p.isEmpty { o["person"] = .string(p) }
+            if let t = edit.title, !t.isEmpty { o["title"] = .string(t) }
+            e[id] = .object(o)
+        }
+        return try await send("POST", "/api/v1/review/approve",
+                              json: .object(["event_id": .string(eventId), "edits": .object(e)]))
+    }
+
     public func widget() async throws -> WidgetData { try await get("/api/v1/widget") }
 
     public func sources() async throws -> Sources { try await get("/api/v1/sources") }

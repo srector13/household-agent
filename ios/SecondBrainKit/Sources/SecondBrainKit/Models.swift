@@ -404,12 +404,30 @@ public struct Proposal: Codable, Hashable, Identifiable, Sendable {
     public var collection: String?
     public var person: String?
     public var summary: String?
+    /// "gift_ideas", "someday" … for things saved to a collection (who it's about can be changed).
+    public var collectionKey: String?
     public var id: String { commandId }
+
+    public var isGiftIdea: Bool { collectionKey == "gift_ideas" }
+    public var isSaved: Bool { collectionKey != nil }
 
     enum CodingKeys: String, CodingKey {
         case commandId = "command_id", op, title, due, dueTime = "due_time", start, allDay = "all_day"
-        case list, collection, person, summary
+        case list, collection, person, summary, collectionKey = "collection_key"
     }
+}
+
+/// A change to a proposal before it's approved.
+public struct ProposalEdit: Hashable, Sendable {
+    public var person: String?
+    public var title: String?
+
+    public init(person: String? = nil, title: String? = nil) {
+        self.person = person
+        self.title = title
+    }
+
+    public var isEmpty: Bool { (person ?? "").isEmpty && (title ?? "").isEmpty }
 }
 
 public struct ReviewEntry: Codable, Hashable, Identifiable, Sendable {

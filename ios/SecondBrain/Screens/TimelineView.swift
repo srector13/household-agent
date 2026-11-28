@@ -239,25 +239,33 @@ struct ReviewBannerCard: View {
     }
 
     private var headline: String {
-        if let p = banner.entry.proposals.first { return "Add “\(p.title)”?" }
+        if let p = banner.entry.proposals.first {
+            return p.isGiftIdea ? "Gift idea for \(p.person ?? "someone")?" : "Add “\(p.title)”?"
+        }
         return "Check a message"
     }
 }
 
 /// The rare "is this right?" question, as a sheet over Today: their words, what it would add, Add or Skip.
+/// Gift ideas always land here, with a "For" picker so they go to the right person.
 struct ReviewSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [ReviewEntry]?
+    @State private var people: [String] = []
     @State private var index = 0
     @State private var busy = false
+    @State private var edits: [String: ProposalEdit] = [:]
 
     var body: some View {
         NavigationStack {
             Group {
                 if let entries {
                     if index < entries.count {
-                        ReviewPage(e: entries[index], busy: busy) { action in await act(action, entries[index]) }
+                        ReviewPage(e: entries[index], people: people, edits: $edits, busy: busy) { action in
+                            await act(action, entries[index])
+                        }
+                        .id(entries[index].id)
                     } else {
                         ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle")
                     }
@@ -283,13 +291,22 @@ struct ReviewSheet: View {
 
     private func load() async {
         guard let api = app.api else { return }
-        entries = (try? await api.review()) ?? []
+        async let list = try? api.review()
+        async let ppl = try? api.people()
+        entries = await list ?? []
+        people = (await ppl ?? []).filter { !$0.group }.map(\.label)
         if entries?.isEmpty == true { dismiss() }
     }
 
     private func act(_ action: String, _ e: ReviewEntry) async {
         busy = true
-        let ok = await app.run(action == "approve" ? "Added" : "Skipped") { try await $0.eventAction(action, e.event.id) }
+        let mine = edits.filter { id, edit in e.proposals.contains { $0.id == id } && !edit.isEmpty }
+        let ok: Bool
+        if action == "approve" && !mine.isEmpty {
+            ok = await app.run("Added") { _ = try await $0.approve(e.event.id, edits: mine) }
+        } else {
+            ok = await app.run(action == "approve" ? "Added" : "Skipped") { try await $0.eventAction(action, e.event.id) }
+        }
         busy = false
         guard ok else { return }
         if index + 1 < (entries?.count ?? 0) { withAnimation { index += 1 } } else { dismiss() }
@@ -298,6 +315,8 @@ struct ReviewSheet: View {
 
 private struct ReviewPage: View {
     let e: ReviewEntry
+    let people: [String]
+    @Binding var edits: [String: ProposalEdit]
     let busy: Bool
     var act: (String) async -> Void
 
@@ -323,25 +342,15 @@ private struct ReviewPage: View {
                         VStack(spacing: 0) {
                             ForEach(Array(e.proposals.enumerated()), id: \.element.id) { i, p in
                                 if i > 0 { Divider().padding(.leading, 52) }
-                                HStack(spacing: 12) {
-                                    Image(systemName: p.op == "create_event" ? "calendar" : p.collection != nil ? "bookmark" : "circle")
-                                        .font(.title3)
-                                        .foregroundStyle(p.op == "create_event" ? Color.green : p.collection != nil ? Color.orange : Color.secondary)
-                                        .frame(width: 26)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(p.title).font(.body.weight(.medium))
-                                        if let d = describe(p) { Text(d).font(.subheadline).foregroundStyle(.secondary) }
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 14).padding(.vertical, 12)
+                                ProposalCard(p: p, people: people, edit: Binding(
+                                    get: { edits[p.id] ?? ProposalEdit() },
+                                    set: { edits[p.id] = $0 }))
                             }
                         }
                         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
                     }
-                    if !e.reasons.isEmpty {
-                        Text("Asking because " + e.reasons.joined(separator: "; ").lowercasedFirst + ".")
-                            .font(.footnote).foregroundStyle(.secondary)
+                    if let why = reasons {
+                        Text(why).font(.footnote).foregroundStyle(.secondary)
                             .padding(.horizontal, 4).padding(.top, 10)
                     }
                 }
@@ -370,7 +379,118 @@ private struct ReviewPage: View {
         .background(Color(.systemGroupedBackground))
     }
 
-    private func describe(_ p: Proposal) -> String? {
+    /// Why it's asking, in a sentence. Gift ideas ask on purpose, so say that instead of the raw reason.
+    private var reasons: String? {
+        let gift = e.reasons.contains { $0.contains("check who this gift is for") }
+        let rest = e.reasons.filter { !$0.contains("check who this gift is for") }
+        var parts: [String] = []
+        if !rest.isEmpty { parts.append("Asking because " + rest.joined(separator: "; ").lowercasedFirst + ".") }
+        if gift { parts.append("Gift ideas always ask who they're for. Change it above if it's for someone else.") }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+}
+
+/// One proposed item: tap the pencil to fix the title; saved items (gift ideas …) get a "For" picker.
+private struct ProposalCard: View {
+    let p: Proposal
+    let people: [String]
+    @Binding var edit: ProposalEdit
+    @State private var editingTitle = false
+    @State private var draft = ""
+    @State private var askName = false
+    @State private var newName = ""
+    @FocusState private var titleFocused: Bool
+
+    private var who: String { edit.person?.nonEmpty ?? p.person ?? "Someone" }
+    private var changedWho: Bool { edit.person?.nonEmpty != nil && edit.person != p.person }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: p.op == "create_event" ? "calendar" : p.isGiftIdea ? "gift" : p.isSaved ? "bookmark" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(p.op == "create_event" ? Color.green : p.isSaved ? Color.orange : Color.secondary)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    if editingTitle {
+                        TextField("Title", text: $draft)
+                            .font(.body.weight(.medium))
+                            .focused($titleFocused)
+                            .submitLabel(.done)
+                            .onSubmit(commitTitle)
+                    } else {
+                        Text(edit.title?.nonEmpty ?? p.title).font(.body.weight(.medium))
+                    }
+                    if let d = describe { Text(d).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 0)
+                Button {
+                    if editingTitle { commitTitle() } else {
+                        draft = edit.title?.nonEmpty ?? p.title
+                        editingTitle = true
+                        titleFocused = true
+                    }
+                } label: {
+                    Image(systemName: editingTitle ? "checkmark.circle.fill" : "pencil")
+                        .font(.body.weight(.medium)).foregroundStyle(.tint)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(editingTitle ? "Done editing" : "Edit title")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+
+            if p.isSaved {
+                Divider().padding(.leading, 52)
+                HStack {
+                    Text("For").foregroundStyle(.secondary)
+                    Spacer()
+                    Menu {
+                        ForEach(choices, id: \.self) { name in
+                            Button { edit.person = name } label: {
+                                if name == who { Label(name, systemImage: "checkmark") } else { Text(name) }
+                            }
+                        }
+                        Divider()
+                        Button("Someone Else…", systemImage: "person.badge.plus") { newName = ""; askName = true }
+                    } label: {
+                        HStack(spacing: 6) {
+                            AvatarView(name: who, size: 22)
+                            Text(who).fontWeight(changedWho ? .semibold : .regular)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(changedWho ? Color.accentColor : .primary)
+                    }
+                    .accessibilityLabel("For \(who)")
+                    .accessibilityIdentifier("proposal-person")
+                }
+                .padding(.leading, 52).padding(.trailing, 14).padding(.vertical, 10)
+            }
+        }
+        .alert("Who's it for?", isPresented: $askName) {
+            TextField("Name", text: $newName).textInputAutocapitalization(.words)
+            Button("Use") { if let n = newName.nonEmpty { edit.person = n.trimmingCharacters(in: .whitespaces) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They'll show up in People with this gift idea.")
+        }
+    }
+
+    /// The people you have, plus whoever it's for now and "Me".
+    private var choices: [String] {
+        var out: [String] = []
+        for n in [p.person].compactMap({ $0 }) + people + ["Me"] where !out.contains(n) { out.append(n) }
+        if let e = edit.person?.nonEmpty, !out.contains(e) { out.insert(e, at: 0) }
+        return out
+    }
+
+    private func commitTitle() {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        edit.title = t.isEmpty || t == p.title ? nil : t
+        editingTitle = false
+    }
+
+    private var describe: String? {
         var parts: [String] = []
         if let s = BrainDate.parse(p.start) {
             parts.append(p.allDay ? BrainDate.niceDay(s) : "\(BrainDate.niceDay(s)), \(BrainDate.time(s))")

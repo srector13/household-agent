@@ -1,5 +1,5 @@
 {
-  "version": "0.11.0",
+  "version": "0.12.0",
   "health": {
     "agent": {
       "online": false,
@@ -43,12 +43,6 @@
     "n": 3
   },
   "daily": [
-    {
-      "date": "2026-11-14",
-      "messages": 0,
-      "actionable": 0,
-      "created": 0
-    },
     {
       "date": "2026-11-15",
       "messages": 0,
@@ -123,6 +117,12 @@
     },
     {
       "date": "2026-11-27",
+      "messages": 0,
+      "actionable": 0,
+      "created": 0
+    },
+    {
+      "date": "2026-11-28",
       "messages": 3,
       "actionable": 3,
       "created": 3
@@ -131,17 +131,17 @@
   "alerts": [],
   "commands": [
     {
-      "command_id": "cmd_001a2207b36545f520ab882bd",
+      "command_id": "cmd_001a22266d4bc5ca45fcf649f",
       "op": "create_reminder",
       "status": "held",
       "title": "Maybe paint the fence",
       "sender": "Wife",
-      "created_at": "2026-11-28T04:47:55.476+00:00"
+      "created_at": "2026-11-28T13:44:54.204+00:00"
     }
   ],
   "last_backup": null,
   "db": {
-    "path": "/tmp/pytest-of-root/pytest-101/test_every_screen0/brain.db",
+    "path": "/tmp/pytest-of-root/pytest-115/test_every_screen0/brain.db",
     "size_bytes": 1062968,
     "counts": {
       "events": 3,

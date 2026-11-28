@@ -50,6 +50,15 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(groceries.shown)
     }
 
+    func testProposalKnowsItsCollection() throws {
+        let json = ##"{"command_id":"c1","op":"create_reminder","title":"Lego Titanic","due":null,"due_time":null,"start":null,"all_day":false,"list":"🎁 Gift ideas","collection":"Gift ideas","collection_key":"gift_ideas","person":"Wife","summary":null}"##
+        let p = try BrainAPI.decoder.decode(Proposal.self, from: Data(json.utf8))
+        XCTAssertTrue(p.isGiftIdea && p.isSaved)
+        XCTAssertEqual(p.person, "Wife")
+        let old = ##"{"command_id":"c2","op":"create_reminder","title":"Milk","all_day":false}"##
+        XCTAssertFalse(try BrainAPI.decoder.decode(Proposal.self, from: Data(old.utf8)).isSaved)
+    }
+
     func testWidget() throws {
         let w: WidgetData = try fixture("widget")
         XCTAssertFalse(w.todos.isEmpty)
