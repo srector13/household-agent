@@ -361,8 +361,8 @@ struct TodayWidgetView: View {
     }
 
     private var data: WidgetData? { entry.data }
-    private var todos: [Entry] { data?.todos ?? [] }
-    private var schedule: [Entry] { data?.schedule ?? [] }
+    private var todos: [TLEntry] { data?.todos ?? [] }
+    private var schedule: [TLEntry] { data?.schedule ?? [] }
 
     // Lock Screen
 
@@ -482,7 +482,7 @@ struct TodosWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: DayEntry
 
-    private var todos: [Entry] { entry.data?.todos ?? [] }
+    private var todos: [TLEntry] { entry.data?.todos ?? [] }
     private var limit: Int { family == .systemLarge ? 9 : family == .systemMedium ? 4 : 4 }
 
     var body: some View {
@@ -526,7 +526,7 @@ struct TodosWidgetView: View {
 
     private var visible: Int { family == .systemMedium ? limit * 2 : limit }
 
-    private func column(_ rows: [Entry]) -> some View {
+    private func column(_ rows: [TLEntry]) -> some View {
         VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 7) {
             ForEach(rows) { e in TodoRow(e: e, connection: entry.connection, showMeta: family == .systemLarge) }
         }
