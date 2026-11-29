@@ -22,7 +22,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 from .config import Config
-from .gate import allowlist_label
+from .gate import allowlist_label, mail_matches
 from .models import DB
 from .schemas import Event
 
@@ -128,7 +128,8 @@ def _body_text(msg: EmailMessage) -> str:
 def parse_message(raw: bytes, *, fallback_id: str) -> dict[str, Any]:
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     assert isinstance(msg, EmailMessage)
-    sender = parseaddr(str(msg.get("From", "")))[1].lower()
+    name, sender = parseaddr(str(msg.get("From", "")))
+    sender = sender.lower()
     mid = str(msg.get("Message-ID", "")).strip().strip("<>")
     mid = re.sub(r"[^\w.@+\-=]", "", mid)[:200]
     try:
@@ -140,10 +141,69 @@ def parse_message(raw: bytes, *, fallback_id: str) -> dict[str, Any]:
     return {
         "event_id": f"mail:{mid or hashlib.sha1(fallback_id.encode()).hexdigest()[:20]}",
         "sender": sender,
+        "sender_name": name.strip().strip('"') or None,
         "subject": str(msg.get("Subject", "")).strip() or None,
         "received_at": received,
         "text": strip_quoted(_body_text(msg)),
     }
+
+
+# ---- junk: sales, newsletters, social, auto-replies ------------------------------------
+JUNK_HEADERS = "LIST-UNSUBSCRIBE LIST-ID PRECEDENCE AUTO-SUBMITTED X-AUTORESPONSE-SUPPRESS X-SPAM-FLAG X-SPAM-STATUS"
+MARKETING_LOCALS = re.compile(r"^(marketing|promo(tions?)?|newsletters?|news|deals|offers|sales|specials|rewards|"
+                              r"shop|store|hello|updates?|digest|campaigns?|mailer|email|e-?news)([._+-].*)?$")
+SALE_SUBJECT = re.compile(r"(\d+\s?% off|\bsale\b|\bdeals?\b|limited time|free shipping|black friday|cyber monday|"
+                          r"\bcoupon|promo code|save \$|\bclearance\b|last chance|ends tonight|exclusive offer|"
+                          r"\bwebinar\b|unsubscribe)", re.I)
+
+
+def junk_reason(sender: str, headers: bytes | str | None, subject: str | None) -> str | None:
+    """Why an email isn't worth reading (None = read it). Looks only at headers, never the body."""
+    h = email.message_from_bytes(headers if isinstance(headers, bytes) else (headers or "").encode(),
+                                 policy=email.policy.default)
+    auto = str(h.get("Auto-Submitted", "")).strip().lower()
+    if auto and auto != "no":
+        return "auto-reply"
+    if str(h.get("X-Spam-Flag", "")).strip().upper() == "YES" or str(h.get("X-Spam-Status", "")).lower().startswith("yes"):
+        return "spam"
+    if str(h.get("Precedence", "")).strip().lower() in ("bulk", "junk", "list"):
+        return "bulk mail"
+    if h.get("List-Unsubscribe") or h.get("List-Id"):
+        return "newsletter or marketing"
+    local = (sender or "").split("@", 1)[0].lower()
+    if MARKETING_LOCALS.match(local):
+        return "marketing sender"
+    if subject and SALE_SUBJECT.search(subject):
+        return "sale or promotion"
+    return None
+
+
+class ReadOnlyIMAP:
+    """Wraps the IMAP connection so nothing can change the mailbox: folders are only ever opened with
+    EXAMINE (read-only), messages are read with BODY.PEEK (never marked read), and any command that
+    could store flags, move, copy, delete or send fails here before it reaches the server."""
+    ALLOWED = {"login", "logout", "search", "fetch", "idle", "idle_check", "idle_done", "list_folders",
+               "gmail_search", "noop", "capabilities", "has_capability"}
+
+    def __init__(self, client):
+        self._c = client
+
+    def select_folder(self, folder, readonly=True):
+        if not readonly:
+            raise PermissionError("mailboxes are only opened read-only")
+        return self._c.select_folder(folder, readonly=True)
+
+    def fetch(self, messages, data, *a, **kw):
+        for d in ([data] if isinstance(data, (str, bytes)) else data):
+            t = d.decode() if isinstance(d, bytes) else d
+            if t.upper().startswith("BODY[") or t.upper().startswith("RFC822") and t.upper() != "RFC822.SIZE":
+                raise PermissionError(f"{t} would mark mail as read; use BODY.PEEK")
+        return self._c.fetch(messages, data, *a, **kw)
+
+    def __getattr__(self, name):
+        if name not in self.ALLOWED:
+            raise PermissionError(f"IMAP {name} is not allowed: the brain only reads mail")
+        return getattr(self._c, name)
 
 
 # ---- listener -------------------------------------------------------------------------
@@ -212,7 +272,8 @@ class MailListener:
         from imapclient import IMAPClient
 
         self._status(acct, folder, "connecting")
-        with IMAPClient(acct.host, port=acct.port, ssl=True, timeout=60) as c:
+        with IMAPClient(acct.host, port=acct.port, ssl=True, timeout=60) as raw:
+            c = ReadOnlyIMAP(raw)
             self._clients[f"{acct.id}/{folder}"] = c
             c.login(acct.username, acct.password or "")
             info = c.select_folder(folder, readonly=True)
@@ -224,7 +285,7 @@ class MailListener:
                 state = {"uidvalidity": uidvalidity, "last_uid": max(uids) if uids else 0}
                 self.db.kv_set(key, state)
                 log.info("IMAP %s/%s: starting after UID %s (no backfill)", acct.name, folder, state["last_uid"])
-            self._fetch_new(c, f"{acct.id}:{folder}", key, state)
+            self._fetch_new(c, f"{acct.id}:{folder}", key, state, acct=acct)
             while not self._stop.is_set():
                 self._status(acct, folder, "idle")
                 c.idle()
@@ -237,37 +298,76 @@ class MailListener:
                             break
                 finally:
                     c.idle_done()
-                self._fetch_new(c, f"{acct.id}:{folder}", key, state)
+                self._fetch_new(c, f"{acct.id}:{folder}", key, state, acct=acct)
 
-    def _fetch_new(self, c, folder: str, key: str, state: dict[str, Any]) -> None:
+    def _fetch_new(self, c, folder: str, key: str, state: dict[str, Any], acct=None) -> None:
         uids = [u for u in c.search(["UID", f"{state['last_uid'] + 1}:*"]) if u > state["last_uid"]]
         if not uids:
             return
-        envs = c.fetch(uids, ["ENVELOPE"])
+        mc = self.cfg.watch.mail
+        envs = c.fetch(uids, ["ENVELOPE", f"BODY.PEEK[HEADER.FIELDS ({JUNK_HEADERS})]"])
+        gmail_junk: set[int] = set()
+        if mc.skip_marketing and acct is not None and acct.host == "imap.gmail.com":
+            try:  # Gmail's own Promotions and Social tabs
+                gmail_junk = set(c.gmail_search("category:promotions OR category:social")) & set(uids)
+            except Exception as e:  # noqa: BLE001
+                log.debug("gmail category search failed: %r", e)
         for uid in sorted(uids):
-            env = envs.get(uid, {}).get(b"ENVELOPE")
-            sender = ""
+            data = envs.get(uid, {})
+            env = data.get(b"ENVELOPE")
+            headers = next((v for k, v in data.items() if isinstance(k, bytes) and k.startswith(b"BODY[HEADER")), b"")
+            sender, subject = "", None
             if env and env.from_:
                 a = env.from_[0]
                 sender = f"{(a.mailbox or b'').decode(errors='replace')}@{(a.host or b'').decode(errors='replace')}".lower()
+            if env is not None and getattr(env, "subject", None):
+                subject = _decode_subject(env.subject)
             probe = Event(event_id="probe", source="mail", sender_handle=sender,
                           received_at=datetime.now(timezone.utc), text="")
-            if allowlist_label(self.cfg, probe)[0]:
+            why = None
+            if not allowlist_label(self.cfg, probe)[0]:
+                why = "never read" if mail_matches(mc.block_senders, sender) else None
+                if why:
+                    self._skipped(sender, subject, why, acct)
+            elif mc.skip_marketing and not mail_matches(mc.allow_senders, sender):
+                why = "Gmail Promotions/Social" if uid in gmail_junk else junk_reason(sender, headers, subject)
+                if why:
+                    self._skipped(sender, subject, why, acct)
+            if allowlist_label(self.cfg, probe)[0] and not why:
                 raw = c.fetch([uid], ["BODY.PEEK[]"])[uid][b"BODY[]"]
                 self._submit(raw, fallback_id=f"{folder}:{state['uidvalidity']}:{uid}")
             state["last_uid"] = uid
             self.db.kv_set(key, state)
 
+    def _skipped(self, sender: str, subject: str | None, why: str, acct) -> None:
+        """Remember the last few skipped emails (sender, subject, why — never the body) so Settings can show
+        them with an "Always read" button."""
+        rows = (self.db.kv_get("mail_skipped", []) or [])[-49:]
+        rows.append({"at": datetime.now(timezone.utc).isoformat(), "sender": sender, "subject": (subject or "")[:160],
+                     "reason": why, "account": getattr(acct, "name", None)})
+        self.db.kv_set("mail_skipped", rows)
+        log.info("mail from %s skipped: %s", sender, why)
+
     def _submit(self, raw: bytes, *, fallback_id: str) -> None:
         m = parse_message(raw, fallback_id=fallback_id)
         if not m["text"] and not m["subject"]:
             return
-        ev = Event(event_id=m["event_id"], source="mail", sender_handle=m["sender"],
+        ev = Event(event_id=m["event_id"], source="mail", sender_handle=m["sender"], sender_label=m.get("sender_name"),
                    received_at=m["received_at"], text=m["text"] or m["subject"] or "", subject=m["subject"])
         fut = asyncio.run_coroutine_threadsafe(self.pipeline.ingest(ev), self.loop)
         res = fut.result(timeout=60)
         self.health.mail_status["last_message_at"] = datetime.now(timezone.utc).isoformat()
         log.info("mail %s → %s", m["event_id"], res.get("status"))
+
+
+def _decode_subject(raw: bytes | str) -> str:
+    """ENVELOPE subjects can be RFC 2047 encoded (=?UTF-8?B?…?=)."""
+    from email.header import decode_header, make_header
+    t = raw.decode(errors="replace") if isinstance(raw, bytes) else str(raw)
+    try:
+        return str(make_header(decode_header(t)))
+    except Exception:  # noqa: BLE001
+        return t
 
 
 # ---- account check (Settings → Mail → Add) -------------------------------------------
@@ -288,7 +388,8 @@ def check_account(acct) -> dict[str, Any]:
     """Logs in once and lists folders. Blocking; run it in a thread."""
     from imapclient import IMAPClient
     try:
-        with IMAPClient(acct.host, port=acct.port, ssl=True, timeout=20) as c:
+        with IMAPClient(acct.host, port=acct.port, ssl=True, timeout=20) as raw:
+            c = ReadOnlyIMAP(raw)
             c.login(acct.username, acct.password or "")
             folders = [f[2] for f in c.list_folders()]
             missing = [f for f in acct.folders if f not in folders and f.upper() != "INBOX"]

@@ -60,10 +60,13 @@ final class DecodingTests: XCTestCase {
     }
 
     func testMailAccounts() throws {
-        let json = ##"{"enabled":true,"accounts":[{"id":"me-me-com","name":"iCloud","provider":"icloud","username":"me@me.com","host":"imap.mail.me.com","port":993,"folders":["INBOX"],"enabled":true,"has_password":true,"state":"idle","error":null}],"allow_senders":["*@school.org"],"providers":[]}"##
+        let json = ##"{"enabled":true,"accounts":[{"id":"me-me-com","name":"iCloud","provider":"icloud","username":"me@me.com","host":"imap.mail.me.com","port":993,"folders":["INBOX"],"enabled":true,"has_password":true,"state":"idle","error":null}],"read_all":true,"skip_marketing":true,"allow_senders":["*@school.org"],"block_senders":["linkedin.com"],"skipped":[{"at":"2026-11-29T10:00:00+00:00","sender":"news@shop.com","subject":"New arrivals","reason":"newsletter or marketing","account":"iCloud"}],"providers":[]}"##
         let m = try BrainAPI.decoder.decode(MailSettings.self, from: Data(json.utf8))
         XCTAssertEqual(m.accounts.first?.provider, "icloud")
         XCTAssertTrue(m.accounts.first?.hasPassword ?? false)
+        XCTAssertTrue(m.readAll && m.skipMarketing)
+        XCTAssertEqual(m.blockSenders, ["linkedin.com"])
+        XCTAssertEqual(m.skipped.first?.reason, "newsletter or marketing")
         let info: Info = try fixture("info")
         XCTAssertEqual(info.apns, false)
     }

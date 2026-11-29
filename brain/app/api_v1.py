@@ -485,8 +485,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 "state": st.get("state") if cfg.watch.mail.enabled and a.enabled else "off", "error": st.get("error")}
 
     def _mail_out() -> dict[str, Any]:
-        return {"enabled": cfg.watch.mail.enabled, "accounts": [_account_dto(a) for a in cfg.watch.mail.accounts],
-                "allow_senders": cfg.watch.mail.allow_senders,
+        mc = cfg.watch.mail
+        skipped = list(reversed(db.kv_get("mail_skipped", []) or []))[:30]
+        return {"enabled": mc.enabled, "accounts": [_account_dto(a) for a in mc.accounts],
+                "read_all": mc.read_all, "skip_marketing": mc.skip_marketing,
+                "allow_senders": mc.allow_senders, "block_senders": mc.block_senders, "skipped": skipped,
                 "providers": [{"key": k, **v} for k, v in MAIL_PROVIDERS.items()]}
 
     def _save_accounts(rows: list[dict[str, Any]], **extra: Any) -> None:
@@ -540,6 +543,24 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if not any(a["id"] == account_id for a in rows):
             raise HTTPException(404, "unknown mail account")
         _save_accounts([a for a in rows if a["id"] != account_id])
+        return _mail_out()
+
+    @r.post("/mail/sender")
+    async def mail_sender(body: dict = Body(...)):
+        """From "Recently skipped": always read this sender, or never read it."""
+        sender = str(body.get("sender") or "").strip().lower()
+        to = body.get("list")
+        if not sender or to not in ("always", "never"):
+            raise HTTPException(400, "send {sender, list: always|never}")
+        mc = cfg.watch.mail
+        allow = [p for p in mc.allow_senders if p.lower() != sender]
+        block = [p for p in mc.block_senders if p.lower() != sender]
+        (allow if to == "always" else block).append(sender)
+        try:
+            settings.update({"watch": {"mail": {"allow_senders": allow, "block_senders": block}}})
+        except SettingsError as e:
+            raise HTTPException(400, str(e)) from None
+        db.kv_set("mail_skipped", [x for x in db.kv_get("mail_skipped", []) or [] if x.get("sender") != sender])
         return _mail_out()
 
     @r.post("/mail/test")

@@ -326,6 +326,11 @@ public final class BrainAPI: @unchecked Sendable {
         return try await send("PATCH", "/api/v1/mail/accounts/" + Self.seg(id), json: .object(o))
     }
 
+    /// From "Recently skipped": `list` is "always" or "never".
+    public func mailSender(_ sender: String, list: String) async throws -> MailSettings {
+        try await send("POST", "/api/v1/mail/sender", json: .object(["sender": .string(sender), "list": .string(list)]))
+    }
+
     public func removeMailAccount(_ id: String) async throws -> MailSettings {
         try await send("DELETE", "/api/v1/mail/accounts/" + Self.seg(id))
     }

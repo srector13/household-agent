@@ -25,7 +25,8 @@ EDITABLE: dict[str, Any] = {
             "disable_thinking": True, "timeout_s": True, "max_tokens": True},
     "watch": {
         "imessage": {"allow": True, "allow_self_notes": True},
-        "mail": {"enabled": True, "accounts": True, "allow_senders": True, "labels": True},
+        "mail": {"enabled": True, "accounts": True, "read_all": True, "skip_marketing": True, "allow_senders": True,
+                 "block_senders": True, "labels": True},
     },
     "rules": {"default_alert_time": True, "no_time_due_now": True, "review_gifts": True, "route_to_lists": True, "skip_duplicates": True, "review_threshold": True, "reminder_list": True,
               "create_missing_lists": True, "self_updates": True, "person_in_title": True, "open_item_days": True,

@@ -23,17 +23,33 @@ def normalize_handle(handle: str | None) -> str:
     return "+" + digits if digits else h
 
 
+def mail_matches(patterns: list[str], sender: str) -> bool:
+    """An address against "Never read" / "Always read" entries: full addresses, wildcards
+    (*@linkedin.com, news*@*) or a bare domain (linkedin.com, which also covers its subdomains)."""
+    sender = (sender or "").lower()
+    domain = sender.rsplit("@", 1)[-1]
+    for p in patterns:
+        p = (p or "").strip().lower()
+        if not p:
+            continue
+        if "@" not in p and "*" not in p:
+            if domain == p or domain.endswith("." + p):
+                return True
+        elif fnmatch.fnmatch(sender, p):
+            return True
+    return False
+
+
 def allowlist_label(cfg: Config, ev: Event) -> tuple[bool, str | None]:
     """Return (allowed, label). Not-allowed events are dropped without being stored."""
     if ev.source == "mail":
         sender = normalize_handle(ev.sender_handle)
         mail = cfg.watch.mail
-        for pat in mail.allow_senders:
-            if fnmatch.fnmatch(sender, pat.lower()):
-                label = next(
-                    (lbl for p, lbl in mail.labels.items() if fnmatch.fnmatch(sender, p.lower())), None
-                )
-                return True, label or ev.sender_label or sender
+        label = next((lbl for p, lbl in mail.labels.items() if fnmatch.fnmatch(sender, p.lower())), None)
+        if mail_matches(mail.block_senders, sender):
+            return False, None
+        if mail_matches(mail.allow_senders, sender) or mail.read_all:
+            return True, label or ev.sender_label or sender
         return False, None
 
     if ev.source == "manual":

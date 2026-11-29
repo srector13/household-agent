@@ -89,7 +89,10 @@ class MailAccount(BaseModel):
 class MailWatch(BaseModel):
     enabled: bool = False
     accounts: list[MailAccount] = Field(default_factory=list)
-    allow_senders: list[str] = Field(default_factory=list)
+    read_all: bool = True                  # read everyone's mail, except never-read senders and junk
+    skip_marketing: bool = True            # skip sales, newsletters, social and auto-replies (headers + Gmail tabs)
+    allow_senders: list[str] = Field(default_factory=list)   # always read (even if it looks like a newsletter)
+    block_senders: list[str] = Field(default_factory=list)   # never read: addresses or patterns (*@linkedin.com)
     labels: dict[str, str] = Field(default_factory=dict)
     # One-account settings from before accounts existed; moved into `accounts` (id "main") on load.
     host: str = ""

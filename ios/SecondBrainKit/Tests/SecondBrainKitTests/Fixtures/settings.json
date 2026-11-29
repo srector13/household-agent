@@ -20,9 +20,12 @@
     "watch.imessage.allow_self_notes": false,
     "watch.mail.enabled": false,
     "watch.mail.accounts": [],
+    "watch.mail.read_all": true,
+    "watch.mail.skip_marketing": true,
     "watch.mail.allow_senders": [
       "*@school.example.org"
     ],
+    "watch.mail.block_senders": [],
     "watch.mail.labels": {
       "*@school.example.org": "School"
     },
@@ -134,7 +137,10 @@
     "watch.imessage.allow_self_notes": "file",
     "watch.mail.enabled": "file",
     "watch.mail.accounts": "file",
+    "watch.mail.read_all": "file",
+    "watch.mail.skip_marketing": "file",
     "watch.mail.allow_senders": "file",
+    "watch.mail.block_senders": "file",
     "watch.mail.labels": "file",
     "rules.default_alert_time": "file",
     "rules.no_time_due_now": "file",

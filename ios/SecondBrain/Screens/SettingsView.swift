@@ -31,6 +31,13 @@ final class SettingsStore {
         Task { await save(.nested(path, value), revert: { self.values[path] = old }) }
     }
 
+    /// Re-reads everything (after a change made through another endpoint).
+    func reload() async {
+        guard let v = try? await app?.api?.settings() else { return }
+        values = v.values
+        sources = v.sources
+    }
+
     func save(_ patch: JSONValue, revert: (() -> Void)? = nil) async {
         guard let api = app?.api else { return }
         saving = true
@@ -661,7 +668,50 @@ private struct MailPage: View {
             } footer: {
                 Text("Each account is watched as mail arrives; nothing is marked read. Swipe to remove one.")
             }
-            ListField(store: store, path: "watch.mail.allow_senders", label: "Only from", placeholder: "*@school.example.org")
+            Section {
+                ToggleField(store: store, path: "watch.mail.read_all", label: "Read mail from everyone",
+                            help: "Except the Never read list and junk. Off = only the Always read list.")
+                ToggleField(store: store, path: "watch.mail.skip_marketing", label: "Skip sales, newsletters & spam",
+                            help: "Mailing lists, promotions, Gmail's Promotions and Social tabs, and auto-replies.")
+            } header: {
+                Text("Who")
+            } footer: {
+                Text("Read-only: mail is never marked read, moved, deleted or sent. Skipped emails are checked by their headers only — the message itself isn't opened.")
+            }
+            ListField(store: store, path: "watch.mail.block_senders", label: "Never read", placeholder: "linkedin.com or *@shop.com")
+            ListField(store: store, path: "watch.mail.allow_senders", label: "Always read", placeholder: "*@school.example.org")
+            if let skipped = mail?.skipped, !skipped.isEmpty {
+                Section {
+                    ForEach(skipped.prefix(15)) { m in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.subject?.nonEmpty ?? "(no subject)").lineLimit(1)
+                            Text("\(m.sender) · \(m.reason)").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .swipeActions(edge: .leading) {
+                            Button("Always Read") {
+                                Task {
+                                    await change("Will always read \(m.sender)") { try await $0.mailSender(m.sender, list: "always") }
+                                    await store.reload()
+                                }
+                            }
+                            .tint(.green)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button("Never Read") {
+                                Task {
+                                    await change("Won't read \(m.sender)") { try await $0.mailSender(m.sender, list: "never") }
+                                    await store.reload()
+                                }
+                            }
+                            .tint(.red)
+                        }
+                    }
+                } header: {
+                    Text("Recently Skipped")
+                } footer: {
+                    Text("Swipe right to always read a sender, left to never read them.")
+                }
+            }
         }
         .task { await load() }
         .refreshable { await load() }

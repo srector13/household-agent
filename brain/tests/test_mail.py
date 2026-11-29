@@ -81,6 +81,7 @@ class FakeIMAP:
 
 def test_fetch_new_filters_senders_and_advances(tmp_path):
     cfg = make_cfg(tmp_path)
+    cfg.watch.mail.block_senders = ["evil.com"]
     submitted = []
 
     class P:
@@ -125,6 +126,7 @@ def test_mail_event_through_pipeline(client, llm):
     notes = ev["commands"][0]["payload"]["notes"]
     assert notes.startswith("👤 School · ") and "· email" in notes.splitlines()[0]
     assert "“Early dismissal Wednesday”" in notes
-    # non-allowlisted sender ignored
+    # with "read everyone" off, other senders are ignored
+    client.app_state.cfg.watch.mail.read_all = False
     body2 = {**body, "event_id": "mail:other", "sender_handle": "x@evil.com"}
     assert client.post("/api/events", json=body2, headers=AUTH).json()["status"] == "ignored"

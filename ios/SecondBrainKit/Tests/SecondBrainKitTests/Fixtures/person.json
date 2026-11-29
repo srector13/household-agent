@@ -7,7 +7,7 @@
     "photo": "/avatars/3ef3ee7232dc6a96.jpg?v=abc",
     "contact_name": "Sarah Smith",
     "mentioned": false,
-    "last": "2026-11-29T12:41:01.559076-06:00",
+    "last": "2026-11-29T14:40:42.263786-06:00",
     "promises": 0,
     "waiting": 0,
     "gifts": 1,
@@ -18,7 +18,7 @@
   "waiting": [],
   "todos": [
     {
-      "id": "itm_001a2289c4c616efbd308",
+      "id": "itm_001a22909de0422e4524d",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -42,12 +42,12 @@
       "steps": [],
       "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
       "origin_event_id": "imessage:1",
-      "created_at": "2026-11-29T18:41:01.537+00:00",
-      "updated_at": "2026-11-29T18:41:01.554+00:00",
+      "created_at": "2026-11-29T20:40:42.244+00:00",
+      "updated_at": "2026-11-29T20:40:42.260+00:00",
       "completed_at": null
     },
     {
-      "id": "itm_001a2289c4c60f0805226",
+      "id": "itm_001a22909de037a20aad9",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -71,14 +71,14 @@
       "steps": [],
       "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
       "origin_event_id": "imessage:1",
-      "created_at": "2026-11-29T18:41:01.536+00:00",
-      "updated_at": "2026-11-29T18:41:01.551+00:00",
+      "created_at": "2026-11-29T20:40:42.243+00:00",
+      "updated_at": "2026-11-29T20:40:42.257+00:00",
       "completed_at": null
     }
   ],
   "gifts": [
     {
-      "id": "itm_001a2289c4c68a6acfe65",
+      "id": "itm_001a22909de0ac596428b",
       "title": "Kindle",
       "kind": "reminder",
       "category": "collection",
@@ -102,8 +102,8 @@
       "steps": [],
       "notes": "👤 Wife · Sun Nov 29\nWife: “I'd love a kindle”\nhttps://example.com/k\n[ha:imessage:2]",
       "origin_event_id": "imessage:2",
-      "created_at": "2026-11-29T18:41:01.544+00:00",
-      "updated_at": "2026-11-29T18:41:01.558+00:00",
+      "created_at": "2026-11-29T20:40:42.250+00:00",
+      "updated_at": "2026-11-29T20:40:42.262+00:00",
       "completed_at": null
     }
   ],
@@ -115,21 +115,21 @@
       "event_id": "imessage:1",
       "text": "call the plumber at 3 today, and send me the photos",
       "from_me": false,
-      "at": "2026-11-29T12:41:01.530754-06:00",
+      "at": "2026-11-29T14:40:42.237366-06:00",
       "status": "done"
     },
     {
       "event_id": "imessage:2",
       "text": "I'd love a kindle",
       "from_me": false,
-      "at": "2026-11-29T12:41:01.538920-06:00",
+      "at": "2026-11-29T14:40:42.246144-06:00",
       "status": "done"
     },
     {
       "event_id": "imessage:3",
       "text": "we should paint the fence sometime",
       "from_me": false,
-      "at": "2026-11-29T12:41:01.559076-06:00",
+      "at": "2026-11-29T14:40:42.263786-06:00",
       "status": "needs_review"
     }
   ]

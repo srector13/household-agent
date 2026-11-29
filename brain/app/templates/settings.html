@@ -190,7 +190,7 @@
 
     <!-- MAIL -->
     <form class="sec card" id="mail" data-section>
-      <div class="card-h"><div><h2>Mail</h2><p>IMAP IDLE listener — email from allowed senders becomes reminders and events.</p></div></div>
+      <div class="card-h"><div><h2>Mail</h2><p>Read-only — email becomes reminders and events; junk is skipped.</p></div></div>
       <div class="card-b fields">
         <div class="full">{{ toggle("watch.mail.enabled", "Watch mail") }}</div>
         <div class="f full" style="display:grid;gap:8px">
@@ -225,9 +225,12 @@
               <div class="full"><button type="button" class="btn" id="ma-add" onclick="acctAdd(this)">{{ icon("check", 15) }}Test &amp; add</button></div>
             </div>
           </details>
-          <span class="help">Each account is watched over IMAP (nothing is marked read). Only mail from the senders below is read.</span>
+          <span class="help">Read-only: mailboxes are opened with EXAMINE and messages read with BODY.PEEK, so nothing is marked read, moved or deleted, and mail is never sent.</span>
         </div>
-        {{ tags("watch.mail.allow_senders", "Allowed senders", "Wildcards work: *@school.example.org", "Add sender…") }}
+        <div class="full">{{ toggle("watch.mail.read_all", "Read mail from everyone", "Except the Never read list and junk. Off = only the Always read list.") }}</div>
+        <div class="full">{{ toggle("watch.mail.skip_marketing", "Skip sales, newsletters and spam", "Mailing lists, promotions, Gmail's Promotions/Social tabs and auto-replies are skipped before anything is read.") }}</div>
+        {{ tags("watch.mail.block_senders", "Never read", "Addresses, domains or patterns: linkedin.com, *@shop.com, news*@*", "Add address or domain…") }}
+        {{ tags("watch.mail.allow_senders", "Always read", "Even if it looks like a newsletter (school, sports league): *@school.example.org", "Add sender…") }}
         <div class="f full" style="display:grid;gap:6px">
           <span style="font-weight:600;font-size:13px">Sender names{{ src("watch.mail.labels") }}</span>
           <div id="labels" class="grid" style="gap:6px" data-value='{{ (v["watch.mail.labels"] or {})|tojson }}'></div>

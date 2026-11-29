@@ -324,5 +324,12 @@ place and easy to change in `config.yaml`:
    Settings). The list is created if it doesn't exist (`rules.create_missing_lists`); calendars are not.
 3. **Mail accounts:** add as many as you like in Settings → Mail → Add Account (app or dashboard):
    iCloud and Gmail need only the address and an app-specific password, other servers need IMAP
-   details. The brain logs in once before saving. Only mail from `allow_senders` is read, and
-   nothing is marked read. (A single account in an older `config.yaml` becomes the first one.)
+   details. The brain logs in once before saving. It reads mail from everyone except the **Never
+   read** list (`block_senders`: addresses, domains like `linkedin.com`, or patterns) and skips junk
+   by its headers alone: mailing lists and newsletters (List-Unsubscribe / List-Id), bulk and spam
+   flags, auto-replies, marketing senders (deals@, news@ …), sale subjects, and Gmail's Promotions
+   and Social tabs. **Always read** (`allow_senders`) overrides the junk check, e.g. the school list.
+   Settings → Mail shows what was skipped recently; swipe to always or never read a sender.
+   Strictly read-only: folders are opened with EXAMINE, messages fetched with BODY.PEEK, and the
+   IMAP connection refuses any command that could flag, move, delete or send. (A single account in
+   an older `config.yaml` becomes the first one.)

@@ -42,7 +42,10 @@ watch:
     #    port: 993
     #    username: me@example.com
     #    folders: [INBOX]
-    allow_senders: ["*@school.example.org"]
+    read_all: true                        # everyone except block_senders and junk
+    skip_marketing: true                  # newsletters, sales, Gmail Promotions/Social, auto-replies
+    block_senders: []                     # never read: "linkedin.com", "*@shop.com", "news*@*"
+    allow_senders: ["*@school.example.org"]   # always read, even if it looks like a newsletter
     labels:                               # optional: sender pattern -> label shown in prompt/notes
       "*@school.example.org": School
 

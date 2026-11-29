@@ -751,16 +751,37 @@ private extension KeyedDecodingContainer {
 public struct MailSettings: Codable, Hashable, Sendable {
     public var enabled: Bool
     public var accounts: [MailAccountInfo]
+    public var readAll: Bool
+    public var skipMarketing: Bool
     public var allowSenders: [String]
+    public var blockSenders: [String]
+    /// Recently skipped emails (sender, subject, why — never the body), newest first.
+    public var skipped: [SkippedMail]
 
-    enum CodingKeys: String, CodingKey { case enabled, accounts, allowSenders = "allow_senders" }
+    enum CodingKeys: String, CodingKey {
+        case enabled, accounts, readAll = "read_all", skipMarketing = "skip_marketing"
+        case allowSenders = "allow_senders", blockSenders = "block_senders", skipped
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.lenient(.enabled, false)
         accounts = try c.lenient(.accounts, [])
+        readAll = try c.lenient(.readAll, false)
+        skipMarketing = try c.lenient(.skipMarketing, false)
         allowSenders = try c.lenient(.allowSenders, [])
+        blockSenders = try c.lenient(.blockSenders, [])
+        skipped = try c.lenient(.skipped, [])
     }
+}
+
+public struct SkippedMail: Codable, Hashable, Identifiable, Sendable {
+    public var at: String?
+    public var sender: String
+    public var subject: String?
+    public var reason: String
+    public var account: String?
+    public var id: String { (at ?? "") + sender + (subject ?? "") }
 }
 
 public struct MailAccountInfo: Codable, Hashable, Identifiable, Sendable {
