@@ -296,6 +296,40 @@ public final class BrainAPI: @unchecked Sendable {
                               json: .object(["event_id": .string(eventId), "edits": .object(e)]))
     }
 
+    // MARK: Apple push
+
+    /// Tells the brain where to send Apple push for this phone.
+    public func registerAPNs(token: String, bundleId: String, env: String, name: String?) async throws -> ActionReply {
+        var o: [String: JSONValue] = ["token": .string(token), "bundle_id": .string(bundleId), "env": .string(env)]
+        if let name { o["name"] = .string(name) }
+        return try await send("POST", "/api/v1/push/apns", json: .object(o))
+    }
+
+    // MARK: mail accounts
+
+    public func mail() async throws -> MailSettings { try await get("/api/v1/mail") }
+
+    /// Logs in once (the brain checks the password), then starts watching the account.
+    public func addMailAccount(provider: String, name: String?, username: String, password: String,
+                               host: String? = nil, port: Int? = nil) async throws -> MailSettings {
+        var o: [String: JSONValue] = ["provider": .string(provider), "username": .string(username), "password": .string(password)]
+        if let name, !name.isEmpty { o["name"] = .string(name) }
+        if let host, !host.isEmpty { o["host"] = .string(host) }
+        if let port { o["port"] = .number(Double(port)) }
+        return try await send("POST", "/api/v1/mail/accounts", json: .object(o))
+    }
+
+    public func editMailAccount(_ id: String, enabled: Bool? = nil, password: String? = nil) async throws -> MailSettings {
+        var o: [String: JSONValue] = [:]
+        if let enabled { o["enabled"] = .bool(enabled) }
+        if let password { o["password"] = .string(password) }
+        return try await send("PATCH", "/api/v1/mail/accounts/" + Self.seg(id), json: .object(o))
+    }
+
+    public func removeMailAccount(_ id: String) async throws -> MailSettings {
+        try await send("DELETE", "/api/v1/mail/accounts/" + Self.seg(id))
+    }
+
     public func widget() async throws -> WidgetData { try await get("/api/v1/widget") }
 
     public func sources() async throws -> Sources { try await get("/api/v1/sources") }

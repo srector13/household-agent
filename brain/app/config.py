@@ -47,15 +47,72 @@ class IMessageWatch(BaseModel):
     allow_self_notes: bool = False
 
 
+# IMAP servers for the common providers: you only give the address and an app-specific password.
+MAIL_PROVIDERS: dict[str, dict[str, Any]] = {
+    "icloud": {"label": "iCloud", "host": "imap.mail.me.com", "port": 993},
+    "gmail": {"label": "Gmail", "host": "imap.gmail.com", "port": 993},
+}
+
+
+def _mail_id(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "mail"
+
+
+class MailAccount(BaseModel):
+    """One mailbox to watch (iCloud, Gmail, or any IMAP server)."""
+    id: str = ""                    # stable key (the IMAP position is stored per account); from the address
+    name: str = ""                  # shown in the app: "iCloud", "Family Gmail"
+    provider: Literal["icloud", "gmail", "other"] = "other"
+    enabled: bool = True
+    host: str = ""
+    port: int = Field(993, ge=1, le=65535)
+    username: str = ""              # the email address (iCloud: your @icloud.com / @me.com address)
+    password: str | None = None     # an app-specific password, never the account password
+    folders: list[str] = Field(default_factory=lambda: ["INBOX"])
+
+    @model_validator(mode="after")
+    def _fill(self):
+        self.username = self.username.strip()
+        preset = MAIL_PROVIDERS.get(self.provider)
+        if preset and not self.host:
+            self.host, self.port = preset["host"], preset["port"]
+        if not self.host:
+            raise ValueError("each mail account needs an IMAP server (or pick iCloud or Gmail)")
+        if not self.username:
+            raise ValueError("each mail account needs a username (your email address)")
+        self.id = self.id or _mail_id(self.username)
+        self.name = (self.name or "").strip() or (preset["label"] if preset else self.username)
+        self.folders = [f.strip() for f in self.folders if f.strip()] or ["INBOX"]
+        return self
+
+
 class MailWatch(BaseModel):
     enabled: bool = False
+    accounts: list[MailAccount] = Field(default_factory=list)
+    allow_senders: list[str] = Field(default_factory=list)
+    labels: dict[str, str] = Field(default_factory=dict)
+    # One-account settings from before accounts existed; moved into `accounts` (id "main") on load.
     host: str = ""
     port: int = 993
     username: str = ""
     password: str | None = None
     folders: list[str] = Field(default_factory=lambda: ["INBOX"])
-    allow_senders: list[str] = Field(default_factory=list)
-    labels: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _legacy(self):
+        if self.host and self.username and not any(a.id == "main" for a in self.accounts):
+            provider = next((k for k, v in MAIL_PROVIDERS.items() if v["host"] == self.host.strip()), "other")
+            self.accounts.insert(0, MailAccount(id="main", provider=provider, host=self.host.strip(), port=self.port,
+                                                username=self.username, password=self.password,
+                                                folders=list(self.folders)))
+        self.host, self.username, self.password = "", "", None
+        ids = [a.id for a in self.accounts]
+        if len(ids) != len(set(ids)):
+            raise ValueError("two mail accounts have the same address")
+        return self
+
+    def active(self) -> list[MailAccount]:
+        return [a for a in self.accounts if a.enabled and a.password]
 
 
 class WatchConfig(BaseModel):
@@ -184,6 +241,11 @@ class PushConfig(BaseModel):
     discord_too: bool = True  # keep sending the daily briefing / review alerts to Discord as well
     quiet_start: str = "22:00"
     quiet_end: str = "07:00"
+    # Native app notifications through Apple (needs a paid Apple Developer account): the .p8 key's
+    # contents, its Key ID and your Team ID. Without them the app checks the brain in the background.
+    apns_key: str | None = None
+    apns_key_id: str = ""
+    apns_team_id: str = ""
 
     @field_validator("quiet_start", "quiet_end")
     @classmethod

@@ -122,10 +122,21 @@ there (`rules.route_to_lists`, `rules.skip_duplicates`).
 the blue-teal logo, like Apple's own; switch to the white one under More → App Icon. Tinted Home
 Screens get a version iOS colors for you.
 
-**Notifications** come from the brain's notification feed: the app checks it whenever you open
-it and whenever iOS gives it background time (Settings → General → Background App Refresh). That
-can be minutes to hours apart, so for instant alerts keep the web app's notifications or Discord
-on as well. A real push certificate needs a paid developer account. Focus timers are scheduled on
+**Notifications** arrive instantly through Apple push when two things are set up (paid Apple
+Developer account):
+
+1. **The app is signed with push.** In Certificates, Identifiers & Profiles, give the App ID you
+   sign Second Brain with the *Push Notifications* capability, make a new provisioning profile for
+   it, and sign the IPA with that profile in Feather. The app reports its real bundle ID and whether
+   the profile is development or production, so a re-signed ID is fine.
+2. **The brain has an APNs key.** Under Keys, create one with *Apple Push Notifications service
+   (APNs)*, download the `.p8` once, and paste its contents, the Key ID and your Team ID into
+   Settings → Notifications → Apple Push (easiest on the web dashboard).
+
+More → Server & notifications shows whether push is working, or what's missing, and has a
+*Send a test from the brain* button. Without Apple push, the app falls back to checking the brain
+when iOS gives it background time. It only shows recent notifications, at most three plus "and N
+more", and never replays a pile of old ones when you open the app. Focus timers are scheduled on
 the phone, so they always fire on time. What you're told about is set in the app under
 Settings → Notifications (the same switches as the web).
 
@@ -311,5 +322,7 @@ place and easy to change in `config.yaml`:
 1. **Brain host:** built for the Surface Pro 8 home server (Docker). Nothing is host-specific.
 2. **List and calendar names:** all reminders go to `Household`, events to `Family` (change both in
    Settings). The list is created if it doesn't exist (`rules.create_missing_lists`); calendars are not.
-3. **Mail account:** `watch.mail` is disabled until you fill in the host and username and set
-   an app password in `HA_MAIL_PASSWORD`.
+3. **Mail accounts:** add as many as you like in Settings → Mail → Add Account (app or dashboard):
+   iCloud and Gmail need only the address and an app-specific password, other servers need IMAP
+   details. The brain logs in once before saving. Only mail from `allow_senders` is read, and
+   nothing is marked read. (A single account in an older `config.yaml` becomes the first one.)

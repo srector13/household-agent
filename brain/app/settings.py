@@ -25,8 +25,7 @@ EDITABLE: dict[str, Any] = {
             "disable_thinking": True, "timeout_s": True, "max_tokens": True},
     "watch": {
         "imessage": {"allow": True, "allow_self_notes": True},
-        "mail": {"enabled": True, "host": True, "port": True, "username": True, "password": True,
-                 "folders": True, "allow_senders": True, "labels": True},
+        "mail": {"enabled": True, "accounts": True, "allow_senders": True, "labels": True},
     },
     "rules": {"default_alert_time": True, "no_time_due_now": True, "review_gifts": True, "route_to_lists": True, "skip_duplicates": True, "review_threshold": True, "reminder_list": True,
               "create_missing_lists": True, "self_updates": True, "person_in_title": True, "open_item_days": True,
@@ -36,11 +35,13 @@ EDITABLE: dict[str, Any] = {
     "dashboard": {"public_url": True, "app_name": True},
     "collections": True,
     "push": {"enabled": True, "daily": True, "review": True, "new_items": True, "followups": True, "weekly": True,
-             "system": True, "discord_too": True, "quiet_start": True, "quiet_end": True},
+             "system": True, "discord_too": True, "quiet_start": True, "quiet_end": True,
+             "apns_key": True, "apns_key_id": True, "apns_team_id": True},
     "daily": {"enabled": True, "morning_time": True, "evening_time": True, "count": True, "today_view": True,
               "discord": True, "weekly_day": True, "weekly_time": True},
 }
-SECRETS = {("llm", "api_key"), ("watch", "mail", "password"), ("alerts", "discord_webhook_url")}
+SECRETS = {("llm", "api_key"), ("watch", "mail", "password"), ("alerts", "discord_webhook_url"),
+           ("push", "apns_key")}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings_history (
@@ -101,7 +102,12 @@ def _check_editable(path: tuple) -> None:
         raise SettingsError(f"{'.'.join(path)} is a section, not a setting")
 
 
+MAIL_ACCOUNTS = ("watch", "mail", "accounts")
+
+
 def _mask(path: tuple, value: Any) -> Any:
+    if path == MAIL_ACCOUNTS and isinstance(value, list):
+        return [{**a, "password": "••••" if a.get("password") else None} if isinstance(a, dict) else a for a in value]
     if path in SECRETS:
         return "••••" if value else None
     return value
@@ -159,6 +165,11 @@ class SettingsStore:
         for path, value in leaves:
             if path in SECRETS and value in ("••••",):
                 continue  # untouched masked secret field
+            if path == MAIL_ACCOUNTS and isinstance(value, list):
+                # The app sends accounts back with masked passwords: keep the saved ones.
+                old = {a["id"]: a for a in _get(current, path) or []}
+                value = [{**a, "password": old.get(a.get("id"), {}).get("password")}
+                         if isinstance(a, dict) and a.get("password") in ("••••", None) else a for a in value]
             before = _get(current, path)
             if before == value:
                 continue

@@ -395,6 +395,16 @@ private struct NotificationsPage: View {
             Section {
                 ToggleField(store: store, path: "push.discord_too", label: "Also send to Discord")
             }
+            Section {
+                TextFieldRow(store: store, path: "push.apns_key_id", label: "Key ID")
+                TextFieldRow(store: store, path: "push.apns_team_id", label: "Team ID")
+                SecretField(store: store, path: "push.apns_key", label: "APNs key (.p8)",
+                            help: "Paste the whole .p8 file. It's easier from the web dashboard on your Mac.")
+            } header: {
+                Text("Apple Push")
+            } footer: {
+                Text("For instant notifications from this app: in your Apple Developer account make a key with Apple Push Notifications service (APNs) on, and give the App ID you sign Second Brain with the Push Notifications capability.")
+            }
         }
     }
 }
@@ -623,19 +633,189 @@ private struct AlertsPage: View {
 }
 
 private struct MailPage: View {
+    @Environment(AppModel.self) private var app
     let store: SettingsStore
+    @State private var mail: MailSettings?
+    @State private var adding = false
 
     var body: some View {
         Form {
             Section {
                 ToggleField(store: store, path: "watch.mail.enabled", label: "Read mail")
-                TextFieldRow(store: store, path: "watch.mail.host", label: "IMAP server", keyboard: .URL)
-                NumberField(store: store, path: "watch.mail.port", label: "Port")
-                TextFieldRow(store: store, path: "watch.mail.username", label: "Username", keyboard: .emailAddress)
-                SecretField(store: store, path: "watch.mail.password", label: "Password (app-specific)")
             }
-            ListField(store: store, path: "watch.mail.folders", label: "Folders", placeholder: "INBOX")
+            Section {
+                ForEach(mail?.accounts ?? []) { a in
+                    MailAccountRow(account: a, mailOn: store.bool("watch.mail.enabled")) { on in
+                        await change { try await $0.editMailAccount(a.id, enabled: on) }
+                    }
+                    .swipeActions {
+                        Button("Remove", role: .destructive) {
+                            Task { await change("Removed \(a.username)") { try await $0.removeMailAccount(a.id) } }
+                        }
+                    }
+                }
+                Button { adding = true } label: { Label("Add Account", systemImage: "plus") }
+                    .accessibilityIdentifier("add-mail-account")
+            } header: {
+                Text("Accounts")
+            } footer: {
+                Text("Each account is watched as mail arrives; nothing is marked read. Swipe to remove one.")
+            }
             ListField(store: store, path: "watch.mail.allow_senders", label: "Only from", placeholder: "*@school.example.org")
+        }
+        .task { await load() }
+        .refreshable { await load() }
+        .sheet(isPresented: $adding) {
+            AddMailAccountSheet { added in mail = added; store.values["watch.mail.enabled"] = .bool(true) }
+        }
+    }
+
+    private func load() async {
+        mail = try? await app.api?.mail()
+    }
+
+    private func change(_ done: String? = nil, _ body: @escaping (BrainAPI) async throws -> MailSettings) async {
+        guard let api = app.api else { return }
+        do {
+            mail = try await body(api)
+            if let done { app.show(done) }
+        } catch {
+            app.show(error.localizedDescription, error: true)
+        }
+    }
+}
+
+private struct MailAccountRow: View {
+    let account: MailAccountInfo
+    let mailOn: Bool
+    var toggle: (Bool) async -> Void
+    @State private var on: Bool?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            IconTile(symbol: account.provider == "icloud" ? "icloud.fill" : "envelope.fill",
+                     color: account.provider == "icloud" ? .blue : account.provider == "gmail" ? .red : .gray, size: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.name)
+                Text(account.username).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                if let s = status { Text(s.0).font(.footnote).foregroundStyle(s.1).lineLimit(3) }
+            }
+            Spacer()
+            Toggle("Watch \(account.name)", isOn: Binding(get: { on ?? account.enabled }, set: { v in
+                on = v
+                Task { await toggle(v); on = nil }
+            }))
+            .labelsHidden()
+        }
+    }
+
+    private var status: (String, Color)? {
+        guard mailOn, account.enabled else { return nil }
+        switch account.state {
+        case "idle": return ("Watching", .green)
+        case "error": return (account.error ?? "Can't connect", .red)
+        case "connecting", "starting": return ("Connecting…", .secondary)
+        default: return nil
+        }
+    }
+}
+
+/// iCloud or Gmail: just the address and an app-specific password (the brain checks it before saving).
+private struct AddMailAccountSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    var added: (MailSettings) -> Void
+    @State private var provider = "icloud"
+    @State private var name = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var host = ""
+    @State private var port = "993"
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Provider", selection: $provider) {
+                        Text("iCloud").tag("icloud")
+                        Text("Gmail").tag("gmail")
+                        Text("Other").tag("other")
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+                Section {
+                    TextField("Name (optional)", text: $name, prompt: Text(provider == "gmail" ? "Family Gmail" : provider == "icloud" ? "iCloud" : "Work"))
+                    TextField("Email address", text: $username, prompt: Text(provider == "gmail" ? "family@gmail.com" : "you@me.com"))
+                        .keyboardType(.emailAddress).textContentType(.username)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("App-specific password", text: $password)
+                        .textContentType(.password)
+                    if provider == "other" {
+                        TextField("IMAP server", text: $host, prompt: Text("imap.example.com"))
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Port", text: $port).keyboardType(.numberPad)
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(help)
+                        if let url = helpURL { Link(provider == "gmail" ? "Make a Gmail app password" : "Make an iCloud app-specific password", destination: url) }
+                    }
+                }
+                if let error {
+                    Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle("Add Mail Account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy { ProgressView() } else {
+                        Button("Add") { Task { await add() } }
+                            .disabled(username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty
+                                      || (provider == "other" && host.isEmpty))
+                    }
+                }
+            }
+        }
+    }
+
+    private var help: String {
+        switch provider {
+        case "icloud":
+            return "Use your @icloud.com or @me.com address. Make an app-specific password at account.apple.com → Sign-In and Security → App-Specific Passwords."
+        case "gmail":
+            return "Gmail needs 2-Step Verification on, then an app password from myaccount.google.com/apppasswords (16 letters). Your normal Gmail password won't work."
+        default:
+            return "Any mail server with IMAP over SSL. Use an app-specific password if your provider has them."
+        }
+    }
+
+    private var helpURL: URL? {
+        switch provider {
+        case "icloud": return URL(string: "https://account.apple.com/account/manage")
+        case "gmail": return URL(string: "https://myaccount.google.com/apppasswords")
+        default: return nil
+        }
+    }
+
+    private func add() async {
+        guard let api = app.api else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let out = try await api.addMailAccount(provider: provider, name: name.nonEmpty, username: username.trimmingCharacters(in: .whitespaces),
+                                                   password: password, host: host.nonEmpty, port: Int(port))
+            added(out)
+            app.show("Connected — watching \(username)")
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

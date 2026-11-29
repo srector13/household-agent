@@ -37,6 +37,12 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         DEVELOPMENT_TEAM: ""                                # your Apple Developer team ID, for Xcode runs
         CODE_SIGN_STYLE: Automatic
+    # Apple push. Used when you build from Xcode; Feather takes it from your provisioning profile instead
+    # (the App ID needs the Push Notifications capability).
+    entitlements:
+      path: SecondBrain/SecondBrain.entitlements
+      properties:
+        aps-environment: development
     info:
       path: SecondBrain/Info.plist
       properties:

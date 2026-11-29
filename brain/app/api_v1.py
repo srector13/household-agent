@@ -6,6 +6,7 @@ strictly. Actions reuse the existing endpoints (/api/items/..., /actions/..., /a
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Callable
@@ -17,6 +18,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .gate import normalize_handle
+from .config import MAIL_PROVIDERS, MailAccount
 from .pipeline import ActionError
 from .people import AvatarIn, AvatarReport
 from .settings import SettingsError
@@ -26,6 +28,42 @@ from . import __version__
 from . import models as m
 from . import views
 from .home import home as build_home
+
+
+def _why(e: Exception) -> str:
+    """The human part of a pydantic validation error."""
+    errs = getattr(e, "errors", None)
+    if callable(errs):
+        try:
+            return str(errs()[0]["msg"]).removeprefix("Value error, ")
+        except Exception:  # noqa: BLE001
+            pass
+    return str(e)
+
+
+class MailAccountIn(BaseModel):
+    provider: str = "other"
+    name: str | None = None
+    username: str = Field(min_length=3, max_length=200)
+    password: str | None = Field(None, max_length=200)
+    host: str | None = None
+    port: int | None = None
+    folders: list[str] | None = None
+    test: bool = True                       # log in once before saving
+
+
+class MailAccountPatch(BaseModel):
+    enabled: bool | None = None
+    name: str | None = None
+    password: str | None = None
+    folders: list[str] | None = None
+
+
+class APNsDevice(BaseModel):
+    token: str = Field(min_length=32, max_length=400)
+    bundle_id: str = Field(min_length=3, max_length=200)
+    env: str = "production"
+    name: str | None = None
 
 
 class ProposalEdit(BaseModel):
@@ -89,6 +127,10 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                  settings, push, dash_auth: Callable, badge_count: Callable[[], int],
                  wake: Callable | None = None, bus=None) -> APIRouter:
     r = APIRouter(prefix="/api/v1", dependencies=[Depends(dash_auth)])
+
+    def mail_check(acct):
+        from . import mail
+        return mail.check_account(acct)
     items = pipeline.items
     timeline_builder = Timeline(cfg, db, items, external, people)
 
@@ -203,7 +245,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 "review_count": db.one("SELECT COUNT(*) n FROM events WHERE status=?", (m.NEEDS_REVIEW,))["n"],
                 "agent_online": bool(snap["agent"].get("online")), "llm_ok": bool(snap["llm"].get("reachable")),
                 "public_url": cfg.dashboard.public_url or None,
-                "morning_time": cfg.daily.morning_time, "evening_time": cfg.daily.evening_time}
+                "morning_time": cfg.daily.morning_time, "evening_time": cfg.daily.evening_time,
+                "apns": push.apns.configured}
 
     @r.get("/home")
     async def home():
@@ -411,6 +454,106 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if bus:
             bus.publish({"type": "status"})
         return {"ok": True, "status": "approved"}
+
+    # ---- native push (Apple) ----------------------------------------------------------------------
+    @r.get("/push/apns")
+    async def apns_status():
+        return {"configured": push.apns.configured,
+                "devices": [{**d, "token": d["token"][:8] + "…"} for d in push.apns.devices()]}
+
+    @r.post("/push/apns")
+    async def apns_register(body: APNsDevice):
+        try:
+            push.apns.register(body.token, body.bundle_id, body.env, body.name)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": True, "configured": push.apns.configured}
+
+    @r.delete("/push/apns/{token}")
+    async def apns_unregister(token: str):
+        push.apns.unregister(token)
+        return {"ok": True}
+
+    # ---- mail accounts (iCloud, Gmail, …) -------------------------------------------------------
+    def _accounts_raw() -> list[dict[str, Any]]:
+        return [a.model_dump(mode="json") for a in cfg.watch.mail.accounts]
+
+    def _account_dto(a) -> dict[str, Any]:
+        st = (health.mail_status or {}).get("accounts", {}).get(a.id) or {}
+        return {"id": a.id, "name": a.name, "provider": a.provider, "username": a.username, "host": a.host,
+                "port": a.port, "folders": a.folders, "enabled": a.enabled, "has_password": bool(a.password),
+                "state": st.get("state") if cfg.watch.mail.enabled and a.enabled else "off", "error": st.get("error")}
+
+    def _mail_out() -> dict[str, Any]:
+        return {"enabled": cfg.watch.mail.enabled, "accounts": [_account_dto(a) for a in cfg.watch.mail.accounts],
+                "allow_senders": cfg.watch.mail.allow_senders,
+                "providers": [{"key": k, **v} for k, v in MAIL_PROVIDERS.items()]}
+
+    def _save_accounts(rows: list[dict[str, Any]], **extra: Any) -> None:
+        try:
+            settings.update({"watch": {"mail": {"accounts": rows, **extra}}})
+        except SettingsError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @r.get("/mail")
+    async def mail_accounts():
+        return _mail_out()
+
+    @r.post("/mail/accounts")
+    async def add_mail_account(body: MailAccountIn):
+        try:
+            acct = MailAccount(provider=body.provider if body.provider in ("icloud", "gmail") else "other",
+                               name=body.name or "", username=body.username, password=body.password,
+                               host=(body.host or "").strip(), port=body.port or 993,
+                               folders=body.folders or ["INBOX"])
+        except ValueError as e:
+            raise HTTPException(400, _why(e)) from None
+        if not acct.password:
+            raise HTTPException(400, "Add an app-specific password for this account.")
+        if any(a.id == acct.id for a in cfg.watch.mail.accounts):
+            raise HTTPException(409, f"{acct.username} is already added")
+        if body.test:
+            got = await asyncio.to_thread(mail_check, acct)
+            if not got["ok"]:
+                raise HTTPException(400, got["error"])
+        _save_accounts(_accounts_raw() + [acct.model_dump(mode="json")], enabled=True)
+        return _mail_out()
+
+    @r.patch("/mail/accounts/{account_id}")
+    async def edit_mail_account(account_id: str, body: MailAccountPatch):
+        rows = _accounts_raw()
+        row = next((a for a in rows if a["id"] == account_id), None)
+        if not row:
+            raise HTTPException(404, "unknown mail account")
+        for k, v in body.model_dump(exclude_none=True).items():
+            row[k] = v
+        if body.password:
+            got = await asyncio.to_thread(mail_check, MailAccount(**row))
+            if not got["ok"]:
+                raise HTTPException(400, got["error"])
+        _save_accounts(rows)
+        return _mail_out()
+
+    @r.delete("/mail/accounts/{account_id}")
+    async def remove_mail_account(account_id: str):
+        rows = _accounts_raw()
+        if not any(a["id"] == account_id for a in rows):
+            raise HTTPException(404, "unknown mail account")
+        _save_accounts([a for a in rows if a["id"] != account_id])
+        return _mail_out()
+
+    @r.post("/mail/test")
+    async def test_mail_account(body: MailAccountIn):
+        try:
+            acct = MailAccount(provider=body.provider if body.provider in ("icloud", "gmail") else "other",
+                               username=body.username, password=body.password, host=(body.host or "").strip(),
+                               port=body.port or 993, folders=body.folders or ["INBOX"])
+        except ValueError as e:
+            raise HTTPException(400, _why(e)) from None
+        if not acct.password:  # testing a saved account: use its password
+            saved = next((a for a in cfg.watch.mail.accounts if a.id == acct.id), None)
+            acct.password = saved.password if saved else None
+        return await asyncio.to_thread(mail_check, acct)
 
     # ---- calendars & lists shown on Today ---------------------------------------------------------
     @r.get("/sources")

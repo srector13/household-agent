@@ -1,8 +1,21 @@
 import SecondBrainKit
 import SwiftUI
 
+/// Only for Apple push: iOS hands the device token to the app delegate.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Notifier.shared.didRegister(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Notifier.shared.didFail(error)
+    }
+}
+
 @main
 struct SecondBrainApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
     @AppStorage("appearance") private var appearance = "system"
     @Environment(\.scenePhase) private var phase
@@ -42,7 +55,10 @@ struct SecondBrainApp: App {
                 if let dictate = CaptureRouter.take(), app.isConnected { app.startCapture(dictate: dictate) }
                 app.changed()
                 app.startLive()
-                Task { await Notifier.shared.poll() }
+                Task {
+                    await Notifier.shared.registerForPush()   // refreshes the token (it can change)
+                    await Notifier.shared.poll(foreground: true)
+                }
             case .background:
                 app.stopLive()
                 Notifier.shared.schedule()

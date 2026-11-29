@@ -59,6 +59,15 @@ final class DecodingTests: XCTestCase {
         XCTAssertFalse(try BrainAPI.decoder.decode(Proposal.self, from: Data(old.utf8)).isSaved)
     }
 
+    func testMailAccounts() throws {
+        let json = ##"{"enabled":true,"accounts":[{"id":"me-me-com","name":"iCloud","provider":"icloud","username":"me@me.com","host":"imap.mail.me.com","port":993,"folders":["INBOX"],"enabled":true,"has_password":true,"state":"idle","error":null}],"allow_senders":["*@school.org"],"providers":[]}"##
+        let m = try BrainAPI.decoder.decode(MailSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(m.accounts.first?.provider, "icloud")
+        XCTAssertTrue(m.accounts.first?.hasPassword ?? false)
+        let info: Info = try fixture("info")
+        XCTAssertEqual(info.apns, false)
+    }
+
     func testWidget() throws {
         let w: WidgetData = try fixture("widget")
         XCTAssertFalse(w.todos.isEmpty)

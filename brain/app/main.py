@@ -58,7 +58,8 @@ AGENT_PATHS = ("/api/agent/", "/api/events")
 
 
 def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alerter: Alerter | None = None,
-               background: bool = True, base_raw: dict | None = None, push_sender=None) -> FastAPI:
+               background: bool = True, base_raw: dict | None = None, push_sender=None,
+               apns_sender=None) -> FastAPI:
     if cfg is None:
         base_raw = load_raw()
         cfg = Config.model_validate(base_raw)
@@ -73,7 +74,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     health.on_llm_recovered = lambda: asyncio.create_task(pipeline.retry_received())
     daily = Daily(cfg, db, pipeline.items, queue, llm, alerter, bus)
     from .push import Push
-    push = Push(cfg, db, sender=push_sender)
+    push = Push(cfg, db, sender=push_sender, apns_sender=apns_sender)
     alerter.push = pipeline.push = daily.push = push
     external = External(cfg, db)
     daily.external = pipeline.external = external
@@ -430,7 +431,9 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     @app.post("/api/push/test", dependencies=[Depends(dash_auth)])
     async def push_test():
         n = await push.send("test", cfg.dashboard.app_name, "Notifications work. 🎉", url="/")
-        return {"ok": n > 0, "sent": n, "error": None if n else "No device accepted it — turn notifications on first."}
+        why = next((d["last_error"] for d in push.apns.devices() if d["last_error"]), None)
+        return {"ok": n > 0, "sent": n,
+                "error": None if n else (f"Apple refused it: {why}" if why else "No device accepted it — turn notifications on first.")}
 
     @app.get("/api/badge", dependencies=[Depends(dash_auth)])
     async def badge():

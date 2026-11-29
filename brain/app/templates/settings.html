@@ -127,6 +127,10 @@
         {{ text("push.quiet_start", "Quiet from", "", "time") }}
         {{ text("push.quiet_end", "Quiet until", "", "time") }}
         <div class="full">{{ toggle("push.discord_too", "Also send the daily briefing and reviews to Discord") }}</div>
+        <div class="full" style="font-weight:600;font-size:13px;margin-top:6px">Native app (Apple push)</div>
+        {{ text("push.apns_key_id", "Key ID", "From the APNs key you made in your Apple Developer account (10 characters).") }}
+        {{ text("push.apns_team_id", "Team ID", "Shown at the top right of developer.apple.com/account.") }}
+        {{ secret("push.apns_key", "APNs key (.p8)", "Open the .p8 file in a text editor and paste all of it.") }}
       </div>
       {{ foot("notifications") }}
     </form>
@@ -189,11 +193,40 @@
       <div class="card-h"><div><h2>Mail</h2><p>IMAP IDLE listener — email from allowed senders becomes reminders and events.</p></div></div>
       <div class="card-b fields">
         <div class="full">{{ toggle("watch.mail.enabled", "Watch mail") }}</div>
-        {{ text("watch.mail.host", "IMAP server", "e.g. imap.gmail.com, imap.mail.me.com") }}
-        {{ text("watch.mail.port", "Port", "", "number", 'min="1" max="65535"') }}
-        {{ text("watch.mail.username", "Username") }}
-        {{ secret("watch.mail.password", "Password", "Use an app-specific password.") }}
-        {{ tags("watch.mail.folders", "Folders", "Usually just INBOX.", "Add folder…") }}
+        <div class="f full" style="display:grid;gap:8px">
+          <span style="font-weight:600;font-size:13px">Accounts{{ src("watch.mail.accounts") }}</span>
+          <div id="mailaccts" class="grid" style="gap:6px">
+            {% for a in v["watch.mail.accounts"] or [] %}
+            <div class="row-flex card" style="padding:10px 12px;gap:10px" data-acct="{{ a.id }}">
+              <span class="tile t-blue" style="width:30px;height:30px">{{ icon("mail", 15) }}</span>
+              <div style="min-width:0"><b>{{ a.name }}</b><div class="faint" style="font-size:12.5px">{{ a.username }} · {{ a.host }} · {{ (a.folders or ["INBOX"])|join(", ") }}</div></div>
+              <label class="row-flex" style="margin-left:auto;gap:6px;font-size:13px"><input type="checkbox" {{ "checked" if a.enabled }} onchange="acctEnable('{{ a.id }}', this.checked)">On</label>
+              <button type="button" class="btn sm icon ghost danger" title="Remove" onclick="acctRemove('{{ a.id }}', '{{ a.username }}')">{{ icon("trash", 14) }}</button>
+            </div>
+            {% else %}<div class="faint" style="font-size:13px">No accounts yet.</div>{% endfor %}
+          </div>
+          <details id="addacct" class="card" style="padding:10px 12px">
+            <summary style="cursor:pointer;font-weight:600">{{ icon("plus", 14) }} Add an account</summary>
+            <div class="fields" style="margin-top:10px">
+              <label class="f"><span>Provider</span>
+                <select id="ma-provider" onchange="document.getElementById('ma-other').hidden = this.value !== 'other'">
+                  <option value="icloud">iCloud (@icloud.com, @me.com, @mac.com)</option>
+                  <option value="gmail">Gmail</option>
+                  <option value="other">Other (IMAP)</option>
+                </select></label>
+              <label class="f"><span>Name</span><input type="text" id="ma-name" placeholder="e.g. Family Gmail"></label>
+              <label class="f"><span>Email address</span><input type="email" id="ma-user" autocomplete="off" placeholder="you@me.com"></label>
+              <label class="f"><span>App-specific password</span><input type="password" id="ma-pass" autocomplete="new-password">
+                <span class="help">iCloud: account.apple.com → Sign-In and Security → App-Specific Passwords. Gmail: turn on 2-Step Verification, then myaccount.google.com/apppasswords.</span></label>
+              <div id="ma-other" class="fields full" hidden>
+                <label class="f"><span>IMAP server</span><input type="text" id="ma-host" placeholder="imap.example.com"></label>
+                <label class="f"><span>Port</span><input type="number" id="ma-port" value="993"></label>
+              </div>
+              <div class="full"><button type="button" class="btn" id="ma-add" onclick="acctAdd(this)">{{ icon("check", 15) }}Test &amp; add</button></div>
+            </div>
+          </details>
+          <span class="help">Each account is watched over IMAP (nothing is marked read). Only mail from the senders below is read.</span>
+        </div>
         {{ tags("watch.mail.allow_senders", "Allowed senders", "Wildcards work: *@school.example.org", "Add sender…") }}
         <div class="f full" style="display:grid;gap:6px">
           <span style="font-weight:600;font-size:13px">Sender names{{ src("watch.mail.labels") }}</span>
@@ -333,6 +366,26 @@ function addLabel(pattern = "", label = "") {
   row.querySelector(".lp").value = pattern; row.querySelector(".ll").value = label;
   row.querySelector("button").onclick = () => { row.remove(); dirty(row); };
   document.getElementById("labels").append(row);
+}
+
+/* ---------- mail accounts ---------- */
+async function acctAdd(btn) {
+  const body = { provider: document.getElementById("ma-provider").value, name: document.getElementById("ma-name").value.trim() || null,
+    username: document.getElementById("ma-user").value.trim(), password: document.getElementById("ma-pass").value,
+    host: document.getElementById("ma-host").value.trim() || null, port: parseInt(document.getElementById("ma-port").value, 10) || 993 };
+  HA.busy(btn, true);
+  try { await HA.api("POST", "/api/v1/mail/accounts", body); HA.toast("Connected — watching " + body.username); setTimeout(() => location.reload(), 500); }
+  catch (err) { HA.toast(err.message, "bad"); }
+  finally { HA.busy(btn, false); }
+}
+async function acctEnable(id, on) {
+  try { await HA.api("PATCH", "/api/v1/mail/accounts/" + encodeURIComponent(id), { enabled: on }); HA.toast(on ? "Watching again" : "Paused"); }
+  catch (err) { HA.toast(err.message, "bad"); }
+}
+async function acctRemove(id, who) {
+  if (!confirm("Stop watching " + who + "?")) return;
+  try { await HA.api("DELETE", "/api/v1/mail/accounts/" + encodeURIComponent(id)); HA.toast("Removed"); setTimeout(() => location.reload(), 400); }
+  catch (err) { HA.toast(err.message, "bad"); }
 }
 
 /* ---------- section forms ---------- */

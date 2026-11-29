@@ -27,11 +27,21 @@ watch:
     allow_self_notes: false               # process messages *I* send in allowed chats
   mail:
     enabled: false
-    host: imap.example.com
-    port: 993
-    username: me@example.com
-    password: null                        # or HA_MAIL_PASSWORD
-    folders: [INBOX]
+    # Any number of mailboxes. Easiest to add from the app or dashboard (Settings → Mail → Add), which
+    # checks the password first. iCloud and Gmail only need the address and an app-specific password.
+    accounts: []
+    #  - provider: icloud                  # imap.mail.me.com — @icloud.com / @me.com / @mac.com
+    #    username: you@me.com
+    #    password: abcd-efgh-ijkl-mnop     # account.apple.com → Sign-In and Security → App-Specific Passwords
+    #  - provider: gmail                   # imap.gmail.com — needs 2-Step Verification on
+    #    name: Family Gmail
+    #    username: family@gmail.com
+    #    password: abcd efgh ijkl mnop     # myaccount.google.com/apppasswords
+    #  - provider: other
+    #    host: imap.example.com
+    #    port: 993
+    #    username: me@example.com
+    #    folders: [INBOX]
     allow_senders: ["*@school.example.org"]
     labels:                               # optional: sender pattern -> label shown in prompt/notes
       "*@school.example.org": School

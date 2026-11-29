@@ -1,13 +1,14 @@
 {
   "app_name": "Second Brain",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "timezone": "America/Chicago",
-  "now": "2026-11-28T07:44:54.235336-06:00",
+  "now": "2026-11-29T12:41:01.580816-06:00",
   "badge": 2,
   "review_count": 1,
   "agent_online": false,
   "llm_ok": true,
   "public_url": "http://brain:8080",
   "morning_time": "07:30",
-  "evening_time": "20:30"
+  "evening_time": "20:30",
+  "apns": false
 }

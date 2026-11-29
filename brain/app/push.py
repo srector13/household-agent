@@ -42,9 +42,11 @@ def _b64url(b: bytes) -> str:
 
 
 class Push:
-    def __init__(self, cfg: Config, db: DB, sender: Callable | None = None):
+    def __init__(self, cfg: Config, db: DB, sender: Callable | None = None, apns_sender: Callable | None = None):
+        from .apns import APNs
         self.cfg = cfg
         self.db = db
+        self.apns = APNs(cfg, db, sender=apns_sender)  # the native app, through Apple
         with db.lock:
             db.conn.executescript(SCHEMA)
             cols = {r[1] for r in db.conn.execute("PRAGMA table_info(push_log)")}
@@ -118,10 +120,11 @@ class Push:
         return None
 
     async def send(self, kind: str, title: str, body: str, *, url: str = "/", tag: str | None = None) -> int:
-        """Send to every subscribed device. Returns how many accepted it."""
+        """Send to every subscribed device (web push + the native app through Apple). Returns how many accepted it."""
         skip = self._allowed(kind)
         subs = self.db.all("SELECT * FROM push_subs")
-        if skip or not subs:
+        native = self.apns.configured and bool(self.apns.devices())
+        if skip or not (subs or native):
             self.db.execute("INSERT INTO push_log (kind, title, body, sent, skipped, at, url) VALUES (?,?,?,?,?,?,?)",
                             (kind, title, body, 0, skip or "no devices", utcnow(), url))
             return 0
@@ -148,6 +151,8 @@ class Push:
                 self.db.execute("UPDATE push_subs SET last_ok=?, failures=0 WHERE endpoint=?", (utcnow(), s["endpoint"]))
             else:
                 self.db.execute("UPDATE push_subs SET failures=failures+1 WHERE endpoint=?", (s["endpoint"],))
+        if native:
+            ok += await self.apns.send(title, body, url=url, kind=kind, tag=tag or kind, badge=badge)
         self.db.execute("INSERT INTO push_log (kind, title, body, sent, skipped, at, url) VALUES (?,?,?,?,?,?,?)",
                         (kind, title, body, ok, None, utcnow(), url))
         return ok

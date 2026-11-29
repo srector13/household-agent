@@ -30,6 +30,7 @@ final class LiveTests: XCTestCase {
         _ = try await api.settings()
         _ = try await api.timeline()
         _ = try await api.widget()
+        _ = try await api.mail()
         _ = try await api.sources()
     }
 

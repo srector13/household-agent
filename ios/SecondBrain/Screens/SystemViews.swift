@@ -109,6 +109,33 @@ struct WidgetSetupView: View {
     }
 }
 
+/// Whether notifications come straight from Apple, and if not, what's missing.
+private struct PushStatusRow: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let brainReady = app.info?.apns ?? false
+        let n = Notifier.shared
+        if n.nativePush && brainReady {
+            Label("Instant — through Apple push", systemImage: "bolt.fill").foregroundStyle(.green)
+        } else if let problem = n.pushProblem {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Apple push isn't available", systemImage: "bolt.slash").foregroundStyle(.orange)
+                Text(problem).font(.footnote).foregroundStyle(.secondary)
+            }
+        } else if !brainReady {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Apple push: the brain needs your APNs key", systemImage: "key").foregroundStyle(.orange)
+                Text("Settings → Notifications: paste the .p8 key, its Key ID and your Team ID (or add them on the web dashboard).")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        } else {
+            Label("Connecting to Apple push…", systemImage: "bolt").foregroundStyle(.secondary)
+                .task { await n.sendToken() }
+        }
+    }
+}
+
 // MARK: - Status
 
 struct StatusView: View {
@@ -348,7 +375,10 @@ struct ServerView: View {
                 switch permission {
                 case .authorized, .provisional, .ephemeral:
                     Label("Notifications are on", systemImage: "bell.badge.fill").foregroundStyle(.green)
-                    Button("Send a test notification") { Notifier.shared.test() }
+                    PushStatusRow()
+                    Button("Send a test from the brain") {
+                        Task { await app.run("Sent — it should arrive in a moment") { _ = try await $0.post("/api/push/test") } }
+                    }
                     Button {
                         polling = true
                         Task {
@@ -371,7 +401,7 @@ struct ServerView: View {
             } header: {
                 Text("Notifications")
             } footer: {
-                Text("The app checks the brain whenever you open it and when iOS gives it background time (Settings → General → Background App Refresh must be on). Focus timers are set on the phone, so they're always on time. For instant alerts while the app is closed, keep the web app's notifications or Discord on too.")
+                Text("With Apple push, the brain's notifications arrive the moment something happens. Without it, the app checks when iOS gives it background time and only shows recent ones. Focus timers are set on the phone, so they're always on time.")
             }
         }
         .listStyle(.insetGrouped)

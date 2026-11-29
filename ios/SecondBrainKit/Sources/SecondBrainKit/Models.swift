@@ -175,11 +175,13 @@ public struct Info: Codable, Hashable, Sendable {
     public var publicUrl: String?
     public var morningTime: String
     public var eveningTime: String
+    /// The brain can send Apple push to the native app (it has an APNs key).
+    public var apns: Bool?
 
     enum CodingKeys: String, CodingKey {
         case appName = "app_name", version, timezone, now, badge, reviewCount = "review_count"
         case agentOnline = "agent_online", llmOk = "llm_ok", publicUrl = "public_url"
-        case morningTime = "morning_time", eveningTime = "evening_time"
+        case morningTime = "morning_time", eveningTime = "evening_time", apns
     }
 }
 
@@ -743,6 +745,61 @@ private extension KeyedDecodingContainer {
     func lenient<T: Decodable>(_ key: Key, _ fallback: T) throws -> T {
         try decodeIfPresent(T.self, forKey: key) ?? fallback
     }
+}
+
+/// GET /api/v1/mail — the mailboxes the brain watches.
+public struct MailSettings: Codable, Hashable, Sendable {
+    public var enabled: Bool
+    public var accounts: [MailAccountInfo]
+    public var allowSenders: [String]
+
+    enum CodingKeys: String, CodingKey { case enabled, accounts, allowSenders = "allow_senders" }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.lenient(.enabled, false)
+        accounts = try c.lenient(.accounts, [])
+        allowSenders = try c.lenient(.allowSenders, [])
+    }
+}
+
+public struct MailAccountInfo: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var provider: String          // icloud | gmail | other
+    public var username: String
+    public var host: String
+    public var port: Int
+    public var folders: [String]
+    public var enabled: Bool
+    public var hasPassword: Bool
+    public var state: String?            // idle | connecting | error | off | starting
+    public var error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, provider, username, host, port, folders, enabled, hasPassword = "has_password", state, error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.lenient(.name, "")
+        provider = try c.lenient(.provider, "other")
+        username = try c.lenient(.username, "")
+        host = try c.lenient(.host, "")
+        port = try c.lenient(.port, 993)
+        folders = try c.lenient(.folders, ["INBOX"])
+        enabled = try c.lenient(.enabled, true)
+        hasPassword = try c.lenient(.hasPassword, false)
+        state = try c.decodeIfPresent(String.self, forKey: .state)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+    }
+}
+
+/// POST /api/v1/mail/test
+public struct MailCheck: Codable, Hashable, Sendable {
+    public var ok: Bool
+    public var error: String?
 }
 
 /// GET /api/v1/widget — what the Home Screen widgets show: the rest of today's schedule and the

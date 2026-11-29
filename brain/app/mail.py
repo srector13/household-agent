@@ -148,6 +148,8 @@ def parse_message(raw: bytes, *, fallback_id: str) -> dict[str, Any]:
 
 # ---- listener -------------------------------------------------------------------------
 class MailListener:
+    """Watches every enabled account (iCloud, Gmail, …): one IDLE thread per account and folder."""
+
     def __init__(self, cfg: Config, db: DB, pipeline, health, loop: asyncio.AbstractEventLoop):
         self.cfg = cfg
         self.mc = cfg.watch.mail
@@ -158,13 +160,16 @@ class MailListener:
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._clients: dict[str, Any] = {}
-        health.mail_status = {"enabled": True, "state": "starting", "folders": {}}
+        health.mail_status = {"enabled": True, "state": "starting", "folders": {}, "accounts": {}}
 
     def start(self) -> None:
-        for folder in self.mc.folders:
-            t = threading.Thread(target=self._run, args=(folder,), name=f"imap-{folder}", daemon=True)
-            t.start()
-            self._threads.append(t)
+        for acct in self.mc.active():
+            for folder in acct.folders:
+                t = threading.Thread(target=self._run, args=(acct, folder), name=f"imap-{acct.id}-{folder}", daemon=True)
+                t.start()
+                self._threads.append(t)
+        if not self._threads:
+            self.health.mail_status.update(state="error", error="no mail accounts with a password")
 
     def stop(self) -> None:
         self._stop.set()
@@ -174,44 +179,54 @@ class MailListener:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _status(self, folder: str, state: str, error: str | None = None) -> None:
+    def _status(self, acct, folder: str, state: str, error: str | None = None) -> None:
         st = self.health.mail_status
-        st["folders"][folder] = {"state": state, "error": error, "at": time.time()}
+        st["folders"][f"{acct.name}/{folder}"] = {"state": state, "error": error, "at": time.time(), "account": acct.id}
+        mine = [f for f in st["folders"].values() if f.get("account") == acct.id]
+        a_states = {f["state"] for f in mine}
+        st["accounts"][acct.id] = {
+            "state": "error" if "error" in a_states else ("idle" if a_states == {"idle"} else state),
+            "error": next((f["error"] for f in mine if f["error"]), None), "at": time.time()}
         states = {f["state"] for f in st["folders"].values()}
         st["state"] = "error" if "error" in states else ("idle" if states == {"idle"} else state)
         st["error"] = error
 
-    def _run(self, folder: str) -> None:
+    @staticmethod
+    def state_key(acct, folder: str) -> str:
+        # the first account keeps the key it had before there were several
+        return f"mail:{folder}" if acct.id == "main" else f"mail:{acct.id}:{folder}"
+
+    def _run(self, acct, folder: str) -> None:
         backoff = 5
         while not self._stop.is_set():
             try:
-                self._session(folder)
+                self._session(acct, folder)
                 backoff = 5
             except Exception as e:  # noqa: BLE001 — reconnect on any drop
-                log.warning("IMAP %s: %r — reconnecting in %ss", folder, e, backoff)
-                self._status(folder, "error", repr(e)[:300])
+                log.warning("IMAP %s/%s: %r — reconnecting in %ss", acct.name, folder, e, backoff)
+                self._status(acct, folder, "error", friendly_error(e))
                 self._stop.wait(backoff)
                 backoff = min(backoff * 2, 300)
 
-    def _session(self, folder: str) -> None:
+    def _session(self, acct, folder: str) -> None:
         from imapclient import IMAPClient
 
-        self._status(folder, "connecting")
-        with IMAPClient(self.mc.host, port=self.mc.port, ssl=True, timeout=60) as c:
-            self._clients[folder] = c
-            c.login(self.mc.username, self.mc.password or "")
+        self._status(acct, folder, "connecting")
+        with IMAPClient(acct.host, port=acct.port, ssl=True, timeout=60) as c:
+            self._clients[f"{acct.id}/{folder}"] = c
+            c.login(acct.username, acct.password or "")
             info = c.select_folder(folder, readonly=True)
             uidvalidity = int(info[b"UIDVALIDITY"])
-            key = f"mail:{folder}"
+            key = self.state_key(acct, folder)
             state = self.db.kv_get(key)
             if not state or state.get("uidvalidity") != uidvalidity:
                 uids = c.search(["ALL"])
                 state = {"uidvalidity": uidvalidity, "last_uid": max(uids) if uids else 0}
                 self.db.kv_set(key, state)
-                log.info("IMAP %s: starting after UID %s (no backfill)", folder, state["last_uid"])
-            self._fetch_new(c, folder, key, state)
+                log.info("IMAP %s/%s: starting after UID %s (no backfill)", acct.name, folder, state["last_uid"])
+            self._fetch_new(c, f"{acct.id}:{folder}", key, state)
             while not self._stop.is_set():
-                self._status(folder, "idle")
+                self._status(acct, folder, "idle")
                 c.idle()
                 started = time.time()
                 try:
@@ -222,7 +237,7 @@ class MailListener:
                             break
                 finally:
                     c.idle_done()
-                self._fetch_new(c, folder, key, state)
+                self._fetch_new(c, f"{acct.id}:{folder}", key, state)
 
     def _fetch_new(self, c, folder: str, key: str, state: dict[str, Any]) -> None:
         uids = [u for u in c.search(["UID", f"{state['last_uid'] + 1}:*"]) if u > state["last_uid"]]
@@ -253,3 +268,31 @@ class MailListener:
         res = fut.result(timeout=60)
         self.health.mail_status["last_message_at"] = datetime.now(timezone.utc).isoformat()
         log.info("mail %s → %s", m["event_id"], res.get("status"))
+
+
+# ---- account check (Settings → Mail → Add) -------------------------------------------
+def friendly_error(e: Exception) -> str:
+    t = str(e) or repr(e)
+    low = t.lower()
+    if "authenticat" in low or "invalid credentials" in low or "login" in low and "fail" in low:
+        return ("The server refused the password. Use an app-specific password "
+                "(iCloud: account.apple.com → Sign-In and Security; Gmail: myaccount.google.com/apppasswords).")
+    if "timed out" in low or "timeout" in low:
+        return "The mail server didn't answer in time."
+    if "name or service not known" in low or "nodename nor servname" in low or "getaddrinfo" in low:
+        return "Couldn't find that mail server. Check the server name."
+    return t[:300]
+
+
+def check_account(acct) -> dict[str, Any]:
+    """Logs in once and lists folders. Blocking; run it in a thread."""
+    from imapclient import IMAPClient
+    try:
+        with IMAPClient(acct.host, port=acct.port, ssl=True, timeout=20) as c:
+            c.login(acct.username, acct.password or "")
+            folders = [f[2] for f in c.list_folders()]
+            missing = [f for f in acct.folders if f not in folders and f.upper() != "INBOX"]
+            return {"ok": True, "folders": folders[:200], "missing": missing}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": friendly_error(e)}
+
