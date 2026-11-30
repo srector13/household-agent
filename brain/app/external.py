@@ -51,7 +51,7 @@ class Snapshot(BaseModel):
     generated_at: datetime | None = None
     range_days: int = 7
     events: list[SnapEvent] | None = Field(default=None, max_length=1000)
-    reminders: list[SnapReminder] | None = Field(default=None, max_length=1000)
+    reminders: list[SnapReminder] | None = Field(default=None, max_length=1500)
     calendars: list[SnapCalendar] | None = Field(default=None, max_length=300)  # every calendar + list, even empty
 
 

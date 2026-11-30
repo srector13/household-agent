@@ -416,7 +416,7 @@ class Daily:
         first = (data.get("first_step") or "").strip()
         steps = [s.strip() for s in data.get("steps", []) if s and s.strip()][:5]
         text = f"👉 Start: {first}" + ("\nSteps:\n" + "\n".join(f"☐ {s}" for s in steps) if steps else "")
-        self.items.update(item_id, state={**it["state"], "first_step": first, "steps": steps})
+        self.items.update(item_id, state={**it["state"], "first_step": first, "steps": steps, "steps_done": []})
         self.items.log(item_id, None, "broken down", {"first_step": first, "steps": steps})
         if it.get("apple_item_id") or it["status"] in ("planned", "active"):
             self.db.insert_command(f"assist:{item_id}", "update_item",

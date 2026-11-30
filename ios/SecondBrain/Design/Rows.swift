@@ -226,6 +226,7 @@ struct StepsChecklist: View {
     @State private var done: Set<Int> = []
     @State private var newStep = ""
     @State private var loaded = false
+    @State private var thinking = false
     @FocusState private var adding: Bool
 
     var body: some View {
@@ -246,9 +247,19 @@ struct StepsChecklist: View {
                 }
                 .sensoryFeedback(.success, trigger: done.contains(i))
             }
+            Button { Task { await magic() } } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "wand.and.stars").font(.title3).foregroundStyle(.tint)
+                        .symbolEffect(.pulse, isActive: thinking)
+                    Text(thinking ? "Breaking it down…" : steps.isEmpty ? "Break It Down" : "Break It Down Again")
+                        .foregroundStyle(.tint)
+                }
+            }
+            .disabled(thinking)
+            .accessibilityIdentifier("break-it-down")
             HStack(spacing: 12) {
                 Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.tint)
-                TextField(steps.isEmpty ? "Break it into a first small step" : "Add a step", text: $newStep)
+                TextField(steps.isEmpty ? "Or add a first small step yourself" : "Add a step", text: $newStep)
                     .focused($adding)
                     .submitLabel(.done)
                     .onSubmit { Task { await add() } }
@@ -261,6 +272,24 @@ struct StepsChecklist: View {
             steps = item.steps
             done = Set(item.stepsDone)
             loaded = true
+        }
+    }
+
+    /// Your model writes a tiny first step and a few more (replaces the current steps).
+    private func magic() async {
+        guard let api = app.api else { return }
+        thinking = true
+        defer { thinking = false }
+        do {
+            _ = try await api.breakdown(item.id)
+            let it = try await api.item(item.id)
+            withAnimation {
+                steps = it.steps
+                done = Set(it.stepsDone)
+            }
+            app.changed()
+        } catch {
+            app.show(error.localizedDescription, error: true)
         }
     }
 

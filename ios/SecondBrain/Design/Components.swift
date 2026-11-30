@@ -366,7 +366,7 @@ enum OfflineStore {
     }
 }
 
-private struct OfflineBar: View {
+struct OfflineBar: View {
     let since: Date
     var retry: () -> Void
 

@@ -160,7 +160,7 @@ private struct PlanRow: View {
     }
 }
 
-private struct TimePickSheet: View {
+struct TimePickSheet: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     var done: (Date) async -> Void

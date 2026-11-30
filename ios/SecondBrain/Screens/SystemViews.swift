@@ -4,70 +4,7 @@ import UserNotifications
 
 // MARK: - More
 
-struct MoreView: View {
-    @Environment(AppModel.self) private var app
-    @AppStorage("appearance") private var appearance = "system"
-    @State private var showSources = false
-
-    var body: some View {
-        List {
-            Section { ProfileCard() }
-            Section {
-                link(.today, "Plan & Wrap Up", "sun.horizon.fill", .orange)
-                link(.weekly, "Weekly Reset", "sparkles", .green)
-                link(.activity(status: nil), "Activity", "list.bullet.rectangle", .cyan)
-            }
-            Section {
-                link(.settings, "Settings", "gearshape.fill", .gray)
-                Button { showSources = true } label: {
-                    Label { Text("Calendars & Lists").foregroundStyle(.primary) } icon: { IconTile(symbol: "calendar", color: .red, size: 29) }
-                }
-                .accessibilityIdentifier("more-sources")
-                NavigationLink { WidgetSetupView() } label: {
-                    Label { Text("Widgets & Share") } icon: { IconTile(symbol: "square.and.arrow.up.fill", color: .blue, size: 29) }
-                }
-            }
-            Section {
-                Picker(selection: $appearance) {
-                    Text("System").tag("system")
-                    Text("Light").tag("light")
-                    Text("Dark").tag("dark")
-                } label: {
-                    Label { Text("Appearance") } icon: { IconTile(symbol: "circle.lefthalf.filled", color: .slate, size: 29) }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("appearance")
-                NavigationLink { AppIconPage() } label: {
-                    Label { Text("App Icon") } icon: { LogoMark(size: 29) }
-                }
-            }
-            Section {
-                link(.server, "Connection & Notifications", "antenna.radiowaves.left.and.right", .blue)
-                link(.status, "Status", "server.rack", .gray)
-                if let i = app.info {
-                    LabeledContent("Brain", value: i.version)
-                    LabeledContent("App", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
-                    if let u = i.publicUrl, let url = URL(string: u) {
-                        Link(destination: url) { Label("Open the Web Dashboard", systemImage: "safari") }
-                    }
-                }
-            } header: {
-                Text("About")
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("More")
-        .sheet(isPresented: $showSources) { SourcesSheet() }
-    }
-
-    private func link(_ r: Route, _ title: String, _ symbol: String, _ color: Color) -> some View {
-        NavigationLink(value: r) {
-            Label { Text(title) } icon: { IconTile(symbol: symbol, color: color, size: 29) }
-        }
-    }
-}
-
-/// More → App Icon: four marks, each on black or white.
+/// Settings → App Icon: four marks, each on black or white.
 struct AppIconPage: View {
     var body: some View {
         List {
@@ -411,7 +348,6 @@ struct ServerView: View {
                         Task { _ = await Notifier.shared.requestPermission(); await refreshPermission() }
                     }
                 }
-                NavigationLink("What to be notified about", value: Route.settings)
             } header: {
                 Text("Notifications")
             } footer: {
@@ -419,7 +355,7 @@ struct ServerView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Connection & Notifications")
+        .navigationTitle("Connection")
         .task { await refreshPermission() }
         .confirmationDialog("Disconnect from this brain?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { app.disconnect() }

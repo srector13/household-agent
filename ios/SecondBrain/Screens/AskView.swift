@@ -147,33 +147,8 @@ private struct TurnView: View {
                         Text(a.answer).textSelection(.enabled)
                     }
                     if !a.ok {
-                        Label("Your model didn't answer — these are the closest matches.", systemImage: "exclamationmark.triangle")
+                        Label("Your model didn't answer — try again in a moment.", systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(.orange)
-                    }
-                    if !a.sources.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(Array(a.sources.enumerated()), id: \.element.id) { i, s in
-                                if i > 0 { Divider().padding(.leading, 44) }
-                                Button {
-                                    if s.kind == "item" { openItem(s.id) } else if let ev = s.eventId ?? Optional(s.id) { openEvent(ev) }
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: s.kind == "item" ? "checklist" : "message")
-                                            .foregroundStyle(.secondary).frame(width: 24)
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(s.title).lineLimit(2).foregroundStyle(.primary)
-                                            if let sub = s.subtitle { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                                        }
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                                    }
-                                    .padding(.horizontal, 12).padding(.vertical, 9)
-                                    .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
                     }
                 }
             } else if let e = turn.error {

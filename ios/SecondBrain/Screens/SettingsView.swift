@@ -55,6 +55,7 @@ final class SettingsStore {
     }
 }
 
+/// The Settings tab: you at the top, then everything grouped by what it's about.
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
@@ -65,38 +66,92 @@ struct SettingsView: View {
 }
 
 private struct SettingsRoot: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("appearance") private var appearance = "system"
     @State var store: SettingsStore
+    @State private var showSources = false
 
     var body: some View {
         List {
+            Section { ProfileCard() }
+
+            Section {
+                page("Plan & Wrap Up", "sun.horizon.fill", .orange) { PlanPage(store: store) }
+                page("Weekly Reset", "sparkles", .green) { WeeklyPage(store: store) }
+            } header: {
+                Text("Routines")
+            }
+
             Section {
                 page("Messages", "message.fill", .green) { PeoplePage(store: store) }
                 page("Mail", "envelope.fill", .blue) { MailPage(store: store) }
             } header: {
                 Text("What It Reads")
             }
+
             Section {
                 page("Reminders & Calendar", "checklist", .red) { RulesPage(store: store) }
                 page("Collections", "gift.fill", .orange) { CollectionsPage(store: store) }
+                Button { showSources = true } label: {
+                    Label { Text("Shown on Today").foregroundStyle(.primary) } icon: { IconTile(symbol: "calendar.day.timeline.left", color: .blue, size: 29) }
+                }
+                .accessibilityIdentifier("more-sources")
             } header: {
                 Text("What It Makes")
             }
+
             Section {
-                page("Daily Rhythm", "sun.horizon.fill", .orange) { DailyPage(store: store) }
                 page("Notifications", "bell.badge.fill", .red) { NotificationsPage(store: store) }
+                NavigationLink(value: Route.server) {
+                    Label { Text("Connection") } icon: { IconTile(symbol: "antenna.radiowaves.left.and.right", color: .blue, size: 29) }
+                }
             } header: {
-                Text("Your Day")
+                Text("Notifications & Connection")
             }
+
+            Section {
+                Picker(selection: $appearance) {
+                    Text("System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                } label: {
+                    Label { Text("Appearance") } icon: { IconTile(symbol: "circle.lefthalf.filled", color: .slate, size: 29) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("appearance")
+                NavigationLink { AppIconPage() } label: {
+                    Label { Text("App Icon") } icon: { LogoMark(size: 29) }
+                }
+                NavigationLink { WidgetSetupView() } label: {
+                    Label { Text("Widgets & Share") } icon: { IconTile(symbol: "square.and.arrow.up.fill", color: .blue, size: 29) }
+                }
+            } header: {
+                Text("Look & Feel")
+            }
+
             Section {
                 page("Model", "sparkles", .teal) { ModelPage(store: store) }
                 page("Alerts", "exclamationmark.bubble.fill", .gray) { AlertsPage(store: store) }
+                NavigationLink(value: Route.activity(status: nil)) {
+                    Label { Text("Activity") } icon: { IconTile(symbol: "list.bullet.rectangle", color: .cyan, size: 29) }
+                }
+                NavigationLink(value: Route.status) {
+                    Label { Text("Status") } icon: { IconTile(symbol: "server.rack", color: .gray, size: 29) }
+                }
             } header: {
                 Text("Advanced")
             } footer: {
-                Text("Changes apply right away — no restart needed. Settings from the config file show “from file” until you change them here.")
+                Text(versions)
             }
         }
         .listStyle(.insetGrouped)
+        .sheet(isPresented: $showSources) { SourcesSheet() }
+    }
+
+    private var versions: String {
+        let appV = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        return "Second Brain \(appV)" + (app.info.map { " · brain \($0.version)" } ?? "")
+            + "\nChanges apply right away. Settings from the config file show “from file” until you change them here."
     }
 
     private func page<V: View>(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder _ dest: @escaping () -> V) -> some View {
@@ -426,7 +481,31 @@ private struct NotificationsPage: View {
     }
 }
 
-private struct DailyPage: View {
+private struct PlanPage: View {
+    @Environment(AppModel.self) private var app
+    let store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section {
+                Button { app.planSheet = .plan } label: { Label("Plan Today", systemImage: "sun.max") }
+                Button { app.planSheet = .wrapup } label: { Label("Wrap Up Today", systemImage: "moon.stars") }
+            }
+            Section {
+                ToggleField(store: store, path: "daily.enabled", label: "Morning and evening nudges")
+                TimeField(store: store, path: "daily.morning_time", label: "Plan your day at")
+                TimeField(store: store, path: "daily.evening_time", label: "Wrap up at")
+            } footer: {
+                Text("A notification at each time, and a card on Today: in the morning, give a few things a time; in the evening, decide where the leftovers go.")
+            }
+            Section {
+                ToggleField(store: store, path: "daily.discord", label: "Also send these to Discord")
+            }
+        }
+    }
+}
+
+private struct WeeklyPage: View {
     let store: SettingsStore
     private let days = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"),
                         ("fri", "Friday"), ("sat", "Saturday"), ("sun", "Sunday")]
@@ -434,27 +513,16 @@ private struct DailyPage: View {
     var body: some View {
         Form {
             Section {
-                ToggleField(store: store, path: "daily.enabled", label: "Morning and evening nudges")
-                TimeField(store: store, path: "daily.morning_time", label: "Plan your day at")
-                TimeField(store: store, path: "daily.evening_time", label: "Wrap up at")
-            } header: {
-                Text("Plan & Wrap Up")
-            } footer: {
-                Text("A notification at each time, and a card on Today: in the morning, give a few things a time; in the evening, decide where the leftovers go.")
+                NavigationLink(value: Route.weekly) { Label("Start the Weekly Reset", systemImage: "sparkles") }
             }
             Section {
-                Picker("Weekly reset on", selection: Binding(get: { store.string("daily.weekly_day") },
-                                                             set: { store.set("daily.weekly_day", .string($0)) })) {
+                Picker("Day", selection: Binding(get: { store.string("daily.weekly_day") },
+                                                 set: { store.set("daily.weekly_day", .string($0)) })) {
                     ForEach(days, id: \.0) { d in Text(d.1).tag(d.0) }
                 }
-                TimeField(store: store, path: "daily.weekly_time", label: "At")
-            } header: {
-                Text("Weekly Reset")
+                TimeField(store: store, path: "daily.weekly_time", label: "Time")
             } footer: {
-                Text("A 2-minute swipe through anything that's gone stale.")
-            }
-            Section {
-                ToggleField(store: store, path: "daily.discord", label: "Also send these to Discord")
+                Text("A 2-minute swipe through anything that's gone stale: keep, schedule, done, or drop.")
             }
         }
     }

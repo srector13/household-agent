@@ -10,10 +10,42 @@ struct TimelineHome: View {
     @State private var day: String?
     @State private var showSources = false
 
+    /// Days already loaded (by "YYYY-MM-DD" or "today"), so swiping between weeks is instant.
+    @State private var cache: [String: Timeline] = [:]
+    @State private var loadedTick = -1
+    @State private var error: String?
+    @State private var offlineSince: Date?
+
+    private var key: String { day ?? "today" }
+
     var body: some View {
-        Loader(key: day ?? "today", saveAs: "timeline-\(day ?? "today")", { [day] api in try await api.timeline(day: day) }) { t in
-            TimelineScroll(t: t, day: $day)
+        Group {
+            if let t = cache[key] {
+                TimelineScroll(t: t, day: $day)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if let since = offlineSince { OfflineBar(since: since) { Task { await load(key) } } }
+                    }
+            } else if let error {
+                ContentUnavailableView {
+                    Label("Couldn't load", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("Try Again") { Task { await load(key) } }.buttonStyle(.borderedProminent)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
+        .task(id: [AnyHashable(app.tick), key]) {
+            if loadedTick != app.tick {   // something changed: other days are stale now
+                cache = cache.filter { $0.key == key }
+                loadedTick = app.tick
+            }
+            await load(key)
+            await prefetch()
+        }
+        .refreshable { await load(key) }
         .navigationTitle(title)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -42,6 +74,39 @@ struct TimelineHome: View {
         guard let day, let d = BrainDate.day(day) else { return "Today" }
         return BrainDate.niceDay(d)
     }
+
+    private func load(_ k: String) async {
+        guard let api = app.api else { return }
+        let file = OfflineStore.url("timeline-\(k)")
+        do {
+            let t = try await api.timeline(day: k == "today" ? nil : k)
+            cache[k] = t
+            if k == key { error = nil; offlineSince = nil }
+            OfflineStore.write(t, to: file)
+        } catch is CancellationError {
+        } catch {
+            if (error as? URLError)?.code == .cancelled { return }
+            guard k == key else { return }
+            if let saved = OfflineStore.read(Timeline.self, from: file) {
+                cache[k] = saved.0
+                offlineSince = saved.1
+            } else if cache[k] == nil {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    /// The weeks on either side, so the next swipe doesn't wait.
+    private func prefetch() async {
+        guard let t = cache[key], let first = t.week.first?.day else { return }
+        let cal = Calendar.current
+        for offset in [7, -7] {
+            guard let d = cal.date(byAdding: .day, value: offset, to: first) else { continue }
+            let k = BrainDate.dayString(d)
+            let target = k == t.today ? "today" : k
+            if cache[target] == nil { await load(target) }
+        }
+    }
 }
 
 private struct TimelineScroll: View {
@@ -63,10 +128,13 @@ private struct TimelineScroll: View {
                 WeekStrip(week: t.week, selected: t.date, today: t.today) { picked in
                     withAnimation(.snappy) { day = picked == t.today ? nil : picked }
                 } shift: { days in
-                    guard let d = BrainDate.day(t.date),
-                          let moved = Calendar.current.date(byAdding: .day, value: days, to: d) else { return }
-                    let s = BrainDate.dayString(moved)
-                    withAnimation(.snappy) { day = s == t.today ? nil : s }
+                    // Land on the first day of that week (or today, if it's this week).
+                    guard let first = t.week.first?.day,
+                          let moved = Calendar.current.date(byAdding: .day, value: days, to: first) else { return }
+                    let start = BrainDate.dayString(moved)
+                    let week = (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: moved) }
+                        .map(BrainDate.dayString)
+                    withAnimation(.snappy) { day = week.contains(t.today) || start == t.today ? nil : start }
                 }
                 .padding(.horizontal, 12)
 
@@ -675,6 +743,9 @@ private struct ReminderLine: View {
     @State private var dragging = false
     @State private var showActions = false
     @State private var editing = false
+    @State private var detail: Item?
+    @State private var pickingTime = false
+    @State private var breaking = false
 
     private static let pointsPerStep: CGFloat = 22   // one 15-minute step per 22 pt of drag
 
@@ -728,7 +799,18 @@ private struct ReminderLine: View {
         .sensoryFeedback(.selection, trigger: dragMinutes)
         .sensoryFeedback(.success, trigger: done == true)
         .animation(.snappy, value: dragging)
-        .confirmationDialog(e.title, isPresented: $showActions, titleVisibility: .visible) { actions }
+        .sheet(isPresented: $showActions) {
+            ReminderActionsSheet(e: e, run: { action in
+                showActions = false
+                Task { try? await Task.sleep(for: .milliseconds(350)); await perform(action) }
+            })
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $detail) { it in ItemDetailSheet(item: it) }
+        .sheet(isPresented: $pickingTime) {
+            TimePickSheet(title: e.title) { date in await move(to: date) }
+                .presentationDetents([.medium])
+        }
         .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
         .accessibilityAction(named: "Move later by an hour") { Task { await move(by: 60) } }
         .accessibilityAction(named: "Move earlier by an hour") { Task { await move(by: -60) } }
@@ -773,21 +855,41 @@ private struct ReminderLine: View {
         return parts.joined(separator: " · ")
     }
 
-    @ViewBuilder
-    private var actions: some View {
-        if let ev = e.originEventId {
-            Button("Show Message") { app.paths[.home, default: []].append(.event(ev)) }
-        }
-        if let id = e.itemId {
-            Button("Edit…") { editing = true }
-            Button("Focus on This") { app.focusItem = id }
-        }
-        Button("Move to Later Today") { Task { await move(by: 120) } }
-        Button("Move to Tomorrow") { Task { await moveTomorrow() } }
-        if let id = e.itemId, e.ours {
-            Button("Delete", role: .destructive) {
-                Task { await app.run("Deleted") { try await $0.delete(id) } }
+    private func perform(_ action: ReminderAction) async {
+        let cal = Calendar.current
+        switch action {
+        case .showMessage:
+            if let ev = e.originEventId { app.paths[.home, default: []].append(.event(ev)) }
+        case .edit:
+            editing = true
+        case .focus:
+            if let id = e.itemId { app.focusItem = id }
+        case .breakDown:
+            guard let id = e.itemId, let api = app.api else { return }
+            breaking = true
+            app.show("Breaking it down…")
+            do {
+                _ = try await api.breakdown(id)
+                detail = try await api.item(id)   // shows the new steps
+                app.changed()
+            } catch {
+                app.show(error.localizedDescription, error: true)
             }
+            breaking = false
+        case .laterToday:
+            await move(by: 120)
+        case .tonight:
+            let d = cal.date(bySettingHour: 19, minute: 0, second: 0, of: max(base, now)) ?? now
+            await move(to: d < now ? now.addingTimeInterval(3600) : d)
+        case .tomorrow:
+            await moveTomorrow()
+        case .nextWeek:
+            let d = cal.date(byAdding: .day, value: 7, to: cal.startOfDay(for: now)) ?? now
+            await move(to: cal.date(bySettingHour: 9, minute: 0, second: 0, of: d) ?? d)
+        case .pick:
+            pickingTime = true
+        case .delete:
+            if let id = e.itemId { await app.run("Deleted") { try await $0.delete(id) } }
         }
     }
 
@@ -855,6 +957,64 @@ private struct ReminderLine: View {
             ok = false
         }
         if !ok { done = nil }
+    }
+}
+
+// MARK: - What you can do with a reminder (tap it on the timeline)
+
+enum ReminderAction {
+    case showMessage, edit, focus, breakDown, laterToday, tonight, tomorrow, nextWeek, pick, delete
+}
+
+private struct ReminderActionsSheet: View {
+    let e: TimelineEntry
+    var run: (ReminderAction) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if e.itemId != nil || e.originEventId != nil {
+                    Section {
+                        if e.itemId != nil {
+                            row("Focus on This", "scope", .focus)
+                            row("Break It Down", "wand.and.stars", .breakDown,
+                                note: "Your model splits it into a tiny first step and a few more")
+                        }
+                        if e.originEventId != nil { row("Show Message", "message", .showMessage) }
+                    }
+                }
+                Section("Move") {
+                    row("Later Today", "clock.arrow.circlepath", .laterToday, note: "Two hours from now")
+                    if Calendar.current.component(.hour, from: Date()) < 18 { row("This Evening", "moon", .tonight) }
+                    row("Tomorrow", "sunrise", .tomorrow)
+                    row("Next Week", "calendar", .nextWeek)
+                    row("Pick a Date & Time…", "calendar.badge.clock", .pick)
+                }
+                if e.itemId != nil {
+                    Section {
+                        row("Edit…", "pencil", .edit)
+                        if e.ours {
+                            Button(role: .destructive) { run(.delete) } label: { Label("Delete", systemImage: "trash") }
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(e.title)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func row(_ title: String, _ symbol: String, _ action: ReminderAction, note: String? = nil) -> some View {
+        Button { run(action) } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).foregroundStyle(.primary)
+                    if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                }
+            } icon: { Image(systemName: symbol) }
+        }
+        .accessibilityIdentifier("action-\(title)")
     }
 }
 

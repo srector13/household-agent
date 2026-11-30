@@ -33,6 +33,7 @@ struct ItemActions: ViewModifier {
     @State private var showPicker = false
     @State private var confirmDelete = false
     @State private var editing = false
+    @State private var detail: Item?
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -61,6 +62,9 @@ struct ItemActions: ViewModifier {
                         Button { Task { await later() } } label: { Label("Remind me later…", systemImage: "clock") }
                     }
                     Button { Task { await pick() } } label: { Label(ref.isReminder ? "Pick a date…" : "Move…", systemImage: "calendar") }
+                    if ref.isReminder {
+                        Button { Task { await breakDown() } } label: { Label("Break It Down", systemImage: "wand.and.stars") }
+                    }
                     Button { editing = true } label: { Label("Edit…", systemImage: "pencil") }
                     Divider()
                     Button(role: .destructive) { Task { await delete() } } label: { Label("Delete", systemImage: "trash") }
@@ -77,12 +81,26 @@ struct ItemActions: ViewModifier {
                         .presentationDetents([.medium, .large])
                 }
                 .sheet(isPresented: $editing) { ItemEditSheet(itemId: ref.id) }
+                .sheet(item: $detail) { it in ItemDetailSheet(item: it) }
         }
     }
 
     private func done() async {
         let id = ref.id
         await app.run("Done", undo: { await app.run { try await $0.setDone(id, false) } }) { try await $0.setDone(id, true) }
+    }
+
+    /// Your model splits it into a tiny first step and a few more; the details open to show them.
+    private func breakDown() async {
+        guard let api = app.api else { return }
+        app.show("Breaking it down…")
+        do {
+            _ = try await api.breakdown(ref.id)
+            detail = try await api.item(ref.id)
+            app.changed()
+        } catch {
+            app.show(error.localizedDescription, error: true)
+        }
     }
 
     private func delete() async {

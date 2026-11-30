@@ -130,11 +130,12 @@ public struct SnapshotParts: Equatable, Sendable {
 
 /// POST /api/agent/snapshot body. Unreadable kinds are explicit nulls.
 public struct CalendarSnapshot: Encodable, Equatable, Sendable {
-    public static let maxItems = 400
+    public static let maxItems = 600
     /// Open reminders with no due date (sent so the brain can skip duplicates, "milk" is on Groceries).
     public static let maxUndated = 300
     public static let maxCalendars = 100
-    public static let defaultRangeDays = 7
+    /// Eight weeks ahead, so swiping the week strip forward shows what's coming.
+    public static let defaultRangeDays = 56
     /// Events are sent from this many days back, so the app's week strip has the past days too.
     public static let pastDays = 7
 

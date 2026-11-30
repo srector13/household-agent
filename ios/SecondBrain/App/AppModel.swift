@@ -255,7 +255,7 @@ final class AppModel {
         else if path.hasPrefix("/today") { tab = .home; planSheet = PlanKind.now }
         else if path.hasPrefix("/weekly") { push(.more, .weekly) }
         else if path.hasPrefix("/system") { push(.more, .status) }
-        else if path.hasPrefix("/settings") { push(.more, .settings) }
+        else if path.hasPrefix("/settings") { tab = .more; paths[.more] = [] }
         else if path.hasPrefix("/activity") { push(.more, .activity(status: nil)) }
         else { tab = .home }
     }

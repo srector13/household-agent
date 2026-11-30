@@ -111,9 +111,9 @@ struct MainTabs: View {
                     ListsView().withRoutes()
                 }
             }
-            Tab("More", systemImage: "ellipsis", value: AppTab.more) {
+            Tab("Settings", systemImage: "gearshape", value: AppTab.more) {
                 NavigationStack(path: app.path(.more)) {
-                    MoreView().withRoutes()
+                    SettingsView().withRoutes()
                 }
             }
             // iOS 26 sets this one apart: a round button at the end of the tab bar.
