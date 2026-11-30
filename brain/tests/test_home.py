@@ -1,13 +1,22 @@
 """Home screen: at-a-glance sections, ticking things off, pipeline moved to Status."""
 from datetime import datetime, timedelta
 
+import pytest
+
 from conftest import AUTH, TZ, event, extraction, reminder
 from test_items import act, day, items, post, run_mac
 
 J = {"X-Requested-With": "fetch"}
 
 
+def _minutes_left_today() -> int:
+    now = datetime.now(TZ)
+    return int((now.replace(hour=23, minute=59, second=0) - now).total_seconds() // 60)
+
+
 def test_home_sections(client, llm):
+    if _minutes_left_today() < 55:
+        pytest.skip("'Up next' only covers today; too close to midnight for a 50-minute event")
     soon = (datetime.now(TZ) + timedelta(minutes=50)).strftime("%Y-%m-%dT%H:%M")
     llm.responder = lambda p: extraction(event("Dentist appointment", soon), reminder("Pick up eggs", due=day(1)))
     post(client, text="dentist soon and eggs tomorrow")
@@ -91,6 +100,8 @@ def _snap(client, events=None, reminders=None):
 
 
 def test_full_picture_includes_my_own_icloud_items(client, llm):
+    if _minutes_left_today() < 75:
+        pytest.skip("'Up next' only covers today; too close to midnight for a 40-minute event")
     now = datetime.now(TZ)
     soon = now + timedelta(minutes=40)
     r = _snap(client, events=[
