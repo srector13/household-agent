@@ -2,19 +2,22 @@ import SecondBrainKit
 import SwiftUI
 
 struct ListsView: View {
+    @State private var query = ""
+
     var body: some View {
-        Loader({ api -> ListsOverview in
+        Loader(saveAs: "lists", { api -> ListsOverview in
             async let todos = api.items(tab: "todos")
             async let cols = api.items(tab: "collections")
             return ListsOverview(todos: try await todos, collections: try await cols)
         }) { o in
-            ListTiles(o: o)
+            ListTiles(o: o, query: query)
         }
         .navigationTitle("Lists")
+        .searchable(text: $query, prompt: "Search to-dos and saved things")
     }
 }
 
-private struct ListsOverview {
+private struct ListsOverview: Codable {
     var todos: ItemsPage
     var collections: ItemsPage
 }
@@ -22,12 +25,25 @@ private struct ListsOverview {
 /// Like Reminders' smart lists: two big tiles, then a tile per collection saved from your messages.
 private struct ListTiles: View {
     let o: ListsOverview
+    var query = ""
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
         let open = o.todos.items.filter { $0.status != "proposed" }
         let scheduled = open.filter { $0.due != nil || $0.start != nil }
         List {
+            if let q = query.nonEmpty {
+                let hits = matches(q)
+                Section {
+                    if hits.isEmpty {
+                        Text("Nothing matches “\(q)”. Try Ask on Today for questions.").foregroundStyle(.secondary)
+                    }
+                    ForEach(hits) { it in ReminderRow(item: it) }
+                } header: {
+                    HeaderRow("Results", detail: "\(hits.count)")
+                }
+                .headerProminence(.increased)
+            } else {
             Section {
                 LazyVGrid(columns: columns, spacing: 12) {
                     Tile(key: "scheduled", title: "Scheduled", count: scheduled.count, symbol: "calendar", color: .red)
@@ -60,9 +76,23 @@ private struct ListTiles: View {
                 }
                 .headerProminence(.increased)
             }
+            }
         }
         .listStyle(.insetGrouped)
         .accessibilityIdentifier("lists-tiles")
+    }
+
+    /// Everything open or saved whose title, person, list or notes mention every word typed.
+    private func matches(_ q: String) -> [Item] {
+        let words = q.lowercased().split(separator: " ").map(String.init)
+        let all = o.todos.items + o.collections.groups.flatMap { $0.people.flatMap(\.items) }
+        var seen = Set<String>()
+        return all.filter { it in
+            guard seen.insert(it.id).inserted else { return false }
+            let hay = [it.title, it.person, it.collectionLabel, it.list, it.myNotes, it.url].compactMap { $0 }
+                .joined(separator: " ").lowercased()
+            return words.allSatisfy { hay.contains($0) }
+        }
     }
 
     private func preview(_ g: ItemsPage.Group) -> String {

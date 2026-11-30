@@ -11,7 +11,7 @@ struct TimelineHome: View {
     @State private var showSources = false
 
     var body: some View {
-        Loader(key: day ?? "today", { [day] api in try await api.timeline(day: day) }) { t in
+        Loader(key: day ?? "today", saveAs: "timeline-\(day ?? "today")", { [day] api in try await api.timeline(day: day) }) { t in
             TimelineScroll(t: t, day: $day)
         }
         .navigationTitle(title)

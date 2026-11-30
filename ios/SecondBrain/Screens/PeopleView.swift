@@ -4,16 +4,18 @@ import SwiftUI
 struct PeopleView: View {
     @Environment(AppModel.self) private var app
     @State private var picked: PickedContact?
+    @State private var query = ""
 
     var body: some View {
-        Loader({ api -> PeopleAndItems in
+        Loader(saveAs: "people", { api -> PeopleAndItems in
             async let people = api.people()
             async let page = api.items(tab: "todos")
             return PeopleAndItems(people: try await people, items: try await page.items)
         }) { d in
-            PeopleGrid(people: d.people, items: d.items)
+            PeopleGrid(people: filter(d.people), items: d.items.filter { matches($0) })
         }
         .navigationTitle("People")
+        .searchable(text: $query, prompt: "Search people")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { ContactPicker.present { picked = $0 } } label: { Image(systemName: "plus") }
@@ -23,9 +25,19 @@ struct PeopleView: View {
         }
         .sheet(item: $picked) { c in AddPersonSheet(contact: c) }
     }
+
+    private func filter(_ people: [Person]) -> [Person] {
+        guard let q = query.nonEmpty?.lowercased() else { return people }
+        return people.filter { ($0.label + " " + ($0.contactName ?? "")).lowercased().contains(q) }
+    }
+
+    private func matches(_ it: Item) -> Bool {
+        guard let q = query.nonEmpty?.lowercased() else { return true }
+        return (it.title + " " + (it.person ?? "")).lowercased().contains(q)
+    }
 }
 
-private struct PeopleAndItems {
+private struct PeopleAndItems: Codable {
     var people: [Person]
     var items: [Item]
 }

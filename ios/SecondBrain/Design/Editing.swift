@@ -17,6 +17,7 @@ struct ItemEditSheet: View {
     @State private var hasDate = false
     @State private var hasTime = false
     @State private var when = Date()
+    @State private var repeatKey = "never"
     @State private var people: [String] = []
     @State private var busy = false
     @State private var error: String?
@@ -47,10 +48,21 @@ struct ItemEditSheet: View {
                                     DatePicker("Time", selection: $when, displayedComponents: [.hourAndMinute])
                                 }
                             }
+                            Picker("Repeat", selection: $repeatKey) {
+                                ForEach(RepeatChoice.all, id: \.key) { c in Text(c.label).tag(c.key) }
+                            }
+                            .onChange(of: repeatKey) { _, k in
+                                if k != "never" && !hasDate { withAnimation { hasDate = true } }
+                            }
+                            .accessibilityIdentifier("edit-repeat")
                         } header: {
                             Text("Due")
                         } footer: {
-                            if hasDate && !hasTime { Text("No time: it reminds you at your default time that day.") }
+                            if repeatKey != "never" {
+                                Text("When you tick it off, it comes back \(RepeatChoice.find(repeatKey).label.lowercased()).")
+                            } else if hasDate && !hasTime {
+                                Text("No time: it reminds you at your default time that day.")
+                            }
                         }
                     }
                     Section {
@@ -96,6 +108,7 @@ struct ItemEditSheet: View {
             title = i.title
             person = i.person
             notes = i.myNotes ?? ""
+            repeatKey = RepeatChoice.key(for: i.repeatRule)
             if i.kind == "event" {
                 when = BrainDate.parse(i.start) ?? Date()
             } else if let d = BrainDate.day(i.due) {
@@ -118,7 +131,9 @@ struct ItemEditSheet: View {
         let personChanged = (person ?? "") != (item.person ?? "")
         let n = notes == (item.myNotes ?? "") ? nil : notes
         let move = dateChange(item)
-        guard t != nil || personChanged || n != nil || move != nil else { dismiss(); return }
+        let newRepeat = RepeatChoice.find(repeatKey).rule
+        let repeatChanged = item.isReminder && item.collection == nil && newRepeat != item.repeatRule
+        guard t != nil || personChanged || n != nil || move != nil || repeatChanged else { dismiss(); return }
         busy = true
         let p = person
         let ok = await app.run("Saved") {
@@ -128,6 +143,9 @@ struct ItemEditSheet: View {
             }
             if let move {
                 _ = try await $0.reschedule(item.id, due: move.due, dueTime: move.time, start: move.start)
+            }
+            if repeatChanged {
+                _ = try await $0.setRepeat(item.id, newRepeat)
             }
         }
         busy = false
@@ -145,6 +163,32 @@ struct ItemEditSheet: View {
         let time = hasDate && hasTime ? String(BrainDate.timeString(when).prefix(5)) : nil
         if due == item.due && time == item.dueTime.map({ String($0.prefix(5)) }) { return nil }
         return (due, time, nil)
+    }
+}
+
+/// The repeat options the Edit sheet offers.
+struct RepeatChoice {
+    let key: String
+    let label: String
+    let rule: RepeatRule?
+
+    static let all: [RepeatChoice] = [
+        .init(key: "never", label: "Never", rule: nil),
+        .init(key: "daily", label: "Every day", rule: RepeatRule(freq: "daily", interval: 1)),
+        .init(key: "weekly", label: "Every week", rule: RepeatRule(freq: "weekly", interval: 1)),
+        .init(key: "biweekly", label: "Every 2 weeks", rule: RepeatRule(freq: "weekly", interval: 2)),
+        .init(key: "monthly", label: "Every month", rule: RepeatRule(freq: "monthly", interval: 1)),
+        .init(key: "quarterly", label: "Every 3 months", rule: RepeatRule(freq: "monthly", interval: 3)),
+        .init(key: "halfyear", label: "Every 6 months", rule: RepeatRule(freq: "monthly", interval: 6)),
+        .init(key: "yearly", label: "Every year", rule: RepeatRule(freq: "yearly", interval: 1)),
+    ]
+
+    static func find(_ key: String) -> RepeatChoice { all.first { $0.key == key } ?? all[0] }
+
+    /// The matching choice, or a custom one so an unusual rule (every 4 days) still shows.
+    static func key(for rule: RepeatRule?) -> String {
+        guard let rule else { return "never" }
+        return all.first { $0.rule == rule }?.key ?? "never"
     }
 }
 

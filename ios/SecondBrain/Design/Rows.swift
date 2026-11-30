@@ -133,10 +133,8 @@ struct ItemDetailSheet: View {
                     }
                 }
 
-                if !item.steps.isEmpty {
-                    Section("Steps") {
-                        ForEach(Array(item.steps.enumerated()), id: \.offset) { _, s in Label(s, systemImage: "circle") }
-                    }
+                if !item.steps.isEmpty || (item.isReminder && item.isOpen && item.collection == nil) {
+                    StepsChecklist(item: item)
                 }
 
                 if let o = item.origin {
@@ -215,6 +213,75 @@ struct ItemDetailSheet: View {
 
     private func act(_ msg: String, _ body: @escaping (BrainAPI) async throws -> Void) async {
         if await app.run(msg, body) { dismiss() }
+    }
+}
+
+// MARK: - Steps
+
+/// Small steps you can tick off, add or swipe away. Ticking them doesn't finish the item — you do.
+struct StepsChecklist: View {
+    @Environment(AppModel.self) private var app
+    let item: Item
+    @State private var steps: [String] = []
+    @State private var done: Set<Int> = []
+    @State private var newStep = ""
+    @State private var loaded = false
+    @FocusState private var adding: Bool
+
+    var body: some View {
+        Section {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                Button { Task { await run { try await $0.steps(item.id, toggle: i) } } } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: done.contains(i) ? "checkmark.circle.fill" : "circle")
+                            .font(.title3).foregroundStyle(done.contains(i) ? Color.accentColor : Color.secondary.opacity(0.6))
+                        Text(s).strikethrough(done.contains(i)).foregroundStyle(done.contains(i) ? .secondary : .primary)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .swipeActions {
+                    Button("Delete", role: .destructive) { Task { await run { try await $0.steps(item.id, remove: i) } } }
+                }
+                .sensoryFeedback(.success, trigger: done.contains(i))
+            }
+            HStack(spacing: 12) {
+                Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.tint)
+                TextField(steps.isEmpty ? "Break it into a first small step" : "Add a step", text: $newStep)
+                    .focused($adding)
+                    .submitLabel(.done)
+                    .onSubmit { Task { await add() } }
+            }
+        } header: {
+            Text(steps.isEmpty ? "Steps" : "Steps · \(done.count) of \(steps.count)")
+        }
+        .onAppear {
+            guard !loaded else { return }
+            steps = item.steps
+            done = Set(item.stepsDone)
+            loaded = true
+        }
+    }
+
+    private func add() async {
+        guard let s = newStep.nonEmpty?.trimmingCharacters(in: .whitespaces) else { return }
+        newStep = ""
+        await run { try await $0.steps(item.id, add: s) }
+        adding = true
+    }
+
+    private func run(_ call: @escaping (BrainAPI) async throws -> Item) async {
+        guard let api = app.api else { return }
+        do {
+            let it = try await call(api)
+            withAnimation {
+                steps = it.steps
+                done = Set(it.stepsDone)
+            }
+        } catch {
+            app.show(error.localizedDescription, error: true)
+        }
     }
 }
 

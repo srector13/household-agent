@@ -296,9 +296,13 @@ struct Loader<T, Content: View>: View {
     @ViewBuilder var content: (T) -> Content
     @State private var value: T?
     @State private var error: String?
+    /// When what's on screen is the saved copy (the brain couldn't be reached).
+    @State private var offlineSince: Date?
 
     /// Reloads when `key` changes too, keeping what's on screen until the new value arrives.
     var key: AnyHashable = 0
+    private var saveCopy: ((T) -> Void)?
+    private var savedCopy: (() -> (T, Date)?)?
 
     init(key: AnyHashable = 0, _ load: @escaping (BrainAPI) async throws -> T, @ViewBuilder content: @escaping (T) -> Content) {
         self.key = key
@@ -310,6 +314,9 @@ struct Loader<T, Content: View>: View {
         Group {
             if let value {
                 content(value)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if let since = offlineSince { OfflineBar(since: since) { Task { await reload() } } }
+                    }
             } else if let error {
                 ContentUnavailableView {
                     Label("Couldn't load", systemImage: "wifi.exclamationmark")
@@ -329,15 +336,77 @@ struct Loader<T, Content: View>: View {
     private func reload() async {
         guard let api = app.api else { return }
         do {
-            value = try await load(api)
+            let v = try await load(api)
+            value = v
             error = nil
+            offlineSince = nil
+            saveCopy?(v)
         } catch is CancellationError {
         } catch {
             if (error as? URLError)?.code == .cancelled { return }
-            if value == nil { self.error = error.localizedDescription }
+            if let saved = savedCopy?(), value == nil || offlineSince != nil {
+                value = saved.0       // the last thing that loaded, marked offline
+                offlineSince = saved.1
+            } else if value == nil {
+                self.error = error.localizedDescription
+            }
         }
     }
 }
+
+extension Loader where T: Codable {
+    /// Also keeps a copy on the phone, shown (marked offline) when the brain can't be reached.
+    init(key: AnyHashable = 0, saveAs name: String, _ load: @escaping (BrainAPI) async throws -> T,
+         @ViewBuilder content: @escaping (T) -> Content) {
+        self.init(key: key, load, content: content)
+        let file = OfflineStore.url(name)
+        saveCopy = { v in OfflineStore.write(v, to: file) }
+        savedCopy = { OfflineStore.read(T.self, from: file) }
+    }
+}
+
+/// Last-loaded copies of Today, People and Lists, in the app's Caches folder.
+enum OfflineStore {
+    static func url(_ name: String) -> URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("offline")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safe = name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
+        return dir.appendingPathComponent(String(safe) + ".json")
+    }
+
+    static func write<T: Encodable>(_ v: T, to url: URL) {
+        DispatchQueue.global(qos: .utility).async {
+            if let d = try? JSONEncoder().encode(v) { try? d.write(to: url, options: .atomic) }
+        }
+    }
+
+    static func read<T: Decodable>(_ type: T.Type, from url: URL) -> (T, Date)? {
+        guard let d = try? Data(contentsOf: url), let v = try? BrainAPI.decoder.decode(T.self, from: d),
+              let at = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        else { return nil }
+        return (v, at)
+    }
+}
+
+private struct OfflineBar: View {
+    let since: Date
+    var retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi.slash")
+            Text("Offline · showing \(since.formatted(.relative(presentation: .named)))")
+            Spacer()
+            Button("Retry", action: retry).font(.footnote.weight(.semibold))
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.bar)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 
 // MARK: - Small pieces
 
