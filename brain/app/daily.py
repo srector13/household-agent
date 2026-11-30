@@ -350,6 +350,9 @@ class Daily:
             return {"status": it["status"]}
         if not done and it["status"] != "completed":
             return {"status": it["status"]}
+        rule = (it["state"] or {}).get("repeat")
+        if done and rule and it["state"].get("due"):
+            return await self._done_repeating(it, rule)
         purpose = "complete" if done else "update"
         self.db.insert_command(f"app:{self.today().isoformat()}", "update_item",
                                {"apple_item_id": it.get("apple_item_id"), "tag": it["tag"], "kind": "reminder",
@@ -366,6 +369,35 @@ class Daily:
         await self.queue.wake()
         self.bus.publish({"type": "items"})
         return {"status": fields["status"]}
+
+    async def _done_repeating(self, it: dict[str, Any], rule: dict[str, Any]) -> dict[str, Any]:
+        """A repeating reminder ticked off: it comes back on its next date (Reminders does the same with
+        the very same reminder), so it stays open here with the new due date."""
+        from .repeat import next_due
+        today = self.today()
+        old = date.fromisoformat(it["state"]["due"])
+        nxt = next_due(old, rule, today)
+        state = {**it["state"], "due": nxt.isoformat()}
+        self.db.insert_command(f"app:{today.isoformat()}", "update_item",
+                               {"apple_item_id": it.get("apple_item_id"), "tag": it["tag"], "kind": "reminder",
+                                "changes": {"completed": True}, "notes_append": None},
+                               "pending", item_id=it["item_id"], purpose="update",
+                               meta={"previous": {"completed": False, "due": old.isoformat()}, "why": "ticked in the app",
+                                     "title": it["title"], "applied": True, "repeats": True})
+        from .repeat import step
+        if nxt != step(old, rule):
+            # It was late: Reminders steps forward once, so set the caught-up date explicitly after.
+            self.db.insert_command(f"app:{today.isoformat()}", "update_item",
+                                   {"apple_item_id": it.get("apple_item_id"), "tag": it["tag"], "kind": "reminder",
+                                    "changes": {"due": nxt.isoformat()}, "notes_append": None},
+                                   "pending", item_id=it["item_id"], purpose="update",
+                                   meta={"previous": {}, "why": "repeat catch-up", "title": it["title"],
+                                         "applied": True})
+        self.items.update(it["item_id"], status="active", state=state)
+        self.items.log(it["item_id"], None, "done (repeats)", {"via": "app", "next": nxt.isoformat()})
+        await self.queue.wake()
+        self.bus.publish({"type": "items"})
+        return {"status": "active", "repeats": True, "due": nxt.isoformat()}
 
     # ---- breakdown on demand ---------------------------------------------------------------------------------
     async def breakdown(self, item_id: str) -> dict[str, Any]:

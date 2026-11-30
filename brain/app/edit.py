@@ -36,10 +36,15 @@ class Editor:
         return f"{base} · {new}" if new and new != "Me" else base
 
     def edit_item(self, item_id: str, *, title: str | None = None, person: Any = UNSET,
-                  notes: str | None = None, why: str = "edited in the app") -> dict[str, Any]:
+                  notes: str | None = None, repeat: Any = UNSET, why: str = "edited in the app") -> dict[str, Any]:
         it = self.items.get(item_id)
         if not it:
             raise EditError("unknown item")
+        if repeat is not UNSET:
+            self._set_repeat(it, repeat)
+            it = self.items.get(item_id)
+            if title is None and person is UNSET and notes is None:
+                return it
         old_title, old_person = it["title"], it.get("person")
         new_title = (title or "").strip() or old_title
         if len(new_title) > 300:
@@ -108,6 +113,78 @@ class Editor:
         self.quick._queue(it, "update_item", {"changes": changes, "notes_append": f"📝 {notes}" if notes else None},
                           "update", {"previous": {"title": it["title"]}, "why": why, "title": title or it["title"],
                                      "applied": True})
+
+    # ---- repeat -----------------------------------------------------------------------------------
+    def _set_repeat(self, it: dict, rule: Any) -> None:
+        """Make a reminder repeat (or stop). Repeating needs a due date: none → today."""
+        from datetime import datetime
+        import json
+        from .repeat import RepeatError, clean_rule
+        if it["kind"] != "reminder" or it.get("collection"):
+            raise EditError("only reminders can repeat")
+        try:
+            rule = clean_rule(rule)
+        except RepeatError as e:
+            raise EditError(str(e)) from None
+        state = dict(it["state"] or {})
+        if (state.get("repeat") or None) == rule:
+            return
+        changes: dict[str, Any] = {"repeat": rule}
+        state["repeat"] = rule
+        if rule and not state.get("due"):
+            state["due"] = datetime.now(self.cfg.tz).date().isoformat()
+            changes["due"] = state["due"]
+        pending = self.db.one(f"""SELECT command_id, payload FROM commands WHERE item_id=? AND status IN
+                                  ({','.join('?' * len(OPEN_CREATE))}) AND op='create_reminder'
+                                  ORDER BY created_at DESC LIMIT 1""", (it["item_id"], *OPEN_CREATE))
+        if pending:  # not in Reminders yet: create it repeating
+            p = pending["payload"] if isinstance(pending["payload"], dict) else json.loads(pending["payload"])
+            p["repeat"] = rule
+            if "due" in changes:
+                p["due"] = changes["due"]
+            self.db.update_command(pending["command_id"], payload=json.dumps(p))
+        elif it.get("apple_item_id") and it["status"] in ("planned", "active"):
+            self.quick._queue(it, "update_item", {"changes": changes, "notes_append": None}, "update",
+                              {"previous": {"repeat": (it["state"] or {}).get("repeat")}, "why": "repeat changed",
+                               "title": it["title"], "applied": True})
+        self.items.update(it["item_id"], state=state)
+        self.items.log(it["item_id"], None, "edited", {"via": "app", "changes": changes})
+
+    # ---- steps ------------------------------------------------------------------------------------
+    def steps(self, item_id: str, *, toggle: int | None = None, add: str | None = None, remove: int | None = None,
+              set_to: list[str] | None = None) -> dict[str, Any]:
+        """The checklist under a big task (brain only; the Apple notes keep the original list)."""
+        it = self.items.get(item_id)
+        if not it:
+            raise EditError("unknown item")
+        state = dict(it["state"] or {})
+        steps = [str(s) for s in (state.get("steps") or [])]
+        done = sorted({int(i) for i in (state.get("steps_done") or []) if isinstance(i, int) and 0 <= i < len(steps)})
+        if set_to is not None:
+            new = [s.strip()[:200] for s in set_to if s and s.strip()][:30]
+            keep = {steps[i] for i in done}
+            steps, done = new, [i for i, s in enumerate(new) if s in keep]
+        elif add is not None:
+            text = add.strip()[:200]
+            if not text:
+                raise EditError("type a step")
+            if len(steps) >= 30:
+                raise EditError("that's plenty of steps")
+            steps.append(text)
+        elif remove is not None:
+            if not 0 <= remove < len(steps):
+                raise EditError("no such step")
+            steps.pop(remove)
+            done = [i - 1 if i > remove else i for i in done if i != remove]
+        elif toggle is not None:
+            if not 0 <= toggle < len(steps):
+                raise EditError("no such step")
+            done = sorted(set(done) ^ {toggle})
+        else:
+            raise EditError("send toggle, add, remove or set")
+        state["steps"], state["steps_done"] = steps, done
+        self.items.update(item_id, state=state)
+        return self.items.get(item_id)
 
     # ---- people -----------------------------------------------------------------------------------
     def rename_person(self, key: str, to: str) -> dict[str, Any]:

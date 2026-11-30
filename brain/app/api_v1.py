@@ -63,6 +63,14 @@ class ItemPatch(BaseModel):
     title: str | None = Field(None, max_length=300)
     person: str | None = Field(None, max_length=80)
     notes: str | None = Field(None, max_length=2000)
+    repeat: dict | None = None          # {"freq", "interval"}; explicit null = stop repeating
+
+
+class StepsBody(BaseModel):
+    toggle: int | None = None
+    add: str | None = Field(None, max_length=200)
+    remove: int | None = None
+    set: list[str] | None = Field(None, max_length=30)
 
 
 class RenameBody(BaseModel):
@@ -182,6 +190,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             "location": st.get("location"), "list": st.get("list") or st.get("calendar"),
             "section": st.get("section"), "tags": st.get("tags") or [], "url": st.get("url"),
             "first_step": st.get("first_step"), "steps": st.get("steps") or [],
+            "steps_done": st.get("steps_done") or [], "repeat": st.get("repeat"),
             "notes": st.get("notes"), "my_notes": st.get("my_notes"),
             "origin_event_id": it.get("origin_event_id"),
             "created_at": it.get("created_at"), "updated_at": it.get("updated_at"),
@@ -499,11 +508,22 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         sent = body.model_fields_set
         try:
             it = editor.edit_item(item_id, title=body.title, notes=body.notes,
-                                  person=body.person if "person" in sent else UNSET)
+                                  person=body.person if "person" in sent else UNSET,
+                                  repeat=body.repeat if "repeat" in sent else UNSET)
         except EditError as e:
             raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
         if wake:
             await wake()
+        if bus:
+            bus.publish({"type": "items"})
+        return {"item": item_dto(it, with_origin=True)}
+
+    @r.post("/items/{item_id}/steps")
+    async def item_steps(item_id: str, body: StepsBody):
+        try:
+            it = editor.steps(item_id, toggle=body.toggle, add=body.add, remove=body.remove, set_to=body.set)
+        except EditError as e:
+            raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
         if bus:
             bus.publish({"type": "items"})
         return {"item": item_dto(it, with_origin=True)}

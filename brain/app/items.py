@@ -153,12 +153,19 @@ class Items:
             if r.title and r.title != item["title"]:
                 fields["title"] = r.title
                 edits["title"] = r.title
+            repeats = item["kind"] == "reminder" and bool(st.get("repeat"))
             if item["kind"] == "reminder":
                 for k in ("due", "due_time"):
-                    if getattr(r, k) != st.get(k) and (getattr(r, k) or st.get(k)):
-                        st[k] = getattr(r, k)
-                        edits[k] = getattr(r, k)
-                if r.completed and item["status"] == "active":
+                    v = getattr(r, k)
+                    if v == st.get(k) or not (v or st.get(k)):
+                        continue
+                    if repeats and k == "due" and v and st.get("due") and v < st["due"]:
+                        continue  # the Mac hasn't caught up with "done (repeats)" yet: don't step back
+                    st[k] = v
+                    edits[k] = v
+                if r.completed and repeats:
+                    pass  # repeating: Reminders brings it back on the next date; it never counts as finished
+                elif r.completed and item["status"] == "active":
                     fields["status"] = "completed"
                     fields["completed_at"] = (r.completed_at or datetime.now(timezone.utc)).isoformat()
                     self.log(item["item_id"], None, "completed", {"via": "Reminders"})
@@ -207,7 +214,9 @@ class Items:
             fields["state"] = state
             if "title" in changes:
                 fields["title"] = changes["title"]
-            if "completed" in changes:
+            if "completed" in changes and meta.get("repeats"):
+                pass  # a repeating reminder: Reminders moved it to its next date; it stays open
+            elif "completed" in changes:
                 fields["status"] = "completed" if changes["completed"] else "active"
                 if changes["completed"]:
                     fields["completed_at"] = datetime.now(timezone.utc).isoformat()
