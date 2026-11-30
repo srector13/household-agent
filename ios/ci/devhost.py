@@ -240,6 +240,12 @@ def seed(db_path: str):
     con.execute("UPDATE items SET state=json_set(state, '$.due', ?, '$.due_time', ?) WHERE title LIKE 'Pack a bag%'",
                 (asked.date().isoformat(), asked.strftime("%H:%M")))
     con.execute("UPDATE events SET received_at=? WHERE text LIKE 'Can you pack a bag%'", (asked.isoformat(),))
+    # a repeating bill, and a big task with a checklist (one step done)
+    con.execute("""UPDATE items SET state=json_set(state, '$.repeat', json('{"freq":"monthly","interval":1}'))
+                   WHERE title LIKE 'Pay the water bill%'""")
+    con.execute("""UPDATE items SET state=json_set(state, '$.steps',
+                   json('["Find last year''s return","Gather the W-2s and 1099s","Book a time with the accountant"]'),
+                   '$.steps_done', json('[0]')) WHERE title LIKE 'Do our taxes%'""")
     con.commit()
     con.close()
     return c

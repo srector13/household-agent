@@ -55,6 +55,17 @@ public enum ItemKind: String, Codable, Sendable {
     case event
 }
 
+/// How a reminder repeats: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval": 1…99}.
+public struct RepeatRule: Codable, Equatable, Sendable {
+    public var freq: String
+    public var interval: Int
+
+    public init(freq: String, interval: Int = 1) {
+        self.freq = freq
+        self.interval = interval
+    }
+}
+
 public struct ReminderPayload: Codable, Equatable, Sendable {
     public var title: String
     public var list: String?
@@ -76,6 +87,8 @@ public struct ReminderPayload: Codable, Equatable, Sendable {
     public var tags: [String]?
     /// Title to use instead of `title` when section/tags can't be applied (e.g. "Sarah · Kindle").
     public var titleFallback: String?
+    /// Repeats (JSON key "repeat"); needs a due date.
+    public var `repeat`: RepeatRule?
 
     /// True when the brain asked for a section or tags (i.e. ReminderKit is needed).
     public var wantsOrganization: Bool {
@@ -84,7 +97,9 @@ public struct ReminderPayload: Codable, Equatable, Sendable {
 
     public init(title: String, list: String? = nil, createListIfMissing: Bool? = true, due: String? = nil,
                 dueTime: String? = nil, alert: String? = nil, notes: String? = nil, tag: String? = nil,
-                url: String? = nil, section: String? = nil, tags: [String]? = nil, titleFallback: String? = nil) {
+                url: String? = nil, section: String? = nil, tags: [String]? = nil, titleFallback: String? = nil,
+                repeat rule: RepeatRule? = nil) {
+        self.`repeat` = rule
         self.section = section
         self.tags = tags
         self.titleFallback = titleFallback
@@ -175,15 +190,19 @@ public struct ItemChanges: Decodable, Equatable, Sendable {
     public var location: Patch<String> = .keep
     public var url: Patch<String> = .keep
     public var completed: Patch<Bool> = .keep
+    /// Start or stop repeating (JSON key "repeat"; null = stop).
+    public var repeatRule: Patch<RepeatRule> = .keep
 
     enum CodingKeys: String, CodingKey {
         case title, due, dueTime, alert, start, end, allDay, location, url, completed
+        case repeatRule = "repeat"
     }
 
     public init(title: Patch<String> = .keep, due: Patch<String> = .keep, dueTime: Patch<String> = .keep,
                 alert: Patch<String> = .keep, start: Patch<String> = .keep, end: Patch<String> = .keep,
                 allDay: Patch<Bool> = .keep, location: Patch<String> = .keep, url: Patch<String> = .keep,
-                completed: Patch<Bool> = .keep) {
+                completed: Patch<Bool> = .keep, repeatRule: Patch<RepeatRule> = .keep) {
+        self.repeatRule = repeatRule
         self.title = title
         self.due = due
         self.dueTime = dueTime
@@ -208,6 +227,7 @@ public struct ItemChanges: Decodable, Equatable, Sendable {
         location = try c.decodePatch(String.self, forKey: .location)
         url = try c.decodePatch(String.self, forKey: .url)
         completed = try c.decodePatch(Bool.self, forKey: .completed)
+        repeatRule = try c.decodePatch(RepeatRule.self, forKey: .repeatRule)
     }
 }
 

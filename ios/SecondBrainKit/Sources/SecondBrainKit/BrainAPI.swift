@@ -317,6 +317,29 @@ public final class BrainAPI: @unchecked Sendable {
         return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: .object(o), as: ItemReply.self).item
     }
 
+    /// Make a reminder repeat, or stop it (nil). A reminder without a date gets today.
+    public func setRepeat(_ id: String, _ rule: RepeatRule?) async throws -> Item {
+        let r: JSONValue = rule.map { .object(["freq": .string($0.freq), "interval": .number(Double($0.interval))]) } ?? .null
+        return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: .object(["repeat": r]), as: ItemReply.self).item
+    }
+
+    /// Tick a step off (or back on).
+    public func steps(_ id: String, toggle: Int) async throws -> Item {
+        try await stepsCall(id, ["toggle": .number(Double(toggle))])
+    }
+
+    public func steps(_ id: String, add: String) async throws -> Item {
+        try await stepsCall(id, ["add": .string(add)])
+    }
+
+    public func steps(_ id: String, remove: Int) async throws -> Item {
+        try await stepsCall(id, ["remove": .number(Double(remove))])
+    }
+
+    private func stepsCall(_ id: String, _ body: [String: JSONValue]) async throws -> Item {
+        try await send("POST", "/api/v1/items/\(Self.seg(id))/steps", json: .object(body), as: ItemReply.self).item
+    }
+
     /// Re-tie everything about a person to another name ("Alex's brother" → "Nick"); merging is fine.
     public func renamePerson(_ key: String, to: String) async throws -> Person {
         try await send("POST", "/api/v1/people/\(Self.seg(key))/rename", json: .object(["to": .string(to)]),

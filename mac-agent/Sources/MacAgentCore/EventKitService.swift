@@ -282,6 +282,9 @@ public actor EventKitService: ItemStore {
             guard let when = AppleDate.parseISO8601(alert) else { throw ItemStoreError("invalid alert '\(alert)'") }
             reminder.addAlarm(EKAlarm(absoluteDate: when))
         }
+        if let rule = p.repeat, reminder.dueDateComponents != nil, let ek = Self.recurrence(rule) {
+            reminder.recurrenceRules = [ek]
+        }
         try store.save(reminder, commit: true)
         return reminder.calendarItemIdentifier
     }
@@ -427,7 +430,32 @@ public actor EventKitService: ItemStore {
         case .keep:
             break
         }
+        switch ch.repeatRule {
+        case .set(let rule):
+            // Recurrence needs a due date; the brain always sends one with the rule.
+            guard r.dueDateComponents != nil else { throw ItemStoreError("a repeating reminder needs a due date") }
+            guard let ek = Self.recurrence(rule) else { throw ItemStoreError("invalid repeat '\(rule.freq)'") }
+            r.recurrenceRules = [ek]
+        case .clear:
+            r.recurrenceRules = nil
+        case .keep:
+            break
+        }
+        // Last: completing a repeating reminder makes Reminders move it to the next date.
         if let done = ch.completed.value { r.isCompleted = done }
+    }
+
+    /// {"freq": "weekly", "interval": 2} → every 2 weeks, forever.
+    static func recurrence(_ rule: RepeatRule) -> EKRecurrenceRule? {
+        let freq: EKRecurrenceFrequency
+        switch rule.freq.lowercased() {
+        case "daily": freq = .daily
+        case "weekly": freq = .weekly
+        case "monthly": freq = .monthly
+        case "yearly": freq = .yearly
+        default: return nil
+        }
+        return EKRecurrenceRule(recurrenceWith: freq, interval: max(1, min(rule.interval, 99)), end: nil)
     }
 
     private func applyEventChanges(_ e: EKEvent, _ ch: ItemChanges) throws {

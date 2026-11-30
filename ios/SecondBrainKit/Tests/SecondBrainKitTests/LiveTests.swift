@@ -31,6 +31,17 @@ final class LiveTests: XCTestCase {
         _ = try await api.timeline()
         _ = try await api.widget()
         _ = try await api.mail()
+        let todos = try await api.items(tab: "todos").items
+        if let it = todos.first(where: { !$0.steps.isEmpty }) {
+            let once = try await api.steps(it.id, toggle: 0)
+            XCTAssertNotEqual(once.stepsDone.contains(0), it.stepsDone.contains(0))
+            _ = try await api.steps(it.id, toggle: 0)        // back as it was
+        }
+        if let it = todos.first(where: { $0.kind == "reminder" && $0.collection == nil && $0.repeatRule == nil }) {
+            let rep = try await api.setRepeat(it.id, RepeatRule(freq: "weekly", interval: 2))
+            XCTAssertEqual(rep.repeatRule?.interval, 2)
+            _ = try await api.setRepeat(it.id, nil)
+        }
         _ = try await api.me()
         let answer = try await api.ask("When is the plumber coming?")
         XCTAssertFalse(answer.answer.isEmpty)

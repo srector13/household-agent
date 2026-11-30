@@ -105,6 +105,7 @@ actor FakeItemStore: ItemStore {
         var completed = false
         var completedAt: String?
         var list: String?
+        var repeatRule: RepeatRule?
     }
 
     var items: [String: Item] = [:]
@@ -144,7 +145,7 @@ actor FakeItemStore: ItemStore {
         createCount += 1
         let id = "rem-\(next)"
         items[id] = Item(kind: .reminder, title: p.title, notes: p.notes, url: p.url, due: p.due, dueTime: p.dueTime,
-                         alert: p.alert, list: p.list)
+                         alert: p.alert, list: p.list, repeatRule: p.repeat)
         return id
     }
 
@@ -179,6 +180,7 @@ actor FakeItemStore: ItemStore {
         apply(ch.location, &it.location)
         apply(ch.url, &it.url)
         if let a = ch.allDay.value { it.allDay = a }
+        apply(ch.repeatRule, &it.repeatRule)
         if let c = ch.completed.value { it.completed = c }
         if let note = notesAppend { it.notes = NotesEditor.append(note, to: it.notes) }
         items[id] = it

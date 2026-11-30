@@ -86,6 +86,20 @@ final class DecodingTests: XCTestCase {
         XCTAssertNotNil(info.me)
     }
 
+    func testRepeatAndSteps() throws {
+        let s: Item = try fixture("item_steps")
+        XCTAssertEqual(s.steps, ["Sweep", "Sort shelves"])
+        XCTAssertEqual(s.stepsDone, [1])
+        let r: Item = try fixture("item_repeat")
+        XCTAssertEqual(r.repeatRule, RepeatRule(freq: "weekly", interval: 1))
+        XCTAssertEqual(r.repeatRule?.label, "Every week")
+        XCTAssertEqual(RepeatRule(freq: "monthly", interval: 3).label, "Every 3 months")
+        let page: ItemsPage = try fixture("items_todos")
+        XCTAssertTrue(page.items.allSatisfy { $0.repeatRule == nil || $0.repeatRule?.interval ?? 0 >= 1 })
+        let old = ##"{"freq":"daily"}"##
+        XCTAssertEqual(try BrainAPI.decoder.decode(RepeatRule.self, from: Data(old.utf8)).interval, 1)
+    }
+
     func testWidget() throws {
         let w: WidgetData = try fixture("widget")
         XCTAssertFalse(w.todos.isEmpty)

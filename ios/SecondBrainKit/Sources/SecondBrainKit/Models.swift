@@ -31,6 +31,11 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     public var notes: String?
     /// Your own note on it (from Edit), separate from the notes Second Brain wrote.
     public var myNotes: String?
+    /// How it repeats (reminders only); nil = doesn't repeat.
+    public var repeatRule: RepeatRule?
+    /// Which `steps` are ticked off (indices). Older brains don't send it.
+    public var stepsDoneRaw: [Int]?
+    public var stepsDone: [Int] { stepsDoneRaw ?? [] }
     public var originEventId: String?
     public var createdAt: String?
     public var updatedAt: String?
@@ -85,6 +90,7 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
         case id, title, kind, category, collection, collectionLabel = "collection_label", person
         case status, due, dueTime = "due_time", start, end, allDay = "all_day", location, list, section
         case tags, url, firstStep = "first_step", steps, notes, myNotes = "my_notes", originEventId = "origin_event_id"
+        case repeatRule = "repeat", stepsDoneRaw = "steps_done"
         case createdAt = "created_at", updatedAt = "updated_at", completedAt = "completed_at", origin
         case log, why
     }
@@ -748,6 +754,31 @@ private extension KeyedDecodingContainer {
     /// Lenient read: a missing or null key gives `fallback` (older brains don't send new fields).
     func lenient<T: Decodable>(_ key: Key, _ fallback: T) throws -> T {
         try decodeIfPresent(T.self, forKey: key) ?? fallback
+    }
+}
+
+/// How a reminder repeats: every `interval` days / weeks / months / years.
+public struct RepeatRule: Codable, Hashable, Sendable {
+    public var freq: String        // daily | weekly | monthly | yearly
+    public var interval: Int
+
+    public init(freq: String, interval: Int = 1) {
+        self.freq = freq
+        self.interval = interval
+    }
+
+    enum CodingKeys: String, CodingKey { case freq, interval }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        freq = try c.lenient(.freq, "weekly")
+        interval = max(1, try c.lenient(.interval, 1))
+    }
+
+    /// "Every week", "Every 2 weeks", "Every 3 months".
+    public var label: String {
+        let unit = ["daily": "day", "weekly": "week", "monthly": "month", "yearly": "year"][freq] ?? freq
+        return interval == 1 ? "Every \(unit)" : "Every \(interval) \(unit)s"
     }
 }
 

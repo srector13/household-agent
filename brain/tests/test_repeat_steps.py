@@ -44,6 +44,7 @@ def test_set_and_clear_repeat(client, llm):
     r = patch(client, it["item_id"], repeat=WEEKLY)
     assert r.status_code == 200, r.text
     assert r.json()["item"]["repeat"] == WEEKLY
+    save("item_repeat", r.json()["item"])
     (cmd,) = run_mac(client)
     assert cmd["op"] == "update_item" and cmd["payload"]["changes"] == {"repeat": WEEKLY}
     r = patch(client, it["item_id"], repeat=None)                       # explicit null stops it
