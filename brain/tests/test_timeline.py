@@ -285,4 +285,5 @@ def test_widget_has_schedule_and_undated_todos(client, llm):
     assert "Milk" not in todos                                                    # your undated lists stay in Reminders
     assert w["counts"]["todos"] == len(w["todos"]) and w["counts"]["overdue"] >= 1
     assert w["date"] == day(0) and "done_today" in w["counts"]
+    assert w["review"] == 0
     save("widget", w)

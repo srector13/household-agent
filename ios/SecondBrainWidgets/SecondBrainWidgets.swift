@@ -8,8 +8,12 @@ struct SecondBrainWidgets: WidgetBundle {
         TodayWidget()
         TodosWidget()
         UpNextWidget()
+        QuickActionsWidget()
         CaptureControl()
+        TypeCaptureControl()
+        AskControl()
         CaptureLockWidget()
+        AskLockWidget()
     }
 }
 
@@ -75,18 +79,15 @@ struct CaptureLockView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             default:
                 VStack(alignment: .leading, spacing: 6) {
-                    Image(systemName: "brain").font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
+                    Image(systemName: "mic.fill").font(.system(size: 28, weight: .semibold)).foregroundStyle(.tint)
                     Spacer()
-                    Text("Capture a thought").font(.headline).foregroundStyle(.white)
-                    Label("Tap and talk", systemImage: "mic.fill").font(.caption).foregroundStyle(.white.opacity(0.85))
+                    Text("Capture a thought").font(.headline)
+                    Text("Tap and talk").font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
         .widgetURL(URL(string: "secondbrain://capture?dictate=1"))
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color(red: 0.16, green: 0.53, blue: 1.0), Color(red: 0.07, green: 0.71, blue: 0.78)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
+        .containerBackground(for: .widget) { SolidSystemBackground() }
     }
 }

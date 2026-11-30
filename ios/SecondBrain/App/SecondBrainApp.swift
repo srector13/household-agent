@@ -47,12 +47,14 @@ struct SecondBrainApp: App {
                 // The Control Center / Lock Screen control ran its intent in this process.
                 .onReceive(NotificationCenter.default.publisher(for: CaptureRouter.requested)) { _ in
                     if let dictate = CaptureRouter.take(), app.isConnected { app.startCapture(dictate: dictate) }
+                    if CaptureRouter.takeAsk(), app.isConnected { app.showAsk = true }
                 }
         }
         .onChange(of: phase) { _, now in
             switch now {
             case .active:
                 if let dictate = CaptureRouter.take(), app.isConnected { app.startCapture(dictate: dictate) }
+                if CaptureRouter.takeAsk(), app.isConnected { app.showAsk = true }
                 app.changed()
                 app.startLive()
                 Task {

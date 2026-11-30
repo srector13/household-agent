@@ -6,10 +6,12 @@ import Foundation
 // shows the capture sheet already listening.
 
 enum CaptureTarget: String, AppEnum {
-    case capture
+    case capture, type, ask
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Screen"
-    static let caseDisplayRepresentations: [CaptureTarget: DisplayRepresentation] = [.capture: "Capture a thought"]
+    static let caseDisplayRepresentations: [CaptureTarget: DisplayRepresentation] = [
+        .capture: "Capture a thought", .type: "Type a thought", .ask: "Ask your brain",
+    ]
 }
 
 /// "Capture a thought": opens Second Brain with the capture sheet listening.
@@ -29,10 +31,45 @@ struct OpenCaptureIntent: OpenIntent {
     }
 }
 
-/// Hands a capture request from an intent to the running app.
+/// "Type a thought": opens the capture sheet with the keyboard instead of listening.
+struct OpenTypeCaptureIntent: OpenIntent {
+    static let title: LocalizedStringResource = "Type a thought"
+    static let description = IntentDescription("Opens Second Brain's capture sheet, ready to type.")
+
+    @Parameter(title: "Screen", default: .type)
+    var target: CaptureTarget
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        CaptureRouter.request(dictate: false)
+        return .result()
+    }
+}
+
+/// "Ask your brain": opens Second Brain's Ask screen, ready to type.
+struct OpenAskIntent: OpenIntent {
+    static let title: LocalizedStringResource = "Ask your brain"
+    static let description = IntentDescription("Opens Second Brain's Ask screen: what's Sarah's ring size, what am I waiting on…")
+
+    @Parameter(title: "Screen", default: .ask)
+    var target: CaptureTarget
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        CaptureRouter.requestAsk()
+        return .result()
+    }
+}
+
+/// Hands a request from an intent (control, widget button, Shortcut) to the running app.
 enum CaptureRouter {
     static let requested = Notification.Name("SecondBrainCaptureRequested")
     @MainActor private(set) static var pending: Bool?
+    @MainActor private(set) static var askPending = false
 
     @MainActor
     static func request(dictate: Bool) {
@@ -40,10 +77,23 @@ enum CaptureRouter {
         NotificationCenter.default.post(name: requested, object: nil)
     }
 
-    /// The pending request (nil if none), cleared once read.
+    @MainActor
+    static func requestAsk() {
+        askPending = true
+        NotificationCenter.default.post(name: requested, object: nil)
+    }
+
+    /// The pending capture request (nil if none), cleared once read.
     @MainActor
     static func take() -> Bool? {
         defer { pending = nil }
         return pending
+    }
+
+    /// Whether Ask was requested, cleared once read.
+    @MainActor
+    static func takeAsk() -> Bool {
+        defer { askPending = false }
+        return askPending
     }
 }

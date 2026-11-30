@@ -3,7 +3,7 @@
   "summary": null,
   "picks": [
     {
-      "item_id": "itm_001a22aa399978d0bb4c0",
+      "item_id": "itm_001a22aa56ecc0d42bf57",
       "title": "Call the plumber",
       "why": "due today",
       "first_step": "Find the card",
@@ -17,7 +17,7 @@
   "events": [],
   "candidates": [
     {
-      "id": "itm_001a22aa399978d0bb4c0",
+      "id": "itm_001a22aa56ecc0d42bf57",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -42,13 +42,13 @@
       "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
       "my_notes": null,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-11-30T04:08:14.487+00:00",
-      "updated_at": "2026-11-30T04:08:14.501+00:00",
+      "created_at": "2026-11-30T04:10:14.604+00:00",
+      "updated_at": "2026-11-30T04:10:14.625+00:00",
       "completed_at": null,
       "why": "due today"
     },
     {
-      "id": "itm_001a22aa3999722b62580",
+      "id": "itm_001a22aa56eced7e5a9bc",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -73,8 +73,8 @@
       "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
       "my_notes": null,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-11-30T04:08:14.487+00:00",
-      "updated_at": "2026-11-30T04:08:14.504+00:00",
+      "created_at": "2026-11-30T04:10:14.606+00:00",
+      "updated_at": "2026-11-30T04:10:14.630+00:00",
       "completed_at": null,
       "why": "due tomorrow"
     }

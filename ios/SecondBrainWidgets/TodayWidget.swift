@@ -350,6 +350,19 @@ private struct TodoRow: View {
     }
 }
 
+/// "1 to review" — opens the review sheet.
+private struct ReviewChip: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Link(destination: URL(string: "secondbrain:///review")!) {
+                Chip(text: "\(count) to review", symbol: "questionmark.bubble", color: .orange)
+            }
+        }
+    }
+}
+
 private struct Chip: View {
     let text: String
     let symbol: String
@@ -497,10 +510,11 @@ struct TodayWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 7) {
                 SectionTitle(title: "To-Dos", symbol: "checklist", count: todos.count)
+                ReviewChip(count: data?.review ?? 0)
                 if todos.isEmpty {
                     Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
                 }
-                ForEach(todos.prefix(3)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
+                ForEach(todos.prefix((data?.review ?? 0) > 0 ? 2 : 3)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -513,6 +527,7 @@ struct TodayWidgetView: View {
                 DateHeader(date: entry.date)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
+                    ReviewChip(count: data?.review ?? 0)
                     if let d = data?.counts.doneToday, d > 0 { Chip(text: "\(d) done", symbol: "checkmark", color: .green) }
                     if let o = data?.counts.overdue, o > 0 { Chip(text: "\(o) overdue", symbol: "exclamationmark", color: .red) }
                 }

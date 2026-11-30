@@ -466,7 +466,9 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     @r.get("/widget")
     async def widget():
         """The Home Screen widgets: the rest of today's schedule, plus to-dos with no time or no date."""
-        return _plain(timeline_builder.widget(datetime.now(cfg.tz), daily.today()))
+        out = timeline_builder.widget(datetime.now(cfg.tz), daily.today())
+        out["review"] = db.one("SELECT COUNT(*) n FROM events WHERE status=?", (m.NEEDS_REVIEW,))["n"]
+        return _plain(out)
 
     @r.post("/review/approve")
     async def approve_with_edits(body: ApproveBody):

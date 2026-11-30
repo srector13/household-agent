@@ -7,7 +7,7 @@
     "photo": "/avatars/3ef3ee7232dc6a96.jpg?v=abc",
     "contact_name": "Sarah Smith",
     "mentioned": false,
-    "last": "2026-11-29T22:08:14.508001-06:00",
+    "last": "2026-11-29T22:10:14.635593-06:00",
     "promises": 0,
     "waiting": 0,
     "gifts": 1,
@@ -18,37 +18,7 @@
   "waiting": [],
   "todos": [
     {
-      "id": "itm_001a22aa399978d0bb4c0",
-      "title": "Call the plumber",
-      "kind": "reminder",
-      "category": "todo",
-      "collection": null,
-      "collection_label": null,
-      "person": "Wife",
-      "status": "active",
-      "due": "2026-11-29",
-      "due_time": "15:00",
-      "start": null,
-      "end": null,
-      "all_day": false,
-      "location": null,
-      "list": "Household",
-      "section": null,
-      "tags": [
-        "Wife"
-      ],
-      "url": null,
-      "first_step": null,
-      "steps": [],
-      "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
-      "my_notes": null,
-      "origin_event_id": "imessage:1",
-      "created_at": "2026-11-30T04:08:14.487+00:00",
-      "updated_at": "2026-11-30T04:08:14.501+00:00",
-      "completed_at": null
-    },
-    {
-      "id": "itm_001a22aa3999722b62580",
+      "id": "itm_001a22aa56eced7e5a9bc",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -73,14 +43,44 @@
       "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
       "my_notes": null,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-11-30T04:08:14.487+00:00",
-      "updated_at": "2026-11-30T04:08:14.504+00:00",
+      "created_at": "2026-11-30T04:10:14.606+00:00",
+      "updated_at": "2026-11-30T04:10:14.630+00:00",
+      "completed_at": null
+    },
+    {
+      "id": "itm_001a22aa56ecc0d42bf57",
+      "title": "Call the plumber",
+      "kind": "reminder",
+      "category": "todo",
+      "collection": null,
+      "collection_label": null,
+      "person": "Wife",
+      "status": "active",
+      "due": "2026-11-29",
+      "due_time": "15:00",
+      "start": null,
+      "end": null,
+      "all_day": false,
+      "location": null,
+      "list": "Household",
+      "section": null,
+      "tags": [
+        "Wife"
+      ],
+      "url": null,
+      "first_step": null,
+      "steps": [],
+      "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
+      "my_notes": null,
+      "origin_event_id": "imessage:1",
+      "created_at": "2026-11-30T04:10:14.604+00:00",
+      "updated_at": "2026-11-30T04:10:14.625+00:00",
       "completed_at": null
     }
   ],
   "gifts": [
     {
-      "id": "itm_001a22aa3999e18f1bc99",
+      "id": "itm_001a22aa56ed702c58750",
       "title": "Kindle",
       "kind": "reminder",
       "category": "collection",
@@ -105,8 +105,8 @@
       "notes": "👤 Wife · Sun Nov 29\nWife: “I'd love a kindle”\nhttps://example.com/k\n[ha:imessage:2]",
       "my_notes": null,
       "origin_event_id": "imessage:2",
-      "created_at": "2026-11-30T04:08:14.494+00:00",
-      "updated_at": "2026-11-30T04:08:14.507+00:00",
+      "created_at": "2026-11-30T04:10:14.615+00:00",
+      "updated_at": "2026-11-30T04:10:14.634+00:00",
       "completed_at": null
     }
   ],
@@ -118,21 +118,21 @@
       "event_id": "imessage:1",
       "text": "call the plumber at 3 today, and send me the photos",
       "from_me": false,
-      "at": "2026-11-29T22:08:14.481129-06:00",
+      "at": "2026-11-29T22:10:14.597377-06:00",
       "status": "done"
     },
     {
       "event_id": "imessage:2",
       "text": "I'd love a kindle",
       "from_me": false,
-      "at": "2026-11-29T22:08:14.489551-06:00",
+      "at": "2026-11-29T22:10:14.608724-06:00",
       "status": "done"
     },
     {
       "event_id": "imessage:3",
       "text": "we should paint the fence sometime",
       "from_me": false,
-      "at": "2026-11-29T22:08:14.508001-06:00",
+      "at": "2026-11-29T22:10:14.635593-06:00",
       "status": "needs_review"
     }
   ]

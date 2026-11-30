@@ -837,6 +837,8 @@ public struct WidgetData: Codable, Hashable, Sendable {
     public var todos: [TimelineEntry]
     public var allDay: [TimelineEntry]
     public var counts: Counts
+    /// Messages waiting for a yes or no.
+    public var review: Int = 0
 
     public struct Counts: Codable, Hashable, Sendable {
         public var schedule: Int
@@ -859,7 +861,7 @@ public struct WidgetData: Codable, Hashable, Sendable {
         }
     }
 
-    enum CodingKeys: String, CodingKey { case now, date, next, schedule, todos, allDay = "all_day", counts }
+    enum CodingKeys: String, CodingKey { case now, date, next, schedule, todos, allDay = "all_day", counts, review }
 
     public init(now: String, date: String, next: TimelineEntry? = nil, schedule: [TimelineEntry] = [],
                 todos: [TimelineEntry] = [], allDay: [TimelineEntry] = [], counts: Counts = Counts()) {
@@ -876,6 +878,7 @@ public struct WidgetData: Codable, Hashable, Sendable {
         todos = try c.lenient(.todos, [])
         allDay = try c.lenient(.allDay, [])
         counts = try c.lenient(.counts, Counts())
+        review = try c.lenient(.review, 0)
     }
 }
 
