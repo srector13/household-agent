@@ -5,13 +5,26 @@ import Foundation
 // The control's intent opens the app; the system runs `perform()` in the app's process, which then
 // shows the capture sheet already listening.
 
+// Each OpenIntent needs its own target type (App Intents requires them to be unique).
 enum CaptureTarget: String, AppEnum {
-    case capture, type, ask
+    case capture
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Screen"
-    static let caseDisplayRepresentations: [CaptureTarget: DisplayRepresentation] = [
-        .capture: "Capture a thought", .type: "Type a thought", .ask: "Ask your brain",
-    ]
+    static let caseDisplayRepresentations: [CaptureTarget: DisplayRepresentation] = [.capture: "Capture a thought"]
+}
+
+enum TypeCaptureTarget: String, AppEnum {
+    case type
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Typing screen"
+    static let caseDisplayRepresentations: [TypeCaptureTarget: DisplayRepresentation] = [.type: "Type a thought"]
+}
+
+enum AskTarget: String, AppEnum {
+    case ask
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Ask screen"
+    static let caseDisplayRepresentations: [AskTarget: DisplayRepresentation] = [.ask: "Ask your brain"]
 }
 
 /// "Capture a thought": opens Second Brain with the capture sheet listening.
@@ -37,7 +50,7 @@ struct OpenTypeCaptureIntent: OpenIntent {
     static let description = IntentDescription("Opens Second Brain's capture sheet, ready to type.")
 
     @Parameter(title: "Screen", default: .type)
-    var target: CaptureTarget
+    var target: TypeCaptureTarget
 
     init() {}
 
@@ -54,7 +67,7 @@ struct OpenAskIntent: OpenIntent {
     static let description = IntentDescription("Opens Second Brain's Ask screen: what's Sarah's ring size, what am I waiting on…")
 
     @Parameter(title: "Screen", default: .ask)
-    var target: CaptureTarget
+    var target: AskTarget
 
     init() {}
 
