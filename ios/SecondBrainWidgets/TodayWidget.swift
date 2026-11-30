@@ -11,6 +11,21 @@ struct TodayWidgetConfig: WidgetConfigurationIntent {
 
     @Parameter(title: "Connection code", description: "Copy it in Second Brain → More → Today Widget. Paste it once; your other Second Brain widgets pick it up.")
     var connection: String?
+
+    @Parameter(title: "Background", default: .automatic)
+    var background: WidgetBackgroundChoice
+}
+
+/// Solid black or white, never gray. Automatic follows Light/Dark mode.
+enum WidgetBackgroundChoice: String, AppEnum {
+    case automatic, black, white
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Background"
+    static var caseDisplayRepresentations: [WidgetBackgroundChoice: DisplayRepresentation] = [
+        .automatic: "Automatic (black in Dark Mode)",
+        .black: "Black",
+        .white: "White",
+    ]
 }
 
 /// The widgets can't read the app's settings (no App Group), so the first code you paste is kept in
@@ -76,6 +91,7 @@ struct DayEntry: WidgetKit.TimelineEntry {
     var connection: String?
     var problem: Problem?
     var detail: String?
+    var background: WidgetBackgroundChoice = .automatic
 
     enum Problem { case setup, offline }
 
@@ -106,7 +122,11 @@ struct DayProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> DayEntry { .sample }
 
     func snapshot(for configuration: TodayWidgetConfig, in context: Context) async -> DayEntry {
-        if context.isPreview { return .sample }
+        if context.isPreview {
+            var e = DayEntry.sample
+            e.background = configuration.background
+            return e
+        }
         return await load(configuration)
     }
 
@@ -121,6 +141,12 @@ struct DayProvider: AppIntentTimelineProvider {
     }
 
     private func load(_ c: TodayWidgetConfig) async -> DayEntry {
+        var e = await fetch(c)
+        e.background = c.background
+        return e
+    }
+
+    private func fetch(_ c: TodayWidgetConfig) async -> DayEntry {
         guard let code = WidgetStore.resolve(c.connection), let cfg = WidgetConnection.config(from: code) else {
             return DayEntry(date: Date(), data: nil, connection: nil, problem: .setup)
         }
@@ -146,7 +172,7 @@ struct TodayWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.today", intent: TodayWidgetConfig.self,
                                provider: DayProvider()) { entry in
             TodayWidgetView(entry: entry)
-                .containerBackground(for: .widget) { WidgetBackground() }
+                .solidBackground(entry.background)
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Today")
@@ -162,7 +188,7 @@ struct TodosWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.todos", intent: TodayWidgetConfig.self,
                                provider: DayProvider()) { entry in
             TodosWidgetView(entry: entry)
-                .containerBackground(for: .widget) { WidgetBackground() }
+                .solidBackground(entry.background)
                 .widgetURL(URL(string: "secondbrain:///items"))
         }
         .configurationDisplayName("To-Dos")
@@ -177,7 +203,7 @@ struct UpNextWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.next", intent: TodayWidgetConfig.self,
                                provider: DayProvider()) { entry in
             UpNextView(entry: entry)
-                .containerBackground(for: .widget) { UpNextBackground(entry: entry) }
+                .solidBackground(entry.background)
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Up Next")
@@ -188,22 +214,25 @@ struct UpNextWidget: Widget {
 
 // MARK: - Shared pieces
 
-struct WidgetBackground: View {
-    var body: some View {
-        LinearGradient(colors: [Color(.systemBackground), Color(.secondarySystemBackground)],
-                       startPoint: .top, endPoint: .bottom)
+extension View {
+    /// Pure black or white behind the widget (no gray), with text colors to match.
+    @ViewBuilder
+    func solidBackground(_ choice: WidgetBackgroundChoice) -> some View {
+        switch choice {
+        case .black:
+            environment(\.colorScheme, .dark).containerBackground(Color.black, for: .widget)
+        case .white:
+            environment(\.colorScheme, .light).containerBackground(Color.white, for: .widget)
+        case .automatic:
+            containerBackground(for: .widget) { AutomaticBackground() }
+        }
     }
 }
 
-private struct UpNextBackground: View {
-    let entry: DayEntry
-    var body: some View {
-        let c = Color(widgetHex: entry.data?.next?.color) ?? .blue
-        ZStack {
-            Color(.systemBackground)
-            LinearGradient(colors: [c.opacity(0.32), c.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
+/// Black in Dark Mode, white in Light Mode.
+private struct AutomaticBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { scheme == .dark ? Color.black : Color.white }
 }
 
 private struct DateHeader: View {
