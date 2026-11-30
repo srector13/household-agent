@@ -30,7 +30,7 @@ env:
 jobs:
   build-ipa-unsigned:
     # Feather re-sign route: no secrets, no keychain, no provisioning profiles.
-    runs-on: macos-26
+    runs-on: xcode-27   # macOS 27 + Xcode 27 (iOS 27 SDK: the tall iPhone widget)
     timeout-minutes: 60
     # Creating the release (and its tag) needs write.
     permissions:
@@ -53,6 +53,13 @@ jobs:
           if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
           xcodebuild -version
           sw_vers
+
+      - name: Widget sizes in this SDK
+        run: |
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          find "$SDK/System/Library/Frameworks/WidgetKit.framework" -name "*.swiftinterface" -print0 2>/dev/null \
+            | xargs -0 grep -ho "case system[A-Za-z]*" 2>/dev/null | sort -u || true
 
       - name: Install XcodeGen and generate the project
         run: |

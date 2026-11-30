@@ -177,8 +177,7 @@ struct TodayWidget: Widget {
         }
         .configurationDisplayName("Today")
         .description("What's next, the rest of today, and your to-dos. Tick them off right here.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline,
-                            .accessoryCircular])
+        .supportedFamilies(WidgetFamily.home(tall: true) + [.accessoryRectangular, .accessoryInline, .accessoryCircular])
     }
 }
 
@@ -193,7 +192,7 @@ struct TodosWidget: Widget {
         }
         .configurationDisplayName("To-Dos")
         .description("Things to do with no set time, overdue first. Tick them off right here.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+        .supportedFamilies(WidgetFamily.home(tall: true) + [.accessoryRectangular])
     }
 }
 
@@ -514,15 +513,36 @@ struct TodayWidgetView: View {
                 if todos.isEmpty {
                     Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
                 }
-                ForEach(todos.prefix((data?.review ?? 0) > 0 ? 2 : 3)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
-                Spacer(minLength: 0)
+                ViewThatFits(in: .vertical) {
+                    ForEach([3, 2, 1], id: \.self) { n in
+                        VStack(alignment: .leading, spacing: 7) {
+                            ForEach(todos.prefix(n)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
+                            MoreRow(count: todos.count - min(n, todos.count), url: "secondbrain:///items")
+                        }
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
+    /// Large and tall: the most schedule and to-do rows that fit, then "+N more" — never cut off.
     private var large: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        let tall = family.isTall
+        let tries: [(Int, Int)] = tall
+            ? [(10, 14), (8, 12), (7, 10), (6, 8), (5, 6), (4, 5), (3, 4), (2, 3)]
+            : [(4, 5), (3, 5), (3, 4), (3, 3), (2, 3), (2, 2), (1, 2), (1, 1)]
+        return ViewThatFits(in: .vertical) {
+            ForEach(Array(tries.enumerated()), id: \.offset) { _, t in largeBody(schedule: t.0, todos: t.1) }
+            largeBody(schedule: 1, todos: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func largeBody(schedule maxS: Int, todos maxT: Int) -> some View {
+        let shownS = Array(schedule.prefix(maxS))
+        let shownT = Array(todos.prefix(maxT))
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top) {
                 DateHeader(date: entry.date)
                 Spacer()
@@ -543,16 +563,31 @@ struct TodayWidgetView: View {
             if schedule.isEmpty {
                 Text("Nothing else scheduled today").font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(schedule.prefix(todos.count > 3 ? 3 : 4)) { e in ScheduleRow(e: e) }
+            ForEach(shownS) { e in ScheduleRow(e: e) }
+            MoreRow(count: schedule.count - shownS.count)
             Divider().padding(.vertical, 2)
             SectionTitle(title: "To-Dos", symbol: "checklist", count: todos.count)
             if todos.isEmpty {
                 Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(todos.prefix(schedule.count > 3 ? 4 : 5)) { e in TodoRow(e: e, connection: entry.connection) }
-            Spacer(minLength: 0)
+            ForEach(shownT) { e in TodoRow(e: e, connection: entry.connection) }
+            MoreRow(count: todos.count - shownT.count, url: "secondbrain:///items")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// "+3 more" under a list that didn't fit; opens the app.
+private struct MoreRow: View {
+    let count: Int
+    var url = "secondbrain:///"
+
+    var body: some View {
+        if count > 0 {
+            Link(destination: URL(string: url)!) {
+                Text("+\(count) more…").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -563,7 +598,16 @@ struct TodosWidgetView: View {
     let entry: DayEntry
 
     private var todos: [TLEntry] { entry.data?.todos ?? [] }
-    private var limit: Int { family == .systemLarge ? 9 : family == .systemMedium ? 4 : 4 }
+
+    /// Rows to try, most first; the first that fits wins (per column on medium).
+    private var tries: [Int] {
+        if family.isTall { return [22, 19, 16, 14, 12, 10, 8] }
+        switch family {
+        case .systemLarge: return [10, 9, 8, 7, 6, 5, 4]
+        case .systemMedium: return [4, 3, 2]
+        default: return [4, 3, 2, 1]
+        }
+    }
 
     var body: some View {
         if entry.problem == .setup {
@@ -577,40 +621,43 @@ struct TodosWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("To-Dos").font(.headline).foregroundStyle(.tint).widgetAccentable()
-                    Spacer()
-                    Text("\(todos.count)").font(.system(.title2, design: .rounded).weight(.bold))
-                }
-                if todos.isEmpty {
-                    Spacer()
-                    Label("All clear", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.green)
-                    Spacer()
-                } else if family == .systemMedium {
-                    let half = Array(todos.prefix(limit * 2))
-                    HStack(alignment: .top, spacing: 12) {
-                        column(Array(half.prefix(limit)))
-                        column(Array(half.dropFirst(limit)))
-                    }
-                } else {
-                    column(Array(todos.prefix(limit)))
-                }
-                Spacer(minLength: 0)
-                if todos.count > visible {
-                    Text("+\(todos.count - visible) more").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                }
+            ViewThatFits(in: .vertical) {
+                ForEach(tries, id: \.self) { n in content(rows: n) }
+                content(rows: 1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
-    private var visible: Int { family == .systemMedium ? limit * 2 : limit }
+    private func content(rows n: Int) -> some View {
+        let perColumn = n
+        let visible = family == .systemMedium ? perColumn * 2 : perColumn
+        let shown = Array(todos.prefix(visible))
+        return VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("To-Dos").font(.headline).foregroundStyle(.tint).widgetAccentable()
+                Spacer()
+                Text("\(todos.count)").font(.system(.title2, design: .rounded).weight(.bold))
+            }
+            if todos.isEmpty {
+                Label("All clear", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.green)
+            } else if family == .systemMedium {
+                HStack(alignment: .top, spacing: 12) {
+                    column(Array(shown.prefix(perColumn)))
+                    column(Array(shown.dropFirst(perColumn)))
+                }
+            } else {
+                column(shown)
+            }
+            MoreRow(count: todos.count - shown.count, url: "secondbrain:///items")
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
 
     private func column(_ rows: [TLEntry]) -> some View {
         VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 7) {
-            ForEach(rows) { e in TodoRow(e: e, connection: entry.connection, showMeta: family == .systemLarge) }
+            ForEach(rows) { e in TodoRow(e: e, connection: entry.connection, showMeta: family == .systemLarge || family.isTall) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -658,6 +705,23 @@ struct UpNextView: View {
 
 extension WidgetFamily {
     var isAccessory: Bool { [.accessoryInline, .accessoryCircular, .accessoryRectangular].contains(self) }
+
+    /// Small, medium, large — plus iOS 27's tall extra-large iPhone widget (4×6) when built with Xcode 27.
+    static func home(tall: Bool) -> [WidgetFamily] {
+        var f: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+        #if compiler(>=6.4)
+        if tall, #available(iOS 27.0, *) { f.append(.systemExtraLargePortrait) }
+        #endif
+        return f
+    }
+
+    /// The tall iPhone size (iOS 27).
+    var isTall: Bool {
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *) { return self == .systemExtraLargePortrait }
+        #endif
+        return false
+    }
 }
 
 private extension SecondBrainKit.TimelineEntry {
