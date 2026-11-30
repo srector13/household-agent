@@ -155,6 +155,7 @@ def test_candidates_scoring(client, llm):
 
 
 def test_morning_picks_move_into_today_and_evening_restores(client, llm, alerter):
+    client.app_state.cfg.daily.today_view = True   # off by default now; still works when turned on
     _seed(client, llm)
     llm.json_responder = lambda name, m: {"picks": [{"n": 1, "why": "due today", "first_step": None},
                                                     {"n": 2, "why": "you promised", "first_step": "Open Photos"},

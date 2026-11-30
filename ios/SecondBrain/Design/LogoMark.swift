@@ -5,9 +5,25 @@ import UIKit
 /// Blue-to-teal in Light Mode, a little brighter in Dark Mode.
 struct LogoMark: View {
     var size: CGFloat = 28
+    /// The icon you picked ("" = the default), kept so every logo redraws the moment it changes.
+    @AppStorage(LogoMark.key) private var picked: String = LogoMark.unset
+
+    init(size: CGFloat = 28) { self.size = size }
+
+    static let key = "appIcon.alternate"
+    static let unset = "\u{1}"
+
+    static func remember(_ alternateName: String?) {
+        UserDefaults.standard.set(alternateName ?? "", forKey: key)
+    }
+
+    private var alternate: String? {
+        if picked == Self.unset { return UIApplication.shared.alternateIconName }
+        return picked.isEmpty ? nil : picked
+    }
 
     var body: some View {
-        Image(Self.assetName(for: UIApplication.shared.alternateIconName))
+        Image(Self.assetName(for: alternate))
             .resizable()
             .interpolation(.high)
             .scaledToFit()

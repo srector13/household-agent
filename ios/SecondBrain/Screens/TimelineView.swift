@@ -17,6 +17,10 @@ struct TimelineHome: View {
         .navigationTitle(title)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if day != nil {
+                    Button("Today") { withAnimation { day = nil } }
+                        .accessibilityIdentifier("back-to-today")
+                }
                 Button { app.showAsk = true } label: { Image(systemName: "sparkle.magnifyingglass") }
                     .accessibilityLabel("Ask your brain")
                     .accessibilityIdentifier("ask-button")
@@ -25,11 +29,7 @@ struct TimelineHome: View {
                     .accessibilityIdentifier("sources-button")
             }
             ToolbarItem(placement: .topBarLeading) {
-                if day != nil {
-                    Button("Today") { withAnimation { day = nil } }
-                } else {
-                    LogoMark(size: 26).accessibilityHidden(true)
-                }
+                LogoMark(size: 26).accessibilityHidden(true)
             }
         }
         .sheet(isPresented: $showSources) {
@@ -74,6 +74,13 @@ private struct TimelineScroll: View {
                     ReviewBannerCard(banner: b) { app.showReview = true }
                         .padding(.horizontal, 16)
                         .padding(.top, 14)
+                }
+
+                if isToday, let card = planCard {
+                    PlanCard(kind: card.0, count: card.1)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
                 if !t.allDay.isEmpty {
@@ -132,6 +139,17 @@ private struct TimelineScroll: View {
         guard i > 0 else { return true }
         let p = t.entries[i - 1]
         return p.carried || p.timeLabel != e.timeLabel
+    }
+
+    /// Morning (5 AM–2 PM): "Plan your day". Evening (from 5 PM) when something's left: "Wrap up today".
+    private var planCard: (PlanKind, Int)? {
+        let hour = Calendar.current.component(.hour, from: now)
+        if (5..<14).contains(hour), !app.planned(.plan) { return (.plan, 0) }
+        if hour >= 17, !app.planned(.wrapup) {
+            let left = t.entries.filter { !$0.isEvent && !$0.done && ($0.carried || $0.late || $0.due == t.today) }.count
+            if left > 0 { return (.wrapup, left) }
+        }
+        return nil
     }
 
     private var subtitle: String {

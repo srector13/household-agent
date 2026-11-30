@@ -218,7 +218,7 @@ class DailyConfig(BaseModel):
     morning_time: str = "07:30"
     evening_time: str = "20:30"
     count: int = Field(3, ge=1, le=7)
-    today_view: bool = True   # move the picks into Reminders' Today view (due today); restored if not done
+    today_view: bool = False  # move the picks into Reminders' Today view (due today); restored if not done. Off: the timeline + Plan today replace it
     discord: bool = True      # send the briefing and recap to Discord
     weekly_day: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"] = "sun"  # weekly reset nudge
     weekly_time: str = "17:00"

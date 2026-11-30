@@ -71,6 +71,7 @@ struct AppIconPicker: View {
                 do {
                     try await UIApplication.shared.setAlternateIconName(c.alternateName)
                     current = c.alternateName
+                    LogoMark.remember(c.alternateName)   // the in-app logo follows right away
                 } catch {}
             }
         } label: {

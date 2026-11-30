@@ -240,13 +240,14 @@ class Daily:
         if self.cfg.daily.discord and (self.cfg.push.discord_too or not self.push):
             await self.alerter.send("daily", self.morning_text(day, plan))
         if self.push:
-            lines = [f"{i}. {p['title']}" for i, p in enumerate(plan["picks"], 1)] or ["Nothing open — enjoy the day."]
+            lines = ([("Ideas: " + ", ".join(p["title"] for p in plan["picks"][:3]))] if plan["picks"]
+                     else ["Nothing open — enjoy the day."])
             picked = {p["item_id"] for p in plan["picks"]}
             follow = [f for f in self.followups_due(day) if f["item_id"] not in picked] if self.cfg.push.followups else []
             if follow:
                 lines.append("⏳ Follow up: " + ", ".join(f"{f['person']} ({f['title']})" for f in follow[:3]))
-            await self.push.send("daily", f"Today's {len(plan['picks'])}" if plan["picks"] else "Good morning",
-                                 "\n".join(lines), url="/", tag=f"morning:{day.isoformat()}")
+            await self.push.send("daily", "Plan your day" if plan["picks"] else "Good morning",
+                                 "\n".join(lines), url="/plan", tag=f"morning:{day.isoformat()}")
         return plan
 
     def followups_due(self, day: date) -> list[dict[str, Any]]:
@@ -306,7 +307,7 @@ class Daily:
         if self.push:
             body = (f"✅ {len(done)} done" if done else "Nothing ticked off — that's okay.") + (
                 f" · ↪️ {len(rolled)} moved off Today" if rolled else "") + "\nTap to pick tomorrow's three."
-            await self.push.send("daily", "Wrapping up", body, url="/today", tag=f"evening:{day.isoformat()}")
+            await self.push.send("daily", "Wrapping up", body, url="/wrapup", tag=f"evening:{day.isoformat()}")
         return plan
 
     def evening_text(self, day: date, plan: dict[str, Any], nxt: dict[str, Any]) -> str:

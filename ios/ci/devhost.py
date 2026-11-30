@@ -130,7 +130,11 @@ class FakeModel(BaseHTTPRequestHandler):
                  "The dentist is Thursday at 3:30 at Main St Dental." if "dentist" in q else
                  "Sarah would love a Kindle Paperwhite." if "gift" in q or "birthday" in q else
                  "I don't have that saved.")
-            return self._send({"choices": [{"message": {"content": json.dumps({"answer": a})}}]})
+            key = ("ring" if "ring" in q else "plumber" if "plumber" in q else "dentist" if "dentist" in q
+                   else "kindle" if "gift" in q or "birthday" in q else None)
+            notes = body["messages"][-1]["content"].split("Question:", 1)[0].splitlines()
+            used = [int(l[1:l.index("]")]) for l in notes if key and l.startswith("[") and key in l.lower()][:2]
+            return self._send({"choices": [{"message": {"content": json.dumps({"answer": a, "used": used})}}]})
         if name == "breakdown":
             return self._send({"choices": [{"message": {"content": json.dumps({
                 "first_step": "Put the ladder by the garage", "steps": ["Get gloves and a bucket", "Start at the front"]})}}]})

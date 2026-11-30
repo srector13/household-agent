@@ -600,6 +600,15 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
         return page(request, "activity.html", "activity", events=events, status=status, q=q or "",
                     source=source, counts=views.status_counts(db), statuses=list(STATUS_BADGE))
 
+    # The app opens these from the morning / evening notifications; the web dashboard has them as pages.
+    @app.get("/plan", include_in_schema=False, dependencies=[Depends(dash_auth)])
+    async def plan_link():
+        return RedirectResponse("/", status_code=303)
+
+    @app.get("/wrapup", include_in_schema=False, dependencies=[Depends(dash_auth)])
+    async def wrapup_link():
+        return RedirectResponse("/today", status_code=303)
+
     @app.get("/review", response_class=HTMLResponse, dependencies=[Depends(dash_auth)])
     async def review_page(request: Request):
         items = []

@@ -70,18 +70,28 @@ private struct SettingsRoot: View {
     var body: some View {
         List {
             Section {
-                page("People & chats", "person.2.fill", .green) { PeoplePage(store: store) }
-                page("Notifications", "bell.badge.fill", .red) { NotificationsPage(store: store) }
-                page("Daily rhythm", "sun.max.fill", .orange) { DailyPage(store: store) }
+                page("Messages", "message.fill", .green) { PeoplePage(store: store) }
+                page("Mail", "envelope.fill", .blue) { MailPage(store: store) }
+            } header: {
+                Text("What It Reads")
             }
             Section {
-                page("Reminders & calendar", "checklist", .blue) { RulesPage(store: store) }
+                page("Reminders & Calendar", "checklist", .red) { RulesPage(store: store) }
                 page("Collections", "gift.fill", .orange) { CollectionsPage(store: store) }
+            } header: {
+                Text("What It Makes")
+            }
+            Section {
+                page("Daily Rhythm", "sun.horizon.fill", .orange) { DailyPage(store: store) }
+                page("Notifications", "bell.badge.fill", .red) { NotificationsPage(store: store) }
+            } header: {
+                Text("Your Day")
             }
             Section {
                 page("Model", "sparkles", .teal) { ModelPage(store: store) }
-                page("Alerts & app", "app.badge.fill", .gray) { AlertsPage(store: store) }
-                page("Mail", "envelope.fill", .blue) { MailPage(store: store) }
+                page("Alerts", "exclamationmark.bubble.fill", .gray) { AlertsPage(store: store) }
+            } header: {
+                Text("Advanced")
             } footer: {
                 Text("Changes apply right away — no restart needed. Settings from the config file show “from file” until you change them here.")
             }
@@ -424,18 +434,13 @@ private struct DailyPage: View {
     var body: some View {
         Form {
             Section {
-                ToggleField(store: store, path: "daily.enabled", label: "Plan my day automatically")
-                TimeField(store: store, path: "daily.morning_time", label: "Morning picks at")
-                TimeField(store: store, path: "daily.evening_time", label: "Evening recap at")
-                Stepper("\(store.int("daily.count")) things a day",
-                        value: Binding(get: { store.int("daily.count") }, set: { store.set("daily.count", .from($0)) }), in: 1...7)
+                ToggleField(store: store, path: "daily.enabled", label: "Morning and evening nudges")
+                TimeField(store: store, path: "daily.morning_time", label: "Plan your day at")
+                TimeField(store: store, path: "daily.evening_time", label: "Wrap up at")
+            } header: {
+                Text("Plan & Wrap Up")
             } footer: {
-                Text("A few things each morning, a short recap each evening. Unfinished picks move back off Today — no overdue pile. 3 is the sweet spot.")
-            }
-            Section {
-                ToggleField(store: store, path: "daily.today_view", label: "Put the picks in Reminders' Today view",
-                            help: "They get today's date while picked, and their old date back in the evening if not done.")
-                ToggleField(store: store, path: "daily.discord", label: "Send the briefing and recap to Discord")
+                Text("A notification at each time, and a card on Today: in the morning, give a few things a time; in the evening, decide where the leftovers go.")
             }
             Section {
                 Picker("Weekly reset on", selection: Binding(get: { store.string("daily.weekly_day") },
@@ -443,8 +448,13 @@ private struct DailyPage: View {
                     ForEach(days, id: \.0) { d in Text(d.1).tag(d.0) }
                 }
                 TimeField(store: store, path: "daily.weekly_time", label: "At")
+            } header: {
+                Text("Weekly Reset")
             } footer: {
                 Text("A 2-minute swipe through anything that's gone stale.")
+            }
+            Section {
+                ToggleField(store: store, path: "daily.discord", label: "Also send these to Discord")
             }
         }
     }

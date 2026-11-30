@@ -50,6 +50,10 @@ final class AppModel {
     var showReview = false
     /// "Ask your brain" (Today's ✦ button, Siri, or secondbrain://ask).
     var showAsk = false
+    /// Plan today (morning) / Wrap up (evening).
+    var planSheet: PlanKind?
+    /// Bumped when a plan card is dismissed, so Today redraws.
+    private(set) var planTick = 0
     /// The next capture sheet opens listening (from the Control Center / Lock Screen control).
     var captureDictate = false
 
@@ -194,6 +198,19 @@ final class AppModel {
         }
     }
 
+    // MARK: plan & wrap up
+
+    func markPlanned(_ k: PlanKind) {
+        UserDefaults.standard.set(BrainDate.dayString(Date()), forKey: "planned.\(k.rawValue)")
+        planTick += 1
+    }
+
+    /// Already planned / wrapped up (or dismissed) today?
+    func planned(_ k: PlanKind) -> Bool {
+        _ = planTick
+        return UserDefaults.standard.string(forKey: "planned.\(k.rawValue)") == BrainDate.dayString(Date())
+    }
+
     // MARK: deep links ("/review", "/?focus=itm_…", "/events/imessage:1", "/people/h-…")
 
     /// Opens the capture sheet, optionally already listening.
@@ -217,6 +234,8 @@ final class AppModel {
         }
         let path = s.split(separator: "?").first.map(String.init) ?? s
         if path.hasPrefix("/ask") { showAsk = true; return }
+        if path.hasPrefix("/plan") { tab = .home; planSheet = .plan; return }
+        if path.hasPrefix("/wrapup") { tab = .home; planSheet = .wrapup; return }
         if path.hasPrefix("/capture") {
             startCapture(dictate: s.contains("dictate=1"))
             return
@@ -231,7 +250,7 @@ final class AppModel {
             let id = String(path.dropFirst("/events/".count))
             push(.home, .event(id.removingPercentEncoding ?? id))
         }
-        else if path.hasPrefix("/today") { push(.more, .today) }
+        else if path.hasPrefix("/today") { tab = .home; planSheet = PlanKind.now }
         else if path.hasPrefix("/weekly") { push(.more, .weekly) }
         else if path.hasPrefix("/system") { push(.more, .status) }
         else if path.hasPrefix("/settings") { push(.more, .settings) }

@@ -7,7 +7,7 @@
     "from_me": false,
     "text": "call the plumber at 3 today, and send me the photos",
     "subject": null,
-    "received_at": "2026-11-29T22:10:14.597377-06:00",
+    "received_at": "2026-11-29T22:47:18.142996-06:00",
     "status": "done",
     "status_label": "Done",
     "reason": null,
@@ -40,75 +40,75 @@
       "label": "Received",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.599+00:00"
+      "at": "2026-11-30T04:47:18.146+00:00"
     },
     {
       "step": "allowlist",
       "label": "Allowlist",
       "summary": "Wife",
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.600+00:00"
+      "at": "2026-11-30T04:47:18.146+00:00"
     },
     {
       "step": "gate",
       "label": "Gate",
       "summary": "passed",
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.601+00:00"
+      "at": "2026-11-30T04:47:18.147+00:00"
     },
     {
       "step": "extract",
       "label": "LLM extraction",
       "summary": "2 actions · 95%",
       "duration_ms": 0,
-      "at": "2026-11-30T04:10:14.602+00:00"
+      "at": "2026-11-30T04:47:18.148+00:00"
     },
     {
       "step": "plan",
       "label": "Planner",
       "summary": "2 commands",
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.604+00:00"
+      "at": "2026-11-30T04:47:18.150+00:00"
     },
     {
       "step": "queue",
       "label": "Queued for Mac",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.607+00:00"
+      "at": "2026-11-30T04:47:18.153+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.620+00:00"
+      "at": "2026-11-30T04:47:18.168+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.621+00:00"
+      "at": "2026-11-30T04:47:18.169+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.625+00:00"
+      "at": "2026-11-30T04:47:18.172+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-11-30T04:10:14.629+00:00"
+      "at": "2026-11-30T04:47:18.176+00:00"
     }
   ],
   "commands": [
     {
-      "command_id": "cmd_001a22aa56ecdf68a690fa4f3",
+      "command_id": "cmd_001a22ac75c885eab4de2e356",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -116,10 +116,10 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a22aa56ecc0d42bf57"
+      "item_id": "itm_001a22ac75c87a7f43cb8"
     },
     {
-      "command_id": "cmd_001a22aa56ece2d5cd7be852c",
+      "command_id": "cmd_001a22ac75c8901d46ad429e9",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -127,12 +127,12 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a22aa56eced7e5a9bc"
+      "item_id": "itm_001a22ac75c886c890fb9"
     }
   ],
   "items": [
     {
-      "id": "itm_001a22aa56ecc0d42bf57",
+      "id": "itm_001a22ac75c87a7f43cb8",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -157,12 +157,12 @@
       "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
       "my_notes": null,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-11-30T04:10:14.604+00:00",
-      "updated_at": "2026-11-30T04:10:14.625+00:00",
+      "created_at": "2026-11-30T04:47:18.151+00:00",
+      "updated_at": "2026-11-30T04:47:18.173+00:00",
       "completed_at": null
     },
     {
-      "id": "itm_001a22aa56eced7e5a9bc",
+      "id": "itm_001a22ac75c886c890fb9",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -187,8 +187,8 @@
       "notes": "👤 Wife · Sun Nov 29\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
       "my_notes": null,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-11-30T04:10:14.606+00:00",
-      "updated_at": "2026-11-30T04:10:14.630+00:00",
+      "created_at": "2026-11-30T04:47:18.152+00:00",
+      "updated_at": "2026-11-30T04:47:18.177+00:00",
       "completed_at": null
     }
   ],

@@ -112,11 +112,11 @@ def test_morning_push_lists_picks_and_followups(pclient, sent):
     pclient.post("/api/today/repick", headers=J)
     m = [s for s in sent if s["tag"].startswith("morning:")][-1]
     # the due follow-up is picked for today, so it's listed once (not again as a follow-up line)
-    assert m["title"] == "Today's 2" and "Pay water bill" in m["body"] and "Deck quote from Bob" in m["body"]
+    assert m["title"] == "Plan your day" and m["url"] == "/plan" and "Pay water bill" in m["body"] and "Deck quote from Bob" in m["body"]
     assert "⏳ Follow up" not in m["body"] and m["badge"] == 2
     pclient.post("/api/today/evening", headers=J)
     e = [s for s in sent if s["tag"].startswith("evening:")][-1]
-    assert e["title"] == "Wrapping up" and e["url"] == "/today"
+    assert e["title"] == "Wrapping up" and e["url"] == "/wrapup"
 
 
 def test_toggles_and_quiet_hours(pclient, sent):
@@ -185,3 +185,8 @@ def test_real_webpush_encryption_against_local_server(tmp_path):
         assert p.public_key in h["authorization"] and b"there" not in got["body"]  # encrypted
     finally:
         srv.shutdown()
+
+
+def test_plan_and_wrapup_links_work_on_the_web(client):
+    assert client.get("/plan", follow_redirects=False).headers["location"] == "/"
+    assert client.get("/wrapup", follow_redirects=False).headers["location"] == "/today"

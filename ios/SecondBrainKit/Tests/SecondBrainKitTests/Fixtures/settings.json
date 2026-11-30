@@ -119,7 +119,7 @@
     "daily.morning_time": "07:30",
     "daily.evening_time": "20:30",
     "daily.count": 3,
-    "daily.today_view": true,
+    "daily.today_view": false,
     "daily.discord": true,
     "daily.weekly_day": "sun",
     "daily.weekly_time": "17:00"

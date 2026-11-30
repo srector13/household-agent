@@ -119,6 +119,12 @@ struct MainTabs: View {
             CaptureBar()
         }
         .sheet(isPresented: $app.showAsk) { AskView() }
+        .sheet(item: $app.planSheet, onDismiss: { app.changed() }) { k in
+            switch k {
+            case .plan: PlanTodaySheet()
+            case .wrapup: WrapUpSheet()
+            }
+        }
         .sheet(isPresented: $app.showReview, onDismiss: { app.changed() }) {
             ReviewSheet()
                 .presentationDetents([.medium, .large])
@@ -145,7 +151,7 @@ extension View {
             switch route {
             case .event(let id): EventView(eventId: id)
             case .person(let key): PersonView(key: key)
-            case .today: TodayView()
+            case .today: PlanHubView()
             case .weekly: WeeklyView()
             case .activity(let status): ActivityView(initialStatus: status)
             case .status: StatusView()

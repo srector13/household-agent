@@ -14,6 +14,9 @@ struct ItemEditSheet: View {
     @State private var title = ""
     @State private var person: String?
     @State private var notes = ""
+    @State private var hasDate = false
+    @State private var hasTime = false
+    @State private var when = Date()
     @State private var people: [String] = []
     @State private var busy = false
     @State private var error: String?
@@ -26,6 +29,29 @@ struct ItemEditSheet: View {
                         TextField("Title", text: $title, axis: .vertical)
                             .font(.body.weight(.medium))
                             .accessibilityIdentifier("edit-title")
+                    }
+                    if item.kind == "event" {
+                        Section("When") {
+                            DatePicker(item.allDay ? "Day" : "Starts", selection: $when,
+                                       displayedComponents: item.allDay ? [.date] : [.date, .hourAndMinute])
+                                .accessibilityIdentifier("edit-start")
+                        }
+                    } else if item.collection == nil {
+                        Section {
+                            Toggle("Date", isOn: $hasDate.animation())
+                            if hasDate {
+                                DatePicker("Day", selection: $when, displayedComponents: [.date])
+                                    .datePickerStyle(.compact)
+                                Toggle("Time", isOn: $hasTime.animation())
+                                if hasTime {
+                                    DatePicker("Time", selection: $when, displayedComponents: [.hourAndMinute])
+                                }
+                            }
+                        } header: {
+                            Text("Due")
+                        } footer: {
+                            if hasDate && !hasTime { Text("No time: it reminds you at your default time that day.") }
+                        }
                     }
                     Section {
                         PersonPickerRow(label: item.category == "waiting" ? "Waiting on" : "Tied to",
@@ -70,6 +96,15 @@ struct ItemEditSheet: View {
             title = i.title
             person = i.person
             notes = i.myNotes ?? ""
+            if i.kind == "event" {
+                when = BrainDate.parse(i.start) ?? Date()
+            } else if let d = BrainDate.day(i.due) {
+                hasDate = true
+                hasTime = i.dueTime != nil
+                when = BrainDate.parse(i.due.map { $0 + "T" + (i.dueTime ?? "09:00") }) ?? d
+            } else {
+                when = Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date()
+            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -82,15 +117,34 @@ struct ItemEditSheet: View {
         let t = newTitle == item.title ? nil : newTitle
         let personChanged = (person ?? "") != (item.person ?? "")
         let n = notes == (item.myNotes ?? "") ? nil : notes
-        guard t != nil || personChanged || n != nil else { dismiss(); return }
+        let move = dateChange(item)
+        guard t != nil || personChanged || n != nil || move != nil else { dismiss(); return }
         busy = true
         let p = person
         let ok = await app.run("Saved") {
-            _ = try await $0.editItem(item.id, title: t, person: personChanged ? p : nil,
-                                      clearPerson: personChanged && (p ?? "").isEmpty, notes: n)
+            if t != nil || personChanged || n != nil {
+                _ = try await $0.editItem(item.id, title: t, person: personChanged ? p : nil,
+                                          clearPerson: personChanged && (p ?? "").isEmpty, notes: n)
+            }
+            if let move {
+                _ = try await $0.reschedule(item.id, due: move.due, dueTime: move.time, start: move.start)
+            }
         }
         busy = false
         if ok { dismiss() }
+    }
+
+    /// What changed about when it's due (nil = nothing).
+    private func dateChange(_ item: Item) -> (due: String?, time: String?, start: String?)? {
+        if item.kind == "event" {
+            guard let old = BrainDate.parse(item.start), abs(old.timeIntervalSince(when)) >= 60 else { return nil }
+            return (nil, nil, BrainDate.localISO(when))
+        }
+        guard item.collection == nil else { return nil }
+        let due = hasDate ? BrainDate.dayString(when) : nil
+        let time = hasDate && hasTime ? String(BrainDate.timeString(when).prefix(5)) : nil
+        if due == item.due && time == item.dueTime.map({ String($0.prefix(5)) }) { return nil }
+        return (due, time, nil)
     }
 }
 

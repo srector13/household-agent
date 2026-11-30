@@ -1,7 +1,7 @@
 {
   "date": "2026-11-29",
   "today": "2026-11-29",
-  "now": "2026-11-29T22:10:36.994324-06:00",
+  "now": "2026-11-29T22:47:39.838030-06:00",
   "week": [
     {
       "date": "2026-11-29",
@@ -64,7 +64,7 @@
       "id": "apple:R-late",
       "kind": "reminder",
       "title": "Return library books",
-      "at": "2026-11-29T22:10:36.994324-06:00",
+      "at": "2026-11-29T22:47:39.838030-06:00",
       "start": null,
       "end": null,
       "due": "2026-11-27",
@@ -86,10 +86,10 @@
       "source_at": null
     },
     {
-      "id": "item:itm_001a22aa5c61a93dc7503",
+      "id": "item:itm_001a22ac7b10ab0906c82",
       "kind": "reminder",
       "title": "Return the package",
-      "at": "2026-11-29T22:10:36.994324-06:00",
+      "at": "2026-11-29T22:47:39.838030-06:00",
       "start": null,
       "end": null,
       "due": "2026-11-28",
@@ -100,7 +100,7 @@
       "carried": true,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a22aa5c61a93dc7503",
+      "item_id": "itm_001a22ac7b10ab0906c82",
       "apple_id": "A1",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -112,7 +112,7 @@
         "photo": "/avatars/3ef3ee7232dc6a96.jpg?v=abc"
       },
       "origin_event_id": "imessage:1",
-      "source_at": "2026-11-29T22:10:36.947232-06:00"
+      "source_at": "2026-11-29T22:47:39.777760-06:00"
     },
     {
       "id": "apple:E-late",
@@ -151,7 +151,7 @@
         "from_me": false,
         "text": "maybe get the plumber to look at the sink",
         "subject": null,
-        "received_at": "2026-11-29T22:10:36.985813-06:00",
+        "received_at": "2026-11-29T22:47:39.828082-06:00",
         "status": "needs_review",
         "status_label": "Needs review",
         "reason": "confidence 0.50 < 0.75",
@@ -166,7 +166,7 @@
       },
       "proposals": [
         {
-          "command_id": "cmd_001a22aa5c63ff3801fc294f9",
+          "command_id": "cmd_001a22ac7b13a220a436de3c4",
           "op": "create_reminder",
           "title": "Call the plumber",
           "due": "2026-11-30",

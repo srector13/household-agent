@@ -4,33 +4,9 @@
   "sources": [
     {
       "kind": "item",
-      "id": "itm_001a22aa57270ba8cfded",
+      "id": "itm_001a22ac75faf754364ab",
       "title": "Ring size 6",
       "subtitle": "Things to remember · Wife",
-      "event_id": "imessage:a1",
-      "person": "Wife"
-    },
-    {
-      "kind": "message",
-      "id": "imessage:a1",
-      "title": "my ring size is 6, I'd love a kindle, and call the plumber",
-      "subtitle": "Wife · Sun Nov 29, 2026",
-      "event_id": "imessage:a1",
-      "person": "Wife"
-    },
-    {
-      "kind": "item",
-      "id": "itm_001a22aa57272eb92d9a7",
-      "title": "Call the plumber about the sink",
-      "subtitle": "due Tue Dec 1, 2026 · Wife",
-      "event_id": "imessage:a1",
-      "person": "Wife"
-    },
-    {
-      "kind": "item",
-      "id": "itm_001a22aa57271db610d1c",
-      "title": "Kindle Paperwhite",
-      "subtitle": "Gift ideas · Wife",
       "event_id": "imessage:a1",
       "person": "Wife"
     }

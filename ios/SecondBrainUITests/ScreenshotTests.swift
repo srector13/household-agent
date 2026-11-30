@@ -189,9 +189,9 @@ final class ScreenshotTests: XCTestCase {
         tab(app, "More")
         sleep(1)
         shot("15-more")
-        for (label, name) in [("Activity", "16-activity"), ("Plan my days", "18-today"), ("Weekly reset", "19-weekly"),
+        for (label, name) in [("Activity", "16-activity"), ("Plan & Wrap Up", "18-plan"), ("Weekly Reset", "19-weekly"),
                               ("Widgets & Share", "34-widget-setup"),
-                              ("Status", "20-status"), ("Settings", "21-settings"), ("Server & notifications", "23-server")] {
+                              ("Status", "20-status"), ("Settings", "21-settings"), ("Connection & Notifications", "23-server")] {
             guard tap(app.staticTexts[label].firstMatch) else { continue }
             sleep(2)
             shot(name)
@@ -200,7 +200,13 @@ final class ScreenshotTests: XCTestCase {
                 shot("17-message")
                 back(app)
             }
-            if label == "Settings", tap(app.staticTexts["People & chats"].firstMatch) {
+            if label == "Plan & Wrap Up", tap(app.buttons["Plan today"].firstMatch) || tap(app.staticTexts["Plan today"].firstMatch) {
+                sleep(2)
+                shot("18b-plan-today")
+                if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+                sleep(1)
+            }
+            if label == "Settings", tap(app.staticTexts["Messages"].firstMatch) {
                 sleep(1)
                 shot("22-settings-people")
                 back(app)
@@ -225,7 +231,7 @@ final class ScreenshotTests: XCTestCase {
         tab(app, "More")
         sleep(1)
         shot("26-more-dark")
-        if tap(app.staticTexts["Weekly reset"].firstMatch) { sleep(2); shot("27-weekly-dark") }
+        if tap(app.staticTexts["Weekly Reset"].firstMatch) { sleep(2); shot("27-weekly-dark") }
     }
 
     // MARK: helpers

@@ -13,23 +13,19 @@ struct MoreView: View {
         List {
             Section { ProfileCard() }
             Section {
+                link(.today, "Plan & Wrap Up", "sun.horizon.fill", .orange)
+                link(.weekly, "Weekly Reset", "sparkles", .green)
                 link(.activity(status: nil), "Activity", "list.bullet.rectangle", .cyan)
-                link(.today, "Plan my days", "sun.max.fill", .yellow)
-                link(.weekly, "Weekly reset", "sparkles", .green)
             }
             Section {
+                link(.settings, "Settings", "gearshape.fill", .gray)
                 Button { showSources = true } label: {
-                    Label { Text("Calendars & lists").foregroundStyle(.primary) } icon: { IconTile(symbol: "calendar", color: .red, size: 29) }
+                    Label { Text("Calendars & Lists").foregroundStyle(.primary) } icon: { IconTile(symbol: "calendar", color: .red, size: 29) }
                 }
                 .accessibilityIdentifier("more-sources")
                 NavigationLink { WidgetSetupView() } label: {
                     Label { Text("Widgets & Share") } icon: { IconTile(symbol: "square.and.arrow.up.fill", color: .blue, size: 29) }
                 }
-            }
-            Section {
-                link(.status, "Status", "server.rack", .gray)
-                link(.settings, "Settings", "gearshape.fill", .gray)
-                link(.server, "Server & notifications", "antenna.radiowaves.left.and.right", .blue)
             }
             Section {
                 Picker(selection: $appearance) {
@@ -41,22 +37,22 @@ struct MoreView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("appearance")
+                NavigationLink { AppIconPage() } label: {
+                    Label { Text("App Icon") } icon: { LogoMark(size: 29) }
+                }
             }
             Section {
-                AppIconPicker()
-            } header: {
-                Text("App Icon")
-            } footer: {
-                Text("Four marks, each on black or white. Tinted Home Screens get a version iOS colors for you.")
-            }
-            if let i = app.info {
-                Section {
+                link(.server, "Connection & Notifications", "antenna.radiowaves.left.and.right", .blue)
+                link(.status, "Status", "server.rack", .gray)
+                if let i = app.info {
                     LabeledContent("Brain", value: i.version)
                     LabeledContent("App", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                     if let u = i.publicUrl, let url = URL(string: u) {
-                        Link(destination: url) { Label("Open the web dashboard", systemImage: "safari") }
+                        Link(destination: url) { Label("Open the Web Dashboard", systemImage: "safari") }
                     }
                 }
+            } header: {
+                Text("About")
             }
         }
         .listStyle(.insetGrouped)
@@ -68,6 +64,22 @@ struct MoreView: View {
         NavigationLink(value: r) {
             Label { Text(title) } icon: { IconTile(symbol: symbol, color: color, size: 29) }
         }
+    }
+}
+
+/// More → App Icon: four marks, each on black or white.
+struct AppIconPage: View {
+    var body: some View {
+        List {
+            Section {
+                AppIconPicker()
+            } footer: {
+                Text("Four marks, each on black or white. The logo inside the app follows your choice. Tinted Home Screens get a version iOS colors for you.")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("App Icon")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -407,7 +419,7 @@ struct ServerView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Server & notifications")
+        .navigationTitle("Connection & Notifications")
         .task { await refreshPermission() }
         .confirmationDialog("Disconnect from this brain?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { app.disconnect() }

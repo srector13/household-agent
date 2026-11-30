@@ -18,8 +18,9 @@ STOP = set("""a an the and or but if of to in on at for from with about into by 
 did doing have has had what whats what's when where who whom whose which why how i me my mine we us our you your it its
 this that these those there here any some all can could would should will shall may might must not no yes please tell
 know remember remind again ever last next did get got thing things stuff anything something""".split())
-ASK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answer"],
-              "properties": {"answer": {"type": "string"}}}
+ASK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answer", "used"],
+              "properties": {"answer": {"type": "string"},
+                             "used": {"type": "array", "items": {"type": "integer"}, "maxItems": 8}}}
 MAX_SNIPPETS = 25
 MAX_SOURCES = 6
 
@@ -155,7 +156,6 @@ class Asker:
     # ---- answer ----------------------------------------------------------------------------------
     async def ask(self, question: str) -> dict[str, Any]:
         found = self.snippets(question)
-        sources = [{k: f[k] for k in ("kind", "id", "title", "subtitle", "event_id", "person")} for f in found[:MAX_SOURCES]]
         if not found:
             return {"ok": True, "answer": "I don't have anything saved about that yet.", "sources": []}
         today = datetime.now(self.cfg.tz).strftime("%A, %B %-d, %Y")
@@ -165,8 +165,9 @@ class Asker:
                 "You are the user's second brain: a memory of their reminders, events, saved notes, gift ideas and "
                 "messages. Answer their question in one to three short, friendly sentences, using ONLY the notes "
                 "below. Quote specifics (names, dates, sizes, places) exactly. If the notes don't answer it, say you "
-                "don't have that saved — never guess. Don't mention the notes or their numbers. "
-                f"Today is {today}. Reply as JSON: {{\"answer\": \"...\"}}")},
+                "don't have that saved — never guess. Don't mention the notes or their numbers in the answer. "
+                "In `used`, list the numbers of the notes your answer actually relies on ([] if none). "
+                f"Today is {today}. Reply as JSON: {{\"answer\": \"...\", \"used\": [1, 3]}}")},
             {"role": "user", "content": f"Notes:\n{notes}\n\nQuestion: {question.strip()}"},
         ]
         try:
@@ -174,12 +175,31 @@ class Asker:
                 raw = await self.llm.complete_json(messages, ASK_SCHEMA, "answer")
             else:
                 raw = await self.llm.complete(messages)
-            answer = _parse_answer(raw)
+            answer, used = _parse_answer(raw), _parse_used(raw)
         except Exception as e:  # noqa: BLE001 — the model being down shouldn't hide what we found
             log.warning("ask failed: %r", e)
-            return {"ok": False, "sources": sources,
+            return {"ok": False, "sources": _public(found[:3]),
                     "answer": "I can't reach your model right now, but these look related:"}
-        return {"ok": True, "answer": answer or "I don't have that saved.", "sources": sources}
+        if used is None:   # an older model reply without `used`: the best few saved items, no stray messages
+            picked = [f for f in found if f["kind"] == "item"][:3]
+        else:              # exactly what the answer relied on, in the model's order
+            picked = [found[n - 1] for n in dict.fromkeys(used) if 1 <= n <= len(found)]
+        return {"ok": True, "answer": answer or "I don't have that saved.", "sources": _public(picked[:MAX_SOURCES])}
+
+
+def _public(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{k: f[k] for k in ("kind", "id", "title", "subtitle", "event_id", "person")} for f in found]
+
+
+def _parse_used(raw: str) -> list[int] | None:
+    raw = re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S).strip()
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(obj, dict) or not isinstance(obj.get("used"), list):
+        return None
+    return [n for n in obj["used"] if isinstance(n, int)]
 
 
 def _parse_answer(raw: str) -> str:
