@@ -7,6 +7,8 @@ import WidgetKit
 
 enum AppTab: String, Hashable, CaseIterable {
     case home, people, lists, more
+    /// The round + at the end of the tab bar: opens the capture sheet instead of a screen.
+    case capture
 }
 
 /// Screens pushed onto a tab's navigation stack.

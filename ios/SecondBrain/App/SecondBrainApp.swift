@@ -91,7 +91,10 @@ struct MainTabs: View {
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.tab) {
+        TabView(selection: Binding(get: { app.tab }, set: { new in
+            // The + isn't a screen: it opens the capture sheet over whatever you're on.
+            if new == .capture { app.startCapture(dictate: false) } else { app.tab = new }
+        })) {
             Tab("Today", systemImage: "calendar.day.timeline.left", value: AppTab.home) {
                 NavigationStack(path: app.path(.home)) {
                     TimelineHome().withRoutes()
@@ -113,11 +116,13 @@ struct MainTabs: View {
                     MoreView().withRoutes()
                 }
             }
+            // iOS 26 sets this one apart: a round button at the end of the tab bar.
+            Tab("Capture", systemImage: "plus", value: AppTab.capture, role: .search) {
+                Color.clear
+            }
+            .accessibilityIdentifier("capture-tab")
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory {
-            CaptureBar()
-        }
         .sheet(isPresented: $app.showAsk) { AskView() }
         .sheet(item: $app.planSheet, onDismiss: { app.changed() }) { k in
             switch k {

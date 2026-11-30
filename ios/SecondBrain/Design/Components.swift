@@ -136,28 +136,6 @@ struct ToastView: View {
 
 // MARK: - Capture
 
-/// Lives above the tab bar: one tap to get a thought out of your head.
-struct CaptureBar: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Button {
-            app.showCapture = true
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.blue)
-                Text("Capture a thought…").foregroundStyle(.secondary)
-                Spacer()
-                Image(systemName: "mic.fill").foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 16)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("capture-bar")
-    }
-}
-
 struct CaptureSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss

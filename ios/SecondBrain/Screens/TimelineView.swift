@@ -21,15 +21,15 @@ struct TimelineHome: View {
                     Button("Today") { withAnimation { day = nil } }
                         .accessibilityIdentifier("back-to-today")
                 }
-                Button { app.showAsk = true } label: { Image(systemName: "sparkle.magnifyingglass") }
-                    .accessibilityLabel("Ask your brain")
-                    .accessibilityIdentifier("ask-button")
                 Button { showSources = true } label: { Image(systemName: "calendar") }
                     .accessibilityLabel("Choose calendars and lists")
                     .accessibilityIdentifier("sources-button")
             }
             ToolbarItem(placement: .topBarLeading) {
-                LogoMark(size: 26).accessibilityHidden(true)
+                // The logo is your brain: tap it to ask it something.
+                Button { app.showAsk = true } label: { LogoMark(size: 26) }
+                    .accessibilityLabel("Ask your brain")
+                    .accessibilityIdentifier("ask-button")
             }
         }
         .sheet(isPresented: $showSources) {
