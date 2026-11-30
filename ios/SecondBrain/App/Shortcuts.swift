@@ -31,6 +31,32 @@ struct CaptureThoughtIntent: AppIntent {
     }
 }
 
+/// "Hey Siri, ask Second Brain what Sarah's ring size is."
+struct AskBrainIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ask your brain"
+    static let description = IntentDescription("Answers from your messages, reminders, gift ideas and notes.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Question", requestValueDialog: IntentDialog("What do you want to know?"))
+    var question: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Ask \(\.$question)")
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let cfg = Store.load() else {
+            return .result(dialog: "Open Second Brain once to connect it to your brain first.")
+        }
+        do {
+            let a = try await BrainAPI(config: cfg).ask(question)
+            return .result(dialog: IntentDialog(stringLiteral: a.answer))
+        } catch {
+            return .result(dialog: IntentDialog(stringLiteral: "Couldn't reach your brain: \(error.localizedDescription)"))
+        }
+    }
+}
+
 struct SecondBrainShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -43,6 +69,12 @@ struct SecondBrainShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Brain dump",
             systemImageName: "brain"
+        )
+        AppShortcut(
+            intent: AskBrainIntent(),
+            phrases: ["Ask \(.applicationName)", "Ask my \(.applicationName)", "Search \(.applicationName)"],
+            shortTitle: "Ask your brain",
+            systemImageName: "sparkle.magnifyingglass"
         )
         AppShortcut(
             intent: OpenCaptureIntent(),

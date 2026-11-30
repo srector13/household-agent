@@ -48,6 +48,8 @@ final class AppModel {
     var showCapture = false
     /// The review sheet over Today (from the banner or a "Check this" notification).
     var showReview = false
+    /// "Ask your brain" (Today's ✦ button, Siri, or secondbrain://ask).
+    var showAsk = false
     /// The next capture sheet opens listening (from the Control Center / Lock Screen control).
     var captureDictate = false
 
@@ -214,6 +216,7 @@ final class AppModel {
             return
         }
         let path = s.split(separator: "?").first.map(String.init) ?? s
+        if path.hasPrefix("/ask") { showAsk = true; return }
         if path.hasPrefix("/capture") {
             startCapture(dictate: s.contains("dictate=1"))
             return

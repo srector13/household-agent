@@ -26,6 +26,7 @@ targets:
     dependencies:
       - package: SecondBrainKit
       - target: SecondBrainWidgets   # Control Center control + Lock Screen widget
+      - target: SecondBrainShare     # "Second Brain" in the share sheet
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain   # Feather can re-sign under another ID
@@ -105,6 +106,49 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Second Brain's widgets read your day from your brain server on your home network or tailnet.
+
+  # "Second Brain" in the share sheet: photos and screenshots (read on the phone), web pages, text and
+  # PDFs go to the brain like a message from you. Keeps its own connection (no App Group, so Feather can
+  # re-sign it with any certificate): paste the code from More → Today Widget once.
+  SecondBrainShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SecondBrainShare
+      - SecondBrain/Shared
+    dependencies:
+      - package: SecondBrainKit
+      - sdk: Vision.framework
+      - sdk: PDFKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain.Share
+        PRODUCT_NAME: SecondBrainShare
+        TARGETED_DEVICE_FAMILY: "1"
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+    info:
+      path: SecondBrainShare/Info.plist
+      properties:
+        CFBundleDisplayName: Second Brain
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 5
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsFileWithMaxCount: 1
+        # Sends to the brain itself, usually plain http://host:8080 on the tailnet.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Second Brain sends what you share to your brain server on your home network or tailnet.
 
   # Screenshot tests: drive the app against a real brain (see .github/workflows/ios.yml).
   SecondBrainUITests:

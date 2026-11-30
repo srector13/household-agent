@@ -37,25 +37,11 @@ enum ContactPicker {
             ? c.emailAddresses.map { PickedContact.Handle(label: label($0.label), value: $0.value as String) } : []
         var photo: Data?
         if c.isKeyAvailable(CNContactThumbnailImageDataKey), let d = c.thumbnailImageData ?? (c.isKeyAvailable(CNContactImageDataKey) ? c.imageData : nil) {
-            photo = jpeg(d)
+            photo = ImageTools.squareJPEG(d)
         }
         let nick = c.isKeyAvailable(CNContactNicknameKey) ? c.nickname : ""
         return PickedContact(name: name.isEmpty ? (phones.first?.value ?? "Someone") : name,
                              nickname: nick.isEmpty ? nil : nick, phones: phones, emails: emails, photo: photo)
-    }
-
-    /// A small square JPEG (the brain keeps photos under 200 KB).
-    private static func jpeg(_ data: Data) -> Data? {
-        guard let img = UIImage(data: data) else { return nil }
-        let side: CGFloat = 256
-        let scale = side / min(img.size.width, img.size.height)
-        let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1
-        let out = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { _ in
-            img.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
-        }
-        return out.jpegData(compressionQuality: 0.8)
     }
 
     private final class Delegate: NSObject, CNContactPickerDelegate {

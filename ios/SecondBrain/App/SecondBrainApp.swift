@@ -116,6 +116,7 @@ struct MainTabs: View {
         .tabViewBottomAccessory {
             CaptureBar()
         }
+        .sheet(isPresented: $app.showAsk) { AskView() }
         .sheet(isPresented: $app.showReview, onDismiss: { app.changed() }) {
             ReviewSheet()
                 .presentationDetents([.medium, .large])

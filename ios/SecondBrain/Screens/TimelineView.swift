@@ -16,14 +16,19 @@ struct TimelineHome: View {
         }
         .navigationTitle(title)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { app.showAsk = true } label: { Image(systemName: "sparkle.magnifyingglass") }
+                    .accessibilityLabel("Ask your brain")
+                    .accessibilityIdentifier("ask-button")
                 Button { showSources = true } label: { Image(systemName: "calendar") }
                     .accessibilityLabel("Choose calendars and lists")
                     .accessibilityIdentifier("sources-button")
             }
-            if day != nil {
-                ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarLeading) {
+                if day != nil {
                     Button("Today") { withAnimation { day = nil } }
+                } else {
+                    LogoMark(size: 26).accessibilityHidden(true)
                 }
             }
         }
@@ -586,6 +591,7 @@ private struct EventBlock: View {
     @Environment(AppModel.self) private var app
     let e: TimelineEntry
     let showTime: Bool
+    @State private var editing = false
 
     var body: some View {
         let c = Color(hex: e.color) ?? .green
@@ -611,6 +617,15 @@ private struct EventBlock: View {
         .onTapGesture { if let ev = e.originEventId { app.paths[.home, default: []].append(.event(ev)) } }
         .accessibilityElement(children: .combine)
         .accessibilityHint(e.originEventId == nil ? "" : "Shows the message it came from")
+        .contextMenu {
+            if e.itemId != nil {
+                Button("Edit…", systemImage: "pencil") { editing = true }
+            }
+            if let ev = e.originEventId {
+                Button("Show Message", systemImage: "message") { app.paths[.home, default: []].append(.event(ev)) }
+            }
+        }
+        .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
     }
 
     /// Longer events get taller blocks, within reason.
@@ -641,6 +656,7 @@ private struct ReminderLine: View {
     @State private var dragMinutes: Int?
     @State private var dragging = false
     @State private var showActions = false
+    @State private var editing = false
 
     private static let pointsPerStep: CGFloat = 22   // one 15-minute step per 22 pt of drag
 
@@ -695,6 +711,7 @@ private struct ReminderLine: View {
         .sensoryFeedback(.success, trigger: done == true)
         .animation(.snappy, value: dragging)
         .confirmationDialog(e.title, isPresented: $showActions, titleVisibility: .visible) { actions }
+        .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
         .accessibilityAction(named: "Move later by an hour") { Task { await move(by: 60) } }
         .accessibilityAction(named: "Move earlier by an hour") { Task { await move(by: -60) } }
     }
@@ -732,7 +749,8 @@ private struct ReminderLine: View {
         if e.category == "promise" { parts.append("You promised") }
         else if e.category == "waiting" { parts.append("Waiting on") }
         if let p = e.person { parts.append(p.label) }
-        if let s = BrainDate.parse(e.sourceAt), !e.late { parts.append(BrainDate.time(s)) }
+        // Untimed things on the line say so; the time a message arrived isn't shown (it read like a due time).
+        if !e.late && !e.carried && e.dueTime == nil && e.allDay { parts.append("Anytime") }
         if parts.isEmpty || (e.person == nil && !e.ours), let c = e.calendar { parts.append(c) }
         return parts.joined(separator: " · ")
     }
@@ -743,6 +761,7 @@ private struct ReminderLine: View {
             Button("Show Message") { app.paths[.home, default: []].append(.event(ev)) }
         }
         if let id = e.itemId {
+            Button("Edit…") { editing = true }
             Button("Focus on This") { app.focusItem = id }
         }
         Button("Move to Later Today") { Task { await move(by: 120) } }

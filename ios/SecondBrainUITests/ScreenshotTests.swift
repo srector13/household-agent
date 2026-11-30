@@ -51,6 +51,21 @@ final class ScreenshotTests: XCTestCase {
             sleep(1)
         }
 
+        // 2c'. Ask your brain.
+        if tap(app.buttons["ask-button"]) {
+            sleep(1)
+            shot("35-ask")
+            let field = app.textFields["ask-field"].exists ? app.textFields["ask-field"] : app.textViews["ask-field"]
+            if field.waitForExistence(timeout: 3) {
+                field.tap()
+                field.typeText("What am I waiting on?\n")
+                sleep(4)
+                shot("36-ask-answer")
+            }
+            if app.buttons["Close"].exists { app.buttons["Close"].tap() } else { app.swipeDown() }
+            sleep(1)
+        }
+
         // 2d. The week strip: tomorrow.
         let days = app.scrollViews["timeline"].buttons.matching(NSPredicate(format: "label CONTAINS ','"))
         if days.count >= 7 {
@@ -70,6 +85,14 @@ final class ScreenshotTests: XCTestCase {
             if tap(app.staticTexts[title].firstMatch) {
                 sleep(1)
                 shot("31-reminder-actions")
+                if tap(app.buttons["Edit…"]) {
+                    sleep(2)
+                    shot("37-edit-item")
+                    if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+                    sleep(1)
+                    _ = tap(app.staticTexts[title].firstMatch)
+                    sleep(1)
+                }
                 if tap(app.buttons["Focus on This"]) {
                     XCTAssertTrue(app.staticTexts["focus-title"].waitForExistence(timeout: 15))
                     sleep(1)
@@ -111,6 +134,12 @@ final class ScreenshotTests: XCTestCase {
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sarah'")).firstMatch) {
             sleep(2)
             shot("09-person")
+            if tap(app.buttons["person-menu"]), tap(app.buttons["Rename or Merge…"]) {
+                sleep(2)
+                shot("38-rename-merge")
+                if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+                sleep(1)
+            }
             app.swipeUp()
             shot("10-person-scrolled")
             back(app)
@@ -161,7 +190,7 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         shot("15-more")
         for (label, name) in [("Activity", "16-activity"), ("Plan my days", "18-today"), ("Weekly reset", "19-weekly"),
-                              ("Today widget", "34-widget-setup"),
+                              ("Widgets & Share", "34-widget-setup"),
                               ("Status", "20-status"), ("Settings", "21-settings"), ("Server & notifications", "23-server")] {
             guard tap(app.staticTexts[label].firstMatch) else { continue }
             sleep(2)

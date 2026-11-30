@@ -32,6 +32,7 @@ struct ItemActions: ViewModifier {
     @State private var showSnooze = false
     @State private var showPicker = false
     @State private var confirmDelete = false
+    @State private var editing = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -60,6 +61,7 @@ struct ItemActions: ViewModifier {
                         Button { Task { await later() } } label: { Label("Remind me later…", systemImage: "clock") }
                     }
                     Button { Task { await pick() } } label: { Label(ref.isReminder ? "Pick a date…" : "Move…", systemImage: "calendar") }
+                    Button { editing = true } label: { Label("Edit…", systemImage: "pencil") }
                     Divider()
                     Button(role: .destructive) { Task { await delete() } } label: { Label("Delete", systemImage: "trash") }
                 }
@@ -74,6 +76,7 @@ struct ItemActions: ViewModifier {
                     DatePickSheet(ref: ref, options: options)
                         .presentationDetents([.medium, .large])
                 }
+                .sheet(isPresented: $editing) { ItemEditSheet(itemId: ref.id) }
         }
     }
 

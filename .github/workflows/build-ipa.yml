@@ -123,6 +123,16 @@ jobs:
             exit 1
           fi
           echo "PASS: the widgets allow http:// to the brain"
+          SHARE="Payload/${APP_TARGET}.app/PlugIns/SecondBrainShare.appex"
+          if [ ! -d "$SHARE" ]; then
+            echo "::error::The share extension is missing from the app"
+            exit 1
+          fi
+          if ! /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoads' "$SHARE/Info.plist" > /dev/null; then
+            echo "::error::$SHARE/Info.plist does not allow plain http; Share could not reach a brain at http://host:8080."
+            exit 1
+          fi
+          echo "PASS: the share extension is embedded and allows http:// to the brain"
           echo "Bundle ID: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO")"
           echo "Version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO"))"
           zip -qry output/SecondBrain-unsigned.ipa Payload

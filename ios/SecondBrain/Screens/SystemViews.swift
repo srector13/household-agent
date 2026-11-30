@@ -11,6 +11,7 @@ struct MoreView: View {
 
     var body: some View {
         List {
+            Section { ProfileCard() }
             Section {
                 link(.activity(status: nil), "Activity", "list.bullet.rectangle", .cyan)
                 link(.today, "Plan my days", "sun.max.fill", .yellow)
@@ -22,7 +23,7 @@ struct MoreView: View {
                 }
                 .accessibilityIdentifier("more-sources")
                 NavigationLink { WidgetSetupView() } label: {
-                    Label { Text("Today widget") } icon: { IconTile(symbol: "square.text.square.fill", color: .blue, size: 29) }
+                    Label { Text("Widgets & Share") } icon: { IconTile(symbol: "square.and.arrow.up.fill", color: .blue, size: 29) }
                 }
             }
             Section {
@@ -81,8 +82,8 @@ struct WidgetSetupView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Your day on the Home Screen").font(.title3.bold())
-                    Text("Three widgets: Today (what's next, the schedule and your to-dos), To-Dos (a checklist you can tick right from the widget) and Up Next (a countdown to your next event). Lock Screen sizes too.")
+                    Text("Widgets & Share").font(.title3.bold())
+                    Text("Three widgets: Today (what's next, the schedule and your to-dos), To-Dos (a checklist you can tick right from the widget) and Up Next (a countdown to your next event). Lock Screen sizes too. The same code connects the Share button: share a screenshot, link or PDF to Second Brain and it reads it and makes the reminders and events.")
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -95,16 +96,21 @@ struct WidgetSetupView: View {
                 }
                 .disabled(app.config == nil)
             } footer: {
-                Text("The code holds your brain's address and password. Paste it only into this widget.")
+                Text("The code holds your brain's address and password. Paste it only into a Second Brain widget or the Share sheet.")
             }
-            Section("How to Add It") {
+            Section("Share to Second Brain") {
+                Label("In Photos, Safari, Mail or Files, tap Share → Second Brain.", systemImage: "1.circle")
+                Label("The first time, tap Paste to connect (copy the code above first).", systemImage: "2.circle")
+                Label("Trim the text if you like, add a note, and tap Send.", systemImage: "3.circle")
+            }
+            Section("How to Add a Widget") {
                 Label("Touch and hold the Home Screen, tap Edit, then Add Widget.", systemImage: "1.circle")
                 Label("Pick Second Brain → Today, To-Dos or Up Next, in any size.", systemImage: "2.circle")
                 Label("Touch and hold the widget, tap Edit Widget, and paste the code. Do it once; your other Second Brain widgets pick it up.", systemImage: "3.circle")
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Today Widget")
+        .navigationTitle("Widgets & Share")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -310,11 +316,7 @@ struct ConnectView: View {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        Image(systemName: "brain")
-                            .font(.system(size: 40, weight: .semibold)).foregroundStyle(.white)
-                            .frame(width: 84, height: 84)
-                            .background(LinearGradient(colors: [.blue, .teal], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        in: .rect(cornerRadius: 20))
+                        LogoMark(size: 84)
                         Text("Connect to your brain").font(.title2.bold())
                         Text("The server that reads your messages and keeps your lists. Use its Tailscale address — the same one you open the web dashboard with.")
                             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)

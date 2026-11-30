@@ -23,3 +23,11 @@ It uses the Chromium that ships with Playwright. The mark geometry lives in `ren
 box); the `*-black.svg`, `*-white.svg` and `*-tinted.svg` files are its output, kept for reference.
 The list of alternates in `project.yml` (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`) and in
 `SecondBrain/Design/AppIcons.swift` must match the asset names above.
+
+## Logo marks (in the app)
+
+`node ios/icon-src/render-marks.js` renders each mark alone on a transparent background into
+`SecondBrain/Assets.xcassets/LogoMark-{Caught,Minds,Loop,Orbit}.imageset` (white-tile ink for Light
+Mode, black-tile ink for Dark Mode, 60 pt at 1x/2x/3x) and a copy of `LogoMark-Caught` into the share
+extension's own asset catalog. `LogoMark` (SecondBrain/Design/LogoMark.swift) shows the one matching the
+chosen app icon.

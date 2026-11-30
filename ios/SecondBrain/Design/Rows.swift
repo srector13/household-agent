@@ -100,6 +100,7 @@ struct ItemDetailSheet: View {
     let item: Item
     @State private var showDate = false
     @State private var confirmDelete = false
+    @State private var editing = false
 
     var body: some View {
         NavigationStack {
@@ -183,9 +184,13 @@ struct ItemDetailSheet: View {
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !item.isGone { Button("Edit") { editing = true }.accessibilityIdentifier("detail-edit") }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.bold() }
             }
             .sheet(isPresented: $showDate) { DatePickSheet(ref: ItemRef(item), options: nil) }
+            .sheet(isPresented: $editing, onDismiss: { dismiss() }) { ItemEditSheet(itemId: item.id) }
             .confirmationDialog("Delete “\(item.title)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     let id = item.id

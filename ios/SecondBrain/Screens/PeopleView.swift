@@ -121,6 +121,7 @@ struct PersonView: View {
     @Environment(\.dismiss) private var dismiss
     let key: String
     @State private var confirmStop = false
+    @State private var renaming: String?
 
     var body: some View {
         Loader({ try await $0.person(key) }) { d in
@@ -128,11 +129,27 @@ struct PersonView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if key.hasPrefix("h-") || key.hasPrefix("c-") {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Rename or Merge…", systemImage: "person.2.badge.gearshape") {
+                        Task { renaming = (try? await app.api?.person(key))?.person.label ?? "" }
+                    }
+                    if key.hasPrefix("h-") || key.hasPrefix("c-") {
                         Button("Stop Watching Texts", systemImage: "eye.slash", role: .destructive) { confirmStop = true }
-                    } label: { Image(systemName: "ellipsis") }
+                    }
+                } label: { Image(systemName: "ellipsis") }
+                .accessibilityIdentifier("person-menu")
+            }
+        }
+        .sheet(item: Binding(get: { renaming.map(RenameTarget.init) }, set: { renaming = $0?.label })) { t in
+            RenamePersonSheet(key: key, label: t.label) { p in
+                // the person may have a new key now (merged into someone else)
+                guard p.key != key else { return }
+                for tab in AppTab.allCases {
+                    if var path = app.paths[tab], path.last == .person(key) {
+                        path[path.count - 1] = .person(p.key)
+                        app.paths[tab] = path
+                    }
                 }
             }
         }
@@ -146,6 +163,11 @@ struct PersonView: View {
             Text("What's already saved stays. New messages from them won't be read.")
         }
     }
+}
+
+private struct RenameTarget: Identifiable {
+    let label: String
+    var id: String { label }
 }
 
 // MARK: - Add from Contacts
@@ -254,6 +276,7 @@ struct AddPersonSheet: View {
 
 /// Like a Contacts card: big photo and name, quick actions, then everything you're tracking.
 private struct PersonDetailList: View {
+    @Environment(AppModel.self) private var app
     let d: PersonDetail
 
     var body: some View {
@@ -261,7 +284,13 @@ private struct PersonDetailList: View {
         List {
             Section {
                 VStack(spacing: 10) {
-                    AvatarView(name: p.label, photo: p.photo, size: 104, symbol: p.group ? "person.3.fill" : nil)
+                    EditablePhoto(hasPhoto: p.photo != nil, save: { data in
+                        _ = await app.run(data == nil ? "Photo removed" : "Photo updated") {
+                            _ = try await $0.setPersonPhoto(p.key, photo: data)
+                        }
+                    }) {
+                        AvatarView(name: p.label, photo: p.photo, size: 104, symbol: p.group ? "person.3.fill" : nil)
+                    }
                     Text(p.label).font(.title.bold())
                     if !caption.isEmpty { Text(caption).font(.subheadline).foregroundStyle(.secondary) }
                     if let h = p.handle, !p.group {
