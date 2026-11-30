@@ -59,6 +59,30 @@ class MailAccountPatch(BaseModel):
     folders: list[str] | None = None
 
 
+class ItemPatch(BaseModel):
+    title: str | None = Field(None, max_length=300)
+    person: str | None = Field(None, max_length=80)
+    notes: str | None = Field(None, max_length=2000)
+
+
+class RenameBody(BaseModel):
+    to: str = Field(min_length=1, max_length=80)
+
+
+class PhotoBody(BaseModel):
+    photo: str = Field(min_length=8, max_length=400_000)
+
+
+class MeBody(BaseModel):
+    name: str | None = Field(None, max_length=80)
+    photo: str | None = Field(None, max_length=400_000)
+    remove_photo: bool = False
+
+
+class AskBody(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+
+
 class APNsDevice(BaseModel):
     token: str = Field(min_length=32, max_length=400)
     bundle_id: str = Field(min_length=3, max_length=200)
@@ -158,7 +182,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             "location": st.get("location"), "list": st.get("list") or st.get("calendar"),
             "section": st.get("section"), "tags": st.get("tags") or [], "url": st.get("url"),
             "first_step": st.get("first_step"), "steps": st.get("steps") or [],
-            "notes": st.get("notes"),
+            "notes": st.get("notes"), "my_notes": st.get("my_notes"),
             "origin_event_id": it.get("origin_event_id"),
             "created_at": it.get("created_at"), "updated_at": it.get("updated_at"),
             "completed_at": it.get("completed_at"),
@@ -246,7 +270,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 "agent_online": bool(snap["agent"].get("online")), "llm_ok": bool(snap["llm"].get("reachable")),
                 "public_url": cfg.dashboard.public_url or None,
                 "morning_time": cfg.daily.morning_time, "evening_time": cfg.daily.evening_time,
-                "apns": push.apns.configured}
+                "apns": push.apns.configured, "me": me_dto()}
 
     @r.get("/home")
     async def home():
@@ -454,6 +478,95 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if bus:
             bus.publish({"type": "status"})
         return {"ok": True, "status": "approved"}
+
+    # ---- editing: items and people -------------------------------------------------------------------
+    from .ask import Asker
+    from .edit import UNSET, EditError, Editor
+    editor = Editor(cfg, db, items, people, settings, quick)
+    asker = Asker(cfg, db, items, people, pipeline.llm, collection_label)
+
+    @r.get("/items/{item_id}")
+    async def item_get(item_id: str):
+        it = items.get(item_id)
+        if not it:
+            raise HTTPException(404, "unknown item")
+        return {"item": item_dto(it, with_origin=True)}
+
+    @r.patch("/items/{item_id}")
+    async def item_edit(item_id: str, body: ItemPatch):
+        sent = body.model_fields_set
+        try:
+            it = editor.edit_item(item_id, title=body.title, notes=body.notes,
+                                  person=body.person if "person" in sent else UNSET)
+        except EditError as e:
+            raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
+        if wake:
+            await wake()
+        if bus:
+            bus.publish({"type": "items"})
+        return {"item": item_dto(it, with_origin=True)}
+
+    @r.post("/people/{key}/rename")
+    async def person_rename(key: str, body: RenameBody):
+        try:
+            p = editor.rename_person(key, body.to)
+        except EditError as e:
+            raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
+        except SettingsError as e:
+            raise HTTPException(400, str(e)) from None
+        if wake:
+            await wake()
+        if bus:
+            bus.publish({"type": "items"})
+        return {"person": person_dto(p)}
+
+    @r.post("/people/{key}/photo")
+    async def person_photo(key: str, body: PhotoBody):
+        p = people.find(key) if key != "me" else None
+        if not p:
+            raise HTTPException(404, "unknown person")
+        try:
+            people.set_photo(p["label"], people.decode_jpeg(body.photo))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"person": person_dto(editor.person_named(p["label"]))}
+
+    @r.delete("/people/{key}/photo")
+    async def person_photo_remove(key: str):
+        p = people.find(key)
+        if not p:
+            raise HTTPException(404, "unknown person")
+        people.set_photo(p["label"], None)
+        return {"person": person_dto(editor.person_named(p["label"]))}
+
+    # ---- you ----------------------------------------------------------------------------------------
+    def me_dto() -> dict[str, Any]:
+        me = db.kv_get("me", {}) or {}
+        return {"name": me.get("name"), "photo": people.photo_override("me")}
+
+    @r.get("/me")
+    async def me_get():
+        return me_dto()
+
+    @r.post("/me")
+    async def me_set(body: MeBody):
+        if "name" in body.model_fields_set:
+            me = db.kv_get("me", {}) or {}
+            me["name"] = (body.name or "").strip() or None
+            db.kv_set("me", me)
+        if body.remove_photo:
+            people.set_photo("me", None)
+        elif body.photo:
+            try:
+                people.set_photo("me", people.decode_jpeg(body.photo))
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+        return me_dto()
+
+    # ---- ask your brain ---------------------------------------------------------------------------
+    @r.post("/ask")
+    async def ask(body: AskBody):
+        return _plain(await asker.ask(body.question))
 
     # ---- native push (Apple) ----------------------------------------------------------------------
     @r.get("/push/apns")

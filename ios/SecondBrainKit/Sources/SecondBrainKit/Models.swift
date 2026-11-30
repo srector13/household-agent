@@ -29,6 +29,8 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     public var firstStep: String?
     public var steps: [String]
     public var notes: String?
+    /// Your own note on it (from Edit), separate from the notes Second Brain wrote.
+    public var myNotes: String?
     public var originEventId: String?
     public var createdAt: String?
     public var updatedAt: String?
@@ -82,7 +84,7 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, kind, category, collection, collectionLabel = "collection_label", person
         case status, due, dueTime = "due_time", start, end, allDay = "all_day", location, list, section
-        case tags, url, firstStep = "first_step", steps, notes, originEventId = "origin_event_id"
+        case tags, url, firstStep = "first_step", steps, notes, myNotes = "my_notes", originEventId = "origin_event_id"
         case createdAt = "created_at", updatedAt = "updated_at", completedAt = "completed_at", origin
         case log, why
     }
@@ -177,11 +179,13 @@ public struct Info: Codable, Hashable, Sendable {
     public var eveningTime: String
     /// The brain can send Apple push to the native app (it has an APNs key).
     public var apns: Bool?
+    /// Your own name and photo (Settings → You).
+    public var me: Profile?
 
     enum CodingKeys: String, CodingKey {
         case appName = "app_name", version, timezone, now, badge, reviewCount = "review_count"
         case agentOnline = "agent_online", llmOk = "llm_ok", publicUrl = "public_url"
-        case morningTime = "morning_time", eveningTime = "evening_time", apns
+        case morningTime = "morning_time", eveningTime = "evening_time", apns, me
     }
 }
 
@@ -1105,4 +1109,63 @@ public struct SourceEntry: Codable, Hashable, Identifiable, Sendable {
 /// POST /api/v1/people reply.
 public struct AddedPerson: Codable, Hashable, Sendable {
     public var person: Person
+}
+
+// MARK: - Round 3: editing, you, Ask
+
+struct ItemReply: Codable, Sendable { var item: Item }
+struct PersonReply: Codable, Sendable { var person: Person }
+
+/// GET /api/v1/me — your name and photo.
+public struct Profile: Codable, Hashable, Sendable {
+    public var name: String?
+    public var photo: String?
+
+    public init(name: String? = nil, photo: String? = nil) {
+        self.name = name
+        self.photo = photo
+    }
+}
+
+/// POST /api/v1/ask
+public struct AskAnswer: Codable, Hashable, Sendable {
+    public var answer: String
+    public var sources: [AskSource]
+    public var ok: Bool
+
+    enum CodingKeys: String, CodingKey { case answer, sources, ok }
+
+    public init(answer: String, sources: [AskSource] = [], ok: Bool = true) {
+        self.answer = answer
+        self.sources = sources
+        self.ok = ok
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        answer = try c.lenient(.answer, "")
+        sources = try c.lenient(.sources, [])
+        ok = try c.lenient(.ok, true)
+    }
+}
+
+public struct AskSource: Codable, Hashable, Identifiable, Sendable {
+    public var kind: String          // item | message
+    public var id: String
+    public var title: String
+    public var subtitle: String?
+    public var eventId: String?
+    public var person: String?
+
+    enum CodingKeys: String, CodingKey { case kind, id, title, subtitle, eventId = "event_id", person }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.lenient(.kind, "item")
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.lenient(.title, "")
+        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle)
+        eventId = try c.decodeIfPresent(String.self, forKey: .eventId)
+        person = try c.decodeIfPresent(String.self, forKey: .person)
+    }
 }

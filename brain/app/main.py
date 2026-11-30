@@ -405,8 +405,12 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
         text = str(body.get("text") or "").strip()
         if not text:
             return JSONResponse({"ok": False, "error": "Type something first."}, status_code=422)
+        shared = body.get("via") == "share"  # from the share sheet (a screenshot's text, a link, a note)
         ev = Event(event_id=f"capture:{uuid.uuid4().hex[:12]}", source="capture", sender_handle="", sender_label="Me",
-                   is_from_me=True, received_at=datetime.now(cfg.tz), text=text[:4000])
+                   is_from_me=True, received_at=datetime.now(cfg.tz), text=text[:4000],
+                   subject="Shared from iPhone" if shared else None)
+        if shared:
+            db.trace(ev.event_id, "shared", {"via": "share sheet"})
         res = await pipeline.ingest(ev, sync=bool(body.get("sync")))
         return {"ok": True, **res}
 

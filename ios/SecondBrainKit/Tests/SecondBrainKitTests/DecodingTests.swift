@@ -71,6 +71,21 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(info.apns, false)
     }
 
+    func testAskAndProfile() throws {
+        let a: AskAnswer = try fixture("ask")
+        XCTAssertTrue(a.ok)
+        XCTAssertEqual(a.answer, "Her ring size is 6.")
+        XCTAssertEqual(a.sources.first?.title, "Ring size 6")
+        XCTAssertEqual(a.sources.first?.kind, "item")
+        XCTAssertEqual(a.sources.first?.person, "Wife")
+        let p = try BrainAPI.decoder.decode(Profile.self, from: Data(#"{"name":"Steve","photo":"/avatars/pp-1.jpg?v=a"}"#.utf8))
+        XCTAssertEqual(p.name, "Steve")
+        let empty = try BrainAPI.decoder.decode(Profile.self, from: Data(#"{"name":null,"photo":null}"#.utf8))
+        XCTAssertNil(empty.name)
+        let info: Info = try fixture("info")
+        XCTAssertNotNil(info.me)
+    }
+
     func testWidget() throws {
         let w: WidgetData = try fixture("widget")
         XCTAssertFalse(w.todos.isEmpty)

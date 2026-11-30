@@ -9,7 +9,7 @@
         "from_me": false,
         "text": "we should paint the fence sometime",
         "subject": null,
-        "received_at": "2026-11-29T14:40:42.263786-06:00",
+        "received_at": "2026-11-29T22:08:14.508001-06:00",
         "status": "needs_review",
         "status_label": "Needs review",
         "reason": "Maybe paint the fence: due date 2026-11-27 is in the past",
@@ -24,7 +24,7 @@
       },
       "proposals": [
         {
-          "command_id": "cmd_001a22909de1cd9dd1cff9624",
+          "command_id": "cmd_001a22aa399b1fdccbf612152",
           "op": "create_reminder",
           "title": "Maybe paint the fence",
           "due": "2026-11-27",

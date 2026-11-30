@@ -331,6 +331,13 @@ password, when one is set); no Origin header is needed. Read-only screens:
 | `GET /api/v1/notifications?after=ID` | the notification feed (what web push sends), for local notifications |
 | `GET /api/v1/timeline?day=YYYY-MM-DD` | one day as a timeline (brain ≥ 0.11, see below) |
 | `POST /api/v1/review/approve` | `{event_id, edits: {command_id: {person?, title?}}}` — approve what's held after changing a title, or who a saved item (gift idea …) is for; 409 if it isn't waiting for review or the person edit isn't on a saved item |
+| `GET /api/v1/items/{id}` | one item `{item}` (with its message) |
+| `PATCH /api/v1/items/{id}` | `{title?, person?, notes?}` — `person: null` unties it. Registry right away; a Mac title update is queued (or a not-yet-sent create is corrected). With `rules.person_in_title`, " · Old" in the title becomes " · New" |
+| `POST /api/v1/people/{key}/rename` | `{to}` — re-ties every item about that person to `to` (merging into an existing name is fine); a watched person's allowlist label is renamed too → `{person}` |
+| `POST /api/v1/people/{key}/photo` | `{photo: base64 JPEG ≤ 200 KB}` → `{person}`; `DELETE` removes it. Beats the Contacts photo, keyed by name (survives renames), served at `/avatars/pp-….jpg` |
+| `GET /api/v1/me` · `POST /api/v1/me` | `{name, photo}`; POST takes `{name?, photo?, remove_photo?}`. Also in `/api/v1/info` as `me` |
+| `POST /api/v1/ask` | `{question}` → `{answer, sources: [{kind: item\|message, id, title, subtitle, event_id, person}], ok}` — keyword retrieval over items (any status), saved notes, gift ideas and recent messages; your model answers in 1–3 sentences from those only. `ok: false` when the model is down (sources still returned) |
+| `POST /api/capture` | `{text, via?: "share"}` — shared text is marked "Shared from iPhone" |
 | `GET /api/v1/widget` | the Home Screen widgets: `next`, the rest of today's `schedule` (events + timed reminders), `todos` (overdue, untimed today and undated, overdue first), `all_day`, `counts` {schedule, todos, overdue, done_today}; entries have the timeline's entry shape |
 | `GET /api/v1/sources` | calendars and reminder lists, and which are shown on Today |
 

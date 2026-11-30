@@ -1,25 +1,14 @@
 {
-  "greeting": "Good afternoon",
-  "now": "2026-11-29T14:40:42.285941-06:00",
+  "greeting": "Good evening",
+  "now": "2026-11-29T22:08:14.539846-06:00",
   "done_today": 0,
   "problems": [
     "The Mac agent hasn't connected yet."
   ],
-  "next": {
-    "kind": "reminder",
-    "title": "Call the plumber",
-    "at": "2026-11-29T15:00:00-06:00",
-    "end": null,
-    "ongoing": false,
-    "in": "in 19 min",
-    "where": "Household",
-    "event_id": "imessage:1",
-    "item_id": "itm_001a22909de037a20aad9",
-    "color": null
-  },
+  "next": null,
   "picks": [
     {
-      "item_id": "itm_001a22909de037a20aad9",
+      "item_id": "itm_001a22aa399978d0bb4c0",
       "title": "Call the plumber",
       "why": "due today",
       "first_step": "Find the card",
@@ -31,7 +20,7 @@
   ],
   "picks_left": 1,
   "before_morning": false,
-  "evening": false,
+  "evening": true,
   "morning_time": "07:30",
   "attention": {
     "reviews": [
@@ -44,7 +33,7 @@
           "from_me": false,
           "text": "we should paint the fence sometime",
           "subject": null,
-          "received_at": "2026-11-29T14:40:42.263786-06:00",
+          "received_at": "2026-11-29T22:08:14.508001-06:00",
           "status": "needs_review",
           "status_label": "Needs review",
           "reason": "Maybe paint the fence: due date 2026-11-27 is in the past",
@@ -76,7 +65,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a22909de0422e4524d",
+      "item_id": "itm_001a22aa3999722b62580",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -122,7 +111,7 @@
       "kind": "reminder",
       "category": "collection",
       "collection": "gift_ideas",
-      "at": "2026-11-29T20:40:42.262+00:00",
+      "at": "2026-11-30T04:08:14.506+00:00",
       "via": null,
       "event_id": "imessage:2"
     },
@@ -133,7 +122,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-11-29T20:40:42.260+00:00",
+      "at": "2026-11-30T04:08:14.504+00:00",
       "via": null,
       "event_id": "imessage:1"
     },
@@ -144,7 +133,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-11-29T20:40:42.257+00:00",
+      "at": "2026-11-30T04:08:14.501+00:00",
       "via": null,
       "event_id": "imessage:1"
     }

@@ -69,7 +69,7 @@ struct ItemEditSheet: View {
             item = i
             title = i.title
             person = i.person
-            notes = i.notes ?? ""
+            notes = i.myNotes ?? ""
         } catch {
             self.error = error.localizedDescription
         }
@@ -81,7 +81,7 @@ struct ItemEditSheet: View {
         let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let t = newTitle == item.title ? nil : newTitle
         let personChanged = (person ?? "") != (item.person ?? "")
-        let n = notes == (item.notes ?? "") ? nil : notes
+        let n = notes == (item.myNotes ?? "") ? nil : notes
         guard t != nil || personChanged || n != nil else { dismiss(); return }
         busy = true
         let p = person

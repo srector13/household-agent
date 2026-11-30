@@ -31,6 +31,9 @@ final class LiveTests: XCTestCase {
         _ = try await api.timeline()
         _ = try await api.widget()
         _ = try await api.mail()
+        _ = try await api.me()
+        let answer = try await api.ask("When is the plumber coming?")
+        XCTAssertFalse(answer.answer.isEmpty)
         _ = try await api.sources()
     }
 

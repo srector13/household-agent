@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "answer": "Her ring size is 6.",
+  "sources": [
+    {
+      "kind": "item",
+      "id": "itm_001a22aa39d4f3c8f3c79",
+      "title": "Ring size 6",
+      "subtitle": "Things to remember · Wife",
+      "event_id": "imessage:a1",
+      "person": "Wife"
+    },
+    {
+      "kind": "message",
+      "id": "imessage:a1",
+      "title": "my ring size is 6, I'd love a kindle, and call the plumber",
+      "subtitle": "Wife · Sun Nov 29, 2026",
+      "event_id": "imessage:a1",
+      "person": "Wife"
+    },
+    {
+      "kind": "item",
+      "id": "itm_001a22aa39d5276bf34fb",
+      "title": "Call the plumber about the sink",
+      "subtitle": "due Tue Dec 1, 2026 · Wife",
+      "event_id": "imessage:a1",
+      "person": "Wife"
+    },
+    {
+      "kind": "item",
+      "id": "itm_001a22aa39d51b357f275",
+      "title": "Kindle Paperwhite",
+      "subtitle": "Gift ideas · Wife",
+      "event_id": "imessage:a1",
+      "person": "Wife"
+    }
+  ]
+}

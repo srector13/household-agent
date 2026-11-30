@@ -95,6 +95,8 @@ def rules():
         ("water bill", [act("create_reminder", "Pay the water bill", due_date=day(0), due_time="17:00")], .93),
         ("plumber", [act("create_reminder", "Call the plumber about the sink")], .55),  # low confidence → review
         ("gutters", [act("create_reminder", "Clean the gutters")], .9),
+        ("fly fishing", [act("save_to_collection", "Loves fly fishing", collection="about_person",
+                             person="Alex's brother")], .9),  # someone only mentioned → rename to "Nick"
         ("pack a bag", [act("create_reminder", "Pack a bag for the kids", due_date=day(0), due_time="23:59")], .93),
         ("soccer", [act("create_event", "Soccer practice", start=f"{day(0)}T23:00", end=f"{day(0)}T23:45",
                         location="Riverside Park")], .92),
@@ -121,6 +123,14 @@ class FakeModel(BaseHTTPRequestHandler):
                           {"n": 2, "why": "due today", "first_step": "Open the water company's app"},
                           {"n": 3, "why": "a quick win", "first_step": None}],
                 "note": "Three things. That's a full day."})}}]})
+        if name == "answer":  # Ask your brain
+            q = body["messages"][-1]["content"].rsplit("Question:", 1)[-1].lower()
+            a = ("Sarah's ring size is 6." if "ring" in q else
+                 "The plumber isn't booked yet — it's waiting for your yes." if "plumber" in q else
+                 "The dentist is Thursday at 3:30 at Main St Dental." if "dentist" in q else
+                 "Sarah would love a Kindle Paperwhite." if "gift" in q or "birthday" in q else
+                 "I don't have that saved.")
+            return self._send({"choices": [{"message": {"content": json.dumps({"answer": a})}}]})
         if name == "breakdown":
             return self._send({"choices": [{"message": {"content": json.dumps({
                 "first_step": "Put the ladder by the garage", "steps": ["Get gloves and a bucket", "Start at the front"]})}}]})
@@ -176,6 +186,7 @@ def seed(db_path: str):
         (SARAH, None, False, "maybe get the plumber to look at the sink"),
         (SARAH, None, False, "we should do our taxes before the end of the month"),
         (SARAH, None, False, "The gutters are overflowing again"),
+        (SARAH, None, False, "Alex's brother is really into fly fishing now"),
     ]
     for i, (handle, chat, mine, text) in enumerate(msgs):
         r = c.post("/api/events?sync=true", headers=AUTH, json={

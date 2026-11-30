@@ -15,6 +15,13 @@ from .gate import normalize_handle
 from .models import DB, utcnow
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS person_photos (
+    key TEXT PRIMARY KEY,          -- the person's label, lowercased ("me" = you)
+    photo_key TEXT NOT NULL,       -- served at /avatars/{photo_key}.jpg (never collides with Contacts keys)
+    image BLOB NOT NULL,
+    image_hash TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS avatars (
     handle TEXT PRIMARY KEY,
     key TEXT NOT NULL,
@@ -83,8 +90,59 @@ class People:
         return self._cache
 
     def image(self, key: str) -> tuple[bytes, str] | None:
+        if key.startswith("pp-"):
+            row = self.db.one("SELECT image, image_hash FROM person_photos WHERE photo_key=?", (key,))
+            return (row["image"], row["image_hash"]) if row else None
         row = self.db.one("SELECT image, image_hash FROM avatars WHERE key=? AND image IS NOT NULL", (key,))
         return (row["image"], row["image_hash"] or "") if row else None
+
+    # ---- photos you set yourself (beat the Mac's Contacts photo) ----------------------------------
+    @staticmethod
+    def _photo_id(label: str) -> str:
+        return (label or "").strip().lower()
+
+    @staticmethod
+    def decode_jpeg(b64: str) -> bytes:
+        try:
+            img = base64.b64decode(b64, validate=True)
+        except ValueError:
+            raise ValueError("that photo isn't valid base64") from None
+        if not img[:3] == b"\xff\xd8\xff":
+            raise ValueError("photos must be JPEG")
+        if len(img) > MAX_IMAGE:
+            raise ValueError("that photo is too big (200 KB max)")
+        return img
+
+    def set_photo(self, label: str, image: bytes | None) -> None:
+        pid = self._photo_id(label)
+        if image is None:
+            self.db.execute("DELETE FROM person_photos WHERE key=?", (pid,))
+        else:
+            self.db.execute(
+                """INSERT INTO person_photos (key, photo_key, image, image_hash, updated_at) VALUES (?,?,?,?,?)
+                   ON CONFLICT(key) DO UPDATE SET image=excluded.image, image_hash=excluded.image_hash,
+                   updated_at=excluded.updated_at""",
+                (pid, "pp-" + hashlib.sha1(("photo:" + pid).encode()).hexdigest()[:16], image,
+                 hashlib.sha1(image).hexdigest(), utcnow()))
+        self._photos = None
+
+    def move_photo(self, old: str, new: str) -> None:
+        """A renamed person keeps their photo (unless the new name already has one)."""
+        o, n = self._photo_id(old), self._photo_id(new)
+        if o == n or not self.db.one("SELECT 1 FROM person_photos WHERE key=?", (o,)):
+            return
+        if not self.db.one("SELECT 1 FROM person_photos WHERE key=?", (n,)):
+            self.db.execute("UPDATE person_photos SET key=?, photo_key=? WHERE key=?",
+                            (n, "pp-" + hashlib.sha1(("photo:" + n).encode()).hexdigest()[:16], o))
+        self._photos = None
+
+    def photo_override(self, label: str | None) -> str | None:
+        if not label:
+            return None
+        if getattr(self, "_photos", None) is None:
+            self._photos = {r["key"]: r for r in self.db.all("SELECT key, photo_key, image_hash FROM person_photos")}
+        r = self._photos.get(self._photo_id(label))
+        return f"/avatars/{r['photo_key']}.jpg?v={r['image_hash'][:8]}" if r else None
 
     def avatar_url(self, handle: str | None) -> str | None:
         if not handle:
@@ -97,6 +155,8 @@ class People:
         return a["name"] if a else None
 
     def photo_for_label(self, label: str | None) -> str | None:
+        if (o := self.photo_override(label)):
+            return o
         for e in self.cfg.watch.imessage.allow:
             if e.label == label and e.handle:
                 return self.avatar_url(e.handle)
@@ -123,6 +183,7 @@ class People:
                 out.append({"key": "p-" + slug(r["person"]), "label": r["person"], "handle": None, "chat_id": None,
                             "group": False, "photo": None, "contact_name": None, "enabled": True, "mentioned": True})
         for p in out:
+            p["photo"] = self.photo_override(p["label"]) or p.get("photo")
             p.update(self._counts(p["label"]))
             p["last"] = self._last_message(p)
         out.sort(key=lambda p: (p.get("mentioned", False), -(datetime.fromisoformat(p["last"]).timestamp() if p["last"] else 0)))

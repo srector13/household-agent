@@ -15,7 +15,7 @@
           "person": "Wife",
           "items": [
             {
-              "id": "itm_001a22909de0ac596428b",
+              "id": "itm_001a22aa3999e18f1bc99",
               "title": "Kindle",
               "kind": "reminder",
               "category": "collection",
@@ -38,15 +38,16 @@
               "first_step": null,
               "steps": [],
               "notes": "👤 Wife · Sun Nov 29\nWife: “I'd love a kindle”\nhttps://example.com/k\n[ha:imessage:2]",
+              "my_notes": null,
               "origin_event_id": "imessage:2",
-              "created_at": "2026-11-29T20:40:42.250+00:00",
-              "updated_at": "2026-11-29T20:40:42.262+00:00",
+              "created_at": "2026-11-30T04:08:14.494+00:00",
+              "updated_at": "2026-11-30T04:08:14.507+00:00",
               "completed_at": null,
               "origin": {
                 "text": "I'd love a kindle",
                 "sender": "Wife",
                 "from_me": false,
-                "at": "2026-11-29T14:40:42.246144-06:00"
+                "at": "2026-11-29T22:08:14.489551-06:00"
               }
             }
           ]
@@ -63,7 +64,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a22909de037a20aad9",
+      "item_id": "itm_001a22aa399978d0bb4c0",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -78,7 +79,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a22909de0422e4524d",
+      "item_id": "itm_001a22aa3999722b62580",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,

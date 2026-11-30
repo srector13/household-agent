@@ -1,0 +1,148 @@
+"""Editing from the app: an item's title or who it's tied to, and renaming/merging people.
+
+Each change is applied to the item registry right away and, when the item already lives in Apple
+Reminders/Calendar, a Mac `update_item` is queued for the title. A create that hasn't reached the
+Mac yet is patched in place instead.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+UNSET: Any = object()
+OPEN_CREATE = ("pending", "held")
+
+
+class EditError(ValueError):
+    pass
+
+
+def pending_kind_reminder(payload: dict) -> bool:
+    return "due" in payload or "list" in payload
+
+
+class Editor:
+    def __init__(self, cfg, db, items, people, settings, quick):
+        self.cfg, self.db, self.items, self.people, self.settings, self.quick = cfg, db, items, people, settings, quick
+
+    # ---- items ------------------------------------------------------------------------------------
+    def _retitle_for(self, title: str, old: str | None, new: str | None) -> str:
+        """"Call the plumber · Alex's brother" → "Call the plumber · Nick" (only when names go in titles)."""
+        if not self.cfg.rules.person_in_title or not old:
+            return title
+        suffix = f" · {old}"
+        if not title.endswith(suffix):
+            return title
+        base = title[: -len(suffix)]
+        return f"{base} · {new}" if new and new != "Me" else base
+
+    def edit_item(self, item_id: str, *, title: str | None = None, person: Any = UNSET,
+                  notes: str | None = None, why: str = "edited in the app") -> dict[str, Any]:
+        it = self.items.get(item_id)
+        if not it:
+            raise EditError("unknown item")
+        old_title, old_person = it["title"], it.get("person")
+        new_title = (title or "").strip() or old_title
+        if len(new_title) > 300:
+            raise EditError("that title is too long")
+        new_person = old_person
+        if person is not UNSET:
+            new_person = (person or "").strip() or None
+            if title is None:
+                new_title = self._retitle_for(new_title, old_person, new_person)
+        fields: dict[str, Any] = {}
+        changes: dict[str, Any] = {}
+        state = dict(it["state"] or {})
+        if new_title != old_title:
+            fields["title"] = new_title
+            changes["title"] = new_title
+        if new_person != old_person:
+            fields["person"] = new_person
+            changes["person"] = new_person
+        if notes is not None and notes.strip() != (state.get("my_notes") or ""):
+            state["my_notes"] = notes.strip() or None
+            changes["notes"] = state["my_notes"]
+        if not changes:
+            return self.items.get(item_id)
+        if ("title" in changes or "person" in changes) and (state.get("title_fallback") or state.get("section")):
+            # What Reminders shows when it can't do sections/tags ("Nick · Lego set"). The Mac can't move a
+            # reminder to another section (column) yet, so a grouped collection item keeps its old section
+            # in Reminders; the registry, People and the app follow the new person.
+            state["title_fallback"] = (f"{new_person} · {new_title}" if new_person and new_person != "Me" else None)
+        fields["state"] = state
+        self._sync_apple(it, new_title if "title" in changes else None, changes.get("notes"), why,
+                         person=changes["person"] if "person" in changes else UNSET)
+        self.items.update(item_id, **fields)
+        self.items.log(item_id, None, "edited", {"via": "app", "changes": changes})
+        return self.items.get(item_id)
+
+    def _sync_apple(self, it: dict, title: str | None, notes: str | None, why: str, person: Any = UNSET) -> None:
+        if title is None and notes is None and person is UNSET:
+            return
+        pending = self.db.one(f"""SELECT command_id, payload FROM commands WHERE item_id=? AND status IN
+                                  ({','.join('?' * len(OPEN_CREATE))}) AND op IN ('create_reminder','create_event')
+                                  ORDER BY created_at DESC LIMIT 1""", (it["item_id"], *OPEN_CREATE))
+        if pending:  # not in Apple yet: change what will be created
+            import json
+            p = pending["payload"] if isinstance(pending["payload"], dict) else json.loads(pending["payload"])
+            if title is not None:
+                p["title"] = title
+            if person is not UNSET and pending_kind_reminder(p):
+                # Not created yet, so it can still go to the right person's section/#tag (and list).
+                from .planner import _organize
+                who = person if person and person != "Me" else None
+                col = self.cfg.collection(it.get("collection")) if it.get("collection") else None
+                if col and "{person}" in col.list:
+                    p["list"] = col.list.format(person=person or "Me")
+                p = _organize(self.cfg, p, who, section=bool(p.get("section")) or bool(col and col.group_by_person and who))
+            elif title is not None and p.get("title_fallback") and it.get("person"):
+                p["title_fallback"] = f"{it['person']} · {title}"
+            if notes:
+                p["notes"] = (p.get("notes") or "") + f"\n📝 {notes}"
+            self.db.update_command(pending["command_id"], payload=json.dumps(p))
+            return
+        if title is None and notes is None:
+            return  # only the person changed: that lives in the registry (and the title suffix, if any)
+        if not it.get("apple_item_id") or it["status"] in ("cancelled", "undone", "rejected", "deleted", "failed"):
+            return  # nothing in Apple to change
+        changes = {"title": title} if title is not None else {}
+        self.quick._queue(it, "update_item", {"changes": changes, "notes_append": f"📝 {notes}" if notes else None},
+                          "update", {"previous": {"title": it["title"]}, "why": why, "title": title or it["title"],
+                                     "applied": True})
+
+    # ---- people -----------------------------------------------------------------------------------
+    def rename_person(self, key: str, to: str) -> dict[str, Any]:
+        """Re-tie everything about one person to another name ("Alex's brother" → "Nick"). Merging into
+        someone who already exists is the point; a watched person's allowlist label is renamed too."""
+        to = (to or "").strip()
+        if not to:
+            raise EditError("give a name")
+        if len(to) > 80:
+            raise EditError("that name is too long")
+        p = self.people.find(key)
+        if not p:
+            raise EditError("unknown person")
+        old = p["label"]
+        if old != to:
+            for row in self.db.all("SELECT item_id FROM items WHERE person=?", (old,)):
+                self.edit_item(row["item_id"], person=to, why=f"renamed {old} → {to}")
+            if p.get("handle") or p.get("chat_id"):
+                rows = [e.model_dump(mode="json") for e in self.cfg.watch.imessage.allow]
+                for r in rows:
+                    if (p.get("handle") and r.get("handle") == p["handle"]) or (p.get("chat_id") and r.get("chat_id") == p["chat_id"]):
+                        r["label"] = to
+                self.settings.update({"watch": {"imessage": {"allow": rows}}})
+            self.people.move_photo(old, to)
+            self.people._cache = None
+        return self.person_named(to)
+
+    def person_named(self, label: str) -> dict[str, Any]:
+        low = label.strip().lower()
+        if low in ("me", "myself"):
+            me = self.db.kv_get("me", {}) or {}
+            return {"key": "me", "label": "Me", "handle": None, "group": False,
+                    "photo": self.people.photo_override("me"), "contact_name": me.get("name"), "mentioned": False,
+                    "last": None, "promises": 0, "waiting": 0, "gifts": 0, "facts": 0, "todos": 0}
+        for r in self.people.roster():
+            if r["label"].strip().lower() == low:
+                return r
+        raise EditError("unknown person")

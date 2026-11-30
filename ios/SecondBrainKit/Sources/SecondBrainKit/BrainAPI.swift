@@ -198,7 +198,12 @@ public final class BrainAPI: @unchecked Sendable {
     // MARK: actions
 
     @discardableResult
-    public func capture(_ text: String) async throws -> ActionReply { try await send("POST", "/api/capture", json: ["text": .string(text)]) }
+    /// `via: "share"` marks it as shared from another app (share sheet).
+    public func capture(_ text: String, via: String? = nil) async throws -> ActionReply {
+        var o: [String: JSONValue] = ["text": .string(text)]
+        if let via { o["via"] = .string(via) }
+        return try await send("POST", "/api/capture", json: .object(o))
+    }
 
     @discardableResult
     public func setDone(_ itemId: String, _ done: Bool = true) async throws -> ActionReply {
@@ -294,6 +299,52 @@ public final class BrainAPI: @unchecked Sendable {
         }
         return try await send("POST", "/api/v1/review/approve",
                               json: .object(["event_id": .string(eventId), "edits": .object(e)]))
+    }
+
+    // MARK: editing
+
+    public func item(_ id: String) async throws -> Item {
+        try await get("/api/v1/items/" + Self.seg(id), as: ItemReply.self).item
+    }
+
+    /// Change a title, who it's tied to (`clearPerson` unties it), or add a note. Omitted = unchanged.
+    public func editItem(_ id: String, title: String? = nil, person: String? = nil, clearPerson: Bool = false,
+                         notes: String? = nil) async throws -> Item {
+        var o: [String: JSONValue] = [:]
+        if let title { o["title"] = .string(title) }
+        if clearPerson { o["person"] = .null } else if let person { o["person"] = .string(person) }
+        if let notes { o["notes"] = .string(notes) }
+        return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: .object(o), as: ItemReply.self).item
+    }
+
+    /// Re-tie everything about a person to another name ("Alex's brother" → "Nick"); merging is fine.
+    public func renamePerson(_ key: String, to: String) async throws -> Person {
+        try await send("POST", "/api/v1/people/\(Self.seg(key))/rename", json: .object(["to": .string(to)]),
+                       as: PersonReply.self).person
+    }
+
+    /// A JPEG (≤ 200 KB) that beats the Contacts photo; nil removes it.
+    public func setPersonPhoto(_ key: String, photo: Data?) async throws -> Person {
+        if let photo {
+            return try await send("POST", "/api/v1/people/\(Self.seg(key))/photo",
+                                  json: .object(["photo": .string(photo.base64EncodedString())]), as: PersonReply.self).person
+        }
+        return try await send("DELETE", "/api/v1/people/\(Self.seg(key))/photo", as: PersonReply.self).person
+    }
+
+    public func me() async throws -> Profile { try await get("/api/v1/me") }
+
+    public func setMe(name: String? = nil, photo: Data? = nil, removePhoto: Bool = false) async throws -> Profile {
+        var o: [String: JSONValue] = [:]
+        if let name { o["name"] = .string(name) }
+        if let photo { o["photo"] = .string(photo.base64EncodedString()) }
+        if removePhoto { o["remove_photo"] = .bool(true) }
+        return try await send("POST", "/api/v1/me", json: .object(o))
+    }
+
+    /// Ask your brain: a short answer from what's saved, and where it came from.
+    public func ask(_ question: String) async throws -> AskAnswer {
+        try await send("POST", "/api/v1/ask", json: .object(["question": .string(question)]))
     }
 
     // MARK: Apple push

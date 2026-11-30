@@ -1,5 +1,5 @@
 {
-  "version": "0.14.0",
+  "version": "0.15.0",
   "health": {
     "agent": {
       "online": false,
@@ -131,18 +131,18 @@
   "alerts": [],
   "commands": [
     {
-      "command_id": "cmd_001a22909de1cd9dd1cff9624",
+      "command_id": "cmd_001a22aa399b1fdccbf612152",
       "op": "create_reminder",
       "status": "held",
       "title": "Maybe paint the fence",
       "sender": "Wife",
-      "created_at": "2026-11-29T20:40:42.268+00:00"
+      "created_at": "2026-11-30T04:08:14.513+00:00"
     }
   ],
   "last_backup": null,
   "db": {
-    "path": "/tmp/pytest-of-root/pytest-133/test_every_screen0/brain.db",
-    "size_bytes": 1083568,
+    "path": "/tmp/pytest-of-root/pytest-142/test_every_screen0/brain.db",
+    "size_bytes": 1100048,
     "counts": {
       "events": 3,
       "trace": 24,
