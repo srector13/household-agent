@@ -60,6 +60,7 @@ class Editor:
         if new_title != old_title:
             fields["title"] = new_title
             changes["title"] = new_title
+            state.pop("short_title", None)   # a new title gets a new short one
         if new_person != old_person:
             fields["person"] = new_person
             changes["person"] = new_person

@@ -35,12 +35,13 @@ def _hhmm(s: str | None) -> time | None:
 
 
 class Timeline:
-    def __init__(self, cfg: Config, db: DB, items, external, people):
+    def __init__(self, cfg: Config, db: DB, items, external, people, shorts=None):
         self.cfg = cfg
         self.db = db
         self.items = items
         self.external = external
         self.people = people
+        self.shorts = shorts   # short.ShortTitles: one-line titles for the Lock Screen widgets
 
     # ---- people ----------------------------------------------------------------------------------
     def _people_index(self) -> dict[str, dict[str, Any]]:
@@ -63,7 +64,8 @@ class Timeline:
         base = {"id": "", "kind": "reminder", "title": "", "at": None, "start": None, "end": None, "due": None,
                 "due_time": None, "all_day": False, "done": False, "late": False, "carried": False, "past": False,
                 "ours": False, "item_id": None, "apple_id": None, "color": None, "calendar": None,
-                "location": None, "category": None, "person": None, "origin_event_id": None, "source_at": None}
+                "location": None, "category": None, "person": None, "origin_event_id": None, "source_at": None,
+                "short_title": None}
         base.update(kw)
         return base
 
@@ -95,7 +97,8 @@ class Timeline:
             common = dict(id=f"item:{it['item_id']}", title=it["title"], ours=True, item_id=it["item_id"],
                           apple_id=it.get("apple_item_id"), location=st.get("location"),
                           category=it.get("category") or ("event" if it["kind"] == "event" else "todo"),
-                          person=person, origin_event_id=it.get("origin_event_id"))
+                          person=person, origin_event_id=it.get("origin_event_id"),
+                          short_title=st.get("short_title"))
             done = it["status"] == "completed"
             if it["kind"] == "event":
                 s, e = _dt(st.get("start"), tz), _dt(st.get("end"), tz)
@@ -178,6 +181,10 @@ class Timeline:
         people = self._people_index() if people is None else people
         rows = self._ours(day, today, now, people) + self._theirs(day, today, now)
         times = self._source_times({r["origin_event_id"] for r in rows if r["origin_event_id"]})
+        if self.shorts is not None:
+            cache = self.shorts.cache()
+            for r in rows:
+                r["short_title"] = r["short_title"] or self.shorts.for_item(r["title"], None, cache)
         for r in rows:
             r["source_at"] = times.get(r["origin_event_id"]) if r["origin_event_id"] else None
         all_day = sorted((r for r in rows if r["kind"] == "event" and r["all_day"]), key=lambda r: r["title"].lower())
@@ -231,6 +238,10 @@ class Timeline:
         todos = [e for e in open_ if e["kind"] == "reminder" and e not in schedule]
         seen = {e["id"] for e in todos}
         todos += [e for e in self._undated(people) if e["id"] not in seen]
+        if self.shorts is not None:
+            cache = self.shorts.cache()
+            for e in todos:
+                e["short_title"] = e["short_title"] or self.shorts.for_item(e["title"], None, cache)
         # overdue first, then promises, then the rest as they came
         todos.sort(key=lambda e: (0 if e["late"] else 1, 0 if e["category"] == "promise" else 1))
         nxt = next((e for e in schedule if e["kind"] == "event" or (e["at"] or "") >= now.isoformat()), None)

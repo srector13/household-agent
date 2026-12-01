@@ -77,6 +77,8 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     push = Push(cfg, db, sender=push_sender, apns_sender=apns_sender)
     alerter.push = pipeline.push = daily.push = push
     external = External(cfg, db)
+    from .short import ShortTitles
+    shorts = ShortTitles(cfg, db, external, llm)
     daily.external = pipeline.external = external
     people = People(cfg, db)
 
@@ -154,6 +156,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
                 asyncio.create_task(run_every(600, lambda: backup_if_due(cfg, db), name="backup")),
                 asyncio.create_task(run_every(60, daily.tick, name="daily")),
                 asyncio.create_task(run_every(60, weekly.tick, name="weekly")),
+                asyncio.create_task(run_every(60, shorts.run, name="short-titles")),
             ]
             start_mail()
             focus.resume()
@@ -166,6 +169,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     app = FastAPI(title="Second Brain", version=__version__, lifespan=lifespan)
     app.state.cfg, app.state.db, app.state.pipeline, app.state.queue = cfg, db, pipeline, queue
     app.state.health, app.state.settings, app.state.daily, app.state.push = health, settings, daily, push
+    app.state.shorts = shorts
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     env = templates.env
@@ -498,7 +502,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
 
     app.include_router(build_router(
         cfg=cfg, db=db, pipeline=pipeline, daily=daily, health=health, queue=queue, external=external,
-        people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push,
+        people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push, shorts=shorts,
         dash_auth=dash_auth, badge_count=badge_count, wake=queue.wake, bus=bus))
 
     @app.post("/api/weekly/finish", dependencies=[Depends(dash_auth)])

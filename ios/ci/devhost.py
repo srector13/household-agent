@@ -135,6 +135,14 @@ class FakeModel(BaseHTTPRequestHandler):
             notes = body["messages"][-1]["content"].split("Question:", 1)[0].splitlines()
             used = [int(l[1:l.index("]")]) for l in notes if key and l.startswith("[") and key in l.lower()][:2]
             return self._send({"choices": [{"message": {"content": json.dumps({"answer": a, "used": used})}}]})
+        if name == "short_titles":  # Lock Screen titles: keep the last few words
+            lines = [l for l in body["messages"][-1]["content"].splitlines() if ". " in l]
+            out = []
+            for l in lines:
+                n, _, t = l.partition(". ")
+                words = t.split(" · ")[0].split()
+                out.append({"n": int(n), "short": " ".join(words[-3:])[:20]})
+            return self._send({"choices": [{"message": {"content": json.dumps({"titles": out})}}]})
         if name == "breakdown":
             return self._send({"choices": [{"message": {"content": json.dumps({
                 "first_step": "Put the ladder by the garage", "steps": ["Get gloves and a bucket", "Start at the front"]})}}]})

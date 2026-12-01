@@ -318,6 +318,12 @@ public final class BrainAPI: @unchecked Sendable {
     }
 
     /// Make a reminder repeat, or stop it (nil). A reminder without a date gets today.
+    /// Your own Lock Screen title (nil or "" = let the model write one).
+    public func setShortTitle(_ id: String, _ text: String?) async throws -> Item {
+        let body: JSONValue = .object(["short_title": text.map { JSONValue.string($0) } ?? .null])
+        return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: body, as: ItemReply.self).item
+    }
+
     public func setRepeat(_ id: String, _ rule: RepeatRule?) async throws -> Item {
         let r: JSONValue = rule.map { .object(["freq": .string($0.freq), "interval": .number(Double($0.interval))]) } ?? .null
         return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: .object(["repeat": r]), as: ItemReply.self).item

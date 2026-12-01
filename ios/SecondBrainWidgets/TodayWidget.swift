@@ -294,6 +294,7 @@ private struct SetupView: View {
 
 /// A schedule line: time on the left, a bar in the calendar's color, the title.
 private struct ScheduleRow: View {
+    @Environment(\.widgetFamily) private var family
     let e: TLEntry
     var compact = false
 
@@ -306,7 +307,7 @@ private struct ScheduleRow: View {
             RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4).frame(maxHeight: compact ? 18 : 30)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 3) {
-                    Text(e.title).font(.subheadline.weight(e.isEvent ? .semibold : .regular)).lineLimit(1)
+                    Text(e.title(for: family)).font(.subheadline.weight(e.isEvent ? .semibold : .regular)).lineLimit(1)
                     if e.ours { Image(systemName: "sparkle").font(.system(size: 8, weight: .bold)).foregroundStyle(c) }
                 }
                 if !compact, let sub = e.widgetSubtitle {
@@ -320,6 +321,7 @@ private struct ScheduleRow: View {
 
 /// A to-do line with a circle you can tick from the Home Screen.
 private struct TodoRow: View {
+    @Environment(\.widgetFamily) private var family
     let e: TLEntry
     let connection: String?
     var showMeta = true
@@ -339,7 +341,7 @@ private struct TodoRow: View {
             }
             .widgetAccentable()
             VStack(alignment: .leading, spacing: 0) {
-                Text(e.title).font(.subheadline).lineLimit(1)
+                Text(e.title(for: family)).font(.subheadline).lineLimit(1)
                 if showMeta, let m = e.todoMeta {
                     Text(m).font(.caption2).foregroundStyle(e.late ? Color.red : .secondary).lineLimit(1)
                 }
@@ -378,6 +380,7 @@ private struct Chip: View {
 
 /// The next thing, big: title, countdown, where.
 private struct NextCard: View {
+    @Environment(\.widgetFamily) private var family
     let e: TLEntry?
     let now: Date
     var large = false
@@ -387,7 +390,7 @@ private struct NextCard: View {
             let c = Color(widgetHex: e.color) ?? .blue
             VStack(alignment: .leading, spacing: 3) {
                 countdown(e).font(.caption.weight(.bold)).foregroundStyle(c).widgetAccentable()
-                Text(e.title).font(large ? .title3.weight(.bold) : .headline).lineLimit(2)
+                Text(e.title(for: family)).font(large ? .title3.weight(.bold) : .headline).lineLimit(2)
                 if let sub = e.widgetSubtitle { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
         } else {
@@ -446,7 +449,7 @@ struct TodayWidgetView: View {
     @ViewBuilder
     private var inline: some View {
         if let n = data?.next, let t = n.widgetTime {
-            Text("\(t) \(n.title)")
+            Text("\(t) \(n.lockTitle)")
         } else {
             Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s") left")
         }
@@ -467,10 +470,10 @@ struct TodayWidgetView: View {
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
             if let n = data?.next {
-                Text((n.widgetTime.map { $0 + " " } ?? "") + n.title).font(.headline).lineLimit(1).widgetAccentable()
+                Text((n.widgetTime.map { $0 + " " } ?? "") + n.lockTitle).font(.headline).lineLimit(1).widgetAccentable()
             }
             ForEach(todos.prefix(data?.next == nil ? 3 : 2)) { e in
-                Label(e.title, systemImage: "circle").font(.caption).lineLimit(1)
+                Label(e.lockTitle, systemImage: "circle").font(.caption).lineLimit(1)
             }
             if data?.next == nil && todos.isEmpty { Text("All clear").font(.headline) }
         }
@@ -617,7 +620,7 @@ struct TodosWidgetView: View {
         } else if family == .accessoryRectangular {
             VStack(alignment: .leading, spacing: 1) {
                 Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s")").font(.headline).widgetAccentable()
-                ForEach(todos.prefix(2)) { e in Label(e.title, systemImage: "circle").font(.caption).lineLimit(1) }
+                ForEach(todos.prefix(2)) { e in Label(e.lockTitle, systemImage: "circle").font(.caption).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
@@ -721,6 +724,16 @@ extension WidgetFamily {
         if #available(iOS 27.0, *) { return self == .systemExtraLargePortrait }
         #endif
         return false
+    }
+}
+
+extension SecondBrainKit.TimelineEntry {
+    /// The Lock Screen's one-line title (the model's short version, or yours from Edit).
+    var lockTitle: String { shortTitle ?? title }
+
+    /// Short where space is tight (Lock Screen, small widget); the full title elsewhere.
+    func title(for family: WidgetFamily) -> String {
+        family.isAccessory || family == .systemSmall ? lockTitle : title
     }
 }
 

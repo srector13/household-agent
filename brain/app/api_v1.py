@@ -64,6 +64,7 @@ class ItemPatch(BaseModel):
     person: str | None = Field(None, max_length=80)
     notes: str | None = Field(None, max_length=2000)
     repeat: dict | None = None          # {"freq", "interval"}; explicit null = stop repeating
+    short_title: str | None = Field(None, max_length=40)   # for the Lock Screen widgets; ""/null = automatic
 
 
 class StepsBody(BaseModel):
@@ -155,7 +156,7 @@ def _plain(v: Any) -> Any:
     return json.loads(json.dumps(v, default=str))
 
 
-def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, weekly, focus, quick,
+def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, weekly, focus, quick, shorts=None,
                  settings, push, dash_auth: Callable, badge_count: Callable[[], int],
                  wake: Callable | None = None, bus=None) -> APIRouter:
     r = APIRouter(prefix="/api/v1", dependencies=[Depends(dash_auth)])
@@ -164,7 +165,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         from . import mail
         return mail.check_account(acct)
     items = pipeline.items
-    timeline_builder = Timeline(cfg, db, items, external, people)
+    timeline_builder = Timeline(cfg, db, items, external, people, shorts)
 
     def collection_label(key: str | None) -> str | None:
         if not key:
@@ -192,6 +193,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             "first_step": st.get("first_step"), "steps": st.get("steps") or [],
             "steps_done": st.get("steps_done") or [], "repeat": st.get("repeat"),
             "notes": st.get("notes"), "my_notes": st.get("my_notes"),
+            "short_title": shorts.for_item(it["title"], st) if shorts else st.get("short_title"),
+            "short_title_mine": bool(st.get("short_title")),
             "origin_event_id": it.get("origin_event_id"),
             "created_at": it.get("created_at"), "updated_at": it.get("updated_at"),
             "completed_at": it.get("completed_at"),
@@ -510,6 +513,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             it = editor.edit_item(item_id, title=body.title, notes=body.notes,
                                   person=body.person if "person" in sent else UNSET,
                                   repeat=body.repeat if "repeat" in sent else UNSET)
+            if "short_title" in sent:   # yours wins over the generated one; empty = back to automatic
+                st = dict(it["state"] or {})
+                st["short_title"] = " ".join((body.short_title or "").split()) or None
+                items.update(item_id, state=st)
+                it = items.get(item_id)
         except EditError as e:
             raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
         if wake:

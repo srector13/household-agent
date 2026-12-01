@@ -340,6 +340,7 @@ password, when one is set); no Origin header is needed. Read-only screens:
 | `POST /api/capture` | `{text, via?: "share"}` — shared text is marked "Shared from iPhone" |
 | `PATCH /api/v1/items/{id}` `repeat` | `{"repeat": {"freq": "daily"\|"weekly"\|"monthly"\|"yearly", "interval": 1–99}}` or `{"repeat": null}` — reminders only (400 otherwise); a reminder without a date gets today. Marking a repeating reminder done moves it to its next date (skipping ahead if late) and it stays open; Reminders advances the same reminder |
 | `POST /api/v1/items/{id}/steps` | `{"toggle": i}` \| `{"add": "text"}` \| `{"remove": i}` \| `{"set": ["…"]}` → `{item}`; items carry `steps` and `steps_done` (indices). Brain only; finishing every step doesn't finish the task |
+| short titles | timeline/widget entries and items carry `short_title` (≤ ~21 chars for the Lock Screen; null = the title fits). The brain's model writes them in batches every minute for long titles (open items and your own reminders/events), cached by title. `PATCH /api/v1/items/{id}` `{short_title}` sets yours (""/null = automatic); items also have `short_title_mine`. A new title clears yours |
 | `GET /api/v1/widget` | the Home Screen widgets: `next`, the rest of today's `schedule` (events + timed reminders), `todos` (overdue, untimed today and undated, overdue first), `all_day`, `counts` {schedule, todos, overdue, done_today}; entries have the timeline's entry shape |
 | `GET /api/v1/sources` | calendars and reminder lists, and which are shown on Today |
 

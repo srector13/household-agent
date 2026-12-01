@@ -18,6 +18,7 @@ struct ItemEditSheet: View {
     @State private var hasTime = false
     @State private var when = Date()
     @State private var repeatKey = "never"
+    @State private var short = ""
     @State private var people: [String] = []
     @State private var busy = false
     @State private var error: String?
@@ -26,10 +27,22 @@ struct ItemEditSheet: View {
         NavigationStack {
             Form {
                 if let item {
-                    Section("Title") {
+                    Section {
                         TextField("Title", text: $title, axis: .vertical)
                             .font(.body.weight(.medium))
                             .accessibilityIdentifier("edit-title")
+                    } header: {
+                        Text("Title")
+                    }
+                    Section {
+                        TextField(item.shortTitleMine == true ? "Lock Screen title" : (item.shortTitle ?? "Fits as it is"),
+                                  text: $short)
+                            .accessibilityIdentifier("edit-short-title")
+                    } header: {
+                        Text("Lock Screen title")
+                    } footer: {
+                        Text(short.count > 21 ? "\(short.count) characters — about 21 fit on a Lock Screen line."
+                             : "What the Lock Screen widget shows. Leave it empty and your model writes one when the title is too long.")
                     }
                     if item.kind == "event" {
                         Section("When") {
@@ -109,6 +122,7 @@ struct ItemEditSheet: View {
             person = i.person
             notes = i.myNotes ?? ""
             repeatKey = RepeatChoice.key(for: i.repeatRule)
+            short = i.shortTitleMine == true ? (i.shortTitle ?? "") : ""
             if i.kind == "event" {
                 when = BrainDate.parse(i.start) ?? Date()
             } else if let d = BrainDate.day(i.due) {
@@ -133,7 +147,11 @@ struct ItemEditSheet: View {
         let move = dateChange(item)
         let newRepeat = RepeatChoice.find(repeatKey).rule
         let repeatChanged = item.isReminder && item.collection == nil && newRepeat != item.repeatRule
-        guard t != nil || personChanged || n != nil || move != nil || repeatChanged else { dismiss(); return }
+        let newShort = short.trimmingCharacters(in: .whitespaces)
+        let oldShort = item.shortTitleMine == true ? (item.shortTitle ?? "") : ""
+        // A new title clears the old short one on the brain, so a short title you typed is sent again.
+        let shortChanged = newShort != oldShort || (t != nil && !newShort.isEmpty)
+        guard t != nil || personChanged || n != nil || move != nil || repeatChanged || shortChanged else { dismiss(); return }
         busy = true
         let p = person
         let ok = await app.run("Saved") {
@@ -146,6 +164,9 @@ struct ItemEditSheet: View {
             }
             if repeatChanged {
                 _ = try await $0.setRepeat(item.id, newRepeat)
+            }
+            if shortChanged {
+                _ = try await $0.setShortTitle(item.id, newShort.isEmpty ? nil : newShort)
             }
         }
         busy = false

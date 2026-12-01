@@ -100,6 +100,14 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(try BrainAPI.decoder.decode(RepeatRule.self, from: Data(old.utf8)).interval, 1)
     }
 
+    func testShortTitles() throws {
+        let json = ##"{"id":"item:1","kind":"reminder","title":"Check rattling noise in the car","short_title":"Car rattling noise"}"##
+        let e = try BrainAPI.decoder.decode(TimelineEntry.self, from: Data(json.utf8))
+        XCTAssertEqual(e.shortTitle, "Car rattling noise")
+        let old = try BrainAPI.decoder.decode(TimelineEntry.self, from: Data(##"{"id":"x","title":"Milk"}"##.utf8))
+        XCTAssertNil(old.shortTitle)
+    }
+
     func testWidget() throws {
         let w: WidgetData = try fixture("widget")
         XCTAssertFalse(w.todos.isEmpty)

@@ -31,6 +31,9 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     public var notes: String?
     /// Your own note on it (from Edit), separate from the notes Second Brain wrote.
     public var myNotes: String?
+    /// The Lock Screen title: yours (from Edit) or the generated one; nil = the title fits.
+    public var shortTitle: String?
+    public var shortTitleMine: Bool?
     /// How it repeats (reminders only); nil = doesn't repeat.
     public var repeatRule: RepeatRule?
     /// Which `steps` are ticked off (indices). Older brains don't send it.
@@ -89,7 +92,7 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, kind, category, collection, collectionLabel = "collection_label", person
         case status, due, dueTime = "due_time", start, end, allDay = "all_day", location, list, section
-        case tags, url, firstStep = "first_step", steps, notes, myNotes = "my_notes", originEventId = "origin_event_id"
+        case tags, url, firstStep = "first_step", steps, notes, myNotes = "my_notes", shortTitle = "short_title", shortTitleMine = "short_title_mine", originEventId = "origin_event_id"
         case repeatRule = "repeat", stepsDoneRaw = "steps_done"
         case createdAt = "created_at", updatedAt = "updated_at", completedAt = "completed_at", origin
         case log, why
@@ -1013,11 +1016,13 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
     public var person: PersonRef?
     public var originEventId: String?
     public var sourceAt: String?
+    /// A one-line title for the Lock Screen widgets (nil = the title fits).
+    public var shortTitle: String?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, title, at, start, end, due, dueTime = "due_time", allDay = "all_day", done, late, carried, past
         case ours, itemId = "item_id", appleId = "apple_id", color, calendar, location, category, person
-        case originEventId = "origin_event_id", sourceAt = "source_at"
+        case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title"
     }
 
     public init(id: String, kind: String, title: String, at: String? = nil, start: String? = nil, end: String? = nil,
@@ -1076,6 +1081,7 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
         person = try c.decodeIfPresent(PersonRef.self, forKey: .person)
         originEventId = try c.decodeIfPresent(String.self, forKey: .originEventId)
         sourceAt = try c.decodeIfPresent(String.self, forKey: .sourceAt)
+        shortTitle = try c.decodeIfPresent(String.self, forKey: .shortTitle)
     }
 
     public var isEvent: Bool { kind == "event" }
