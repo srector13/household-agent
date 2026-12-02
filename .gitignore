@@ -11,6 +11,9 @@ mac-agent/.build/
 .DS_Store
 .env
 
+# Windows app build output
+windows/target/
+
 # iOS CI outputs
 dd/
 dd-sim/
