@@ -1,0 +1,31 @@
+// Colors from the Windows mockups (scratchpad gen/win.py): Fluent light / dark, no purple.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> mica: dark ? #202020 : #EFF3F7;
+    out property <color> layer: dark ? #272727 : #F9F9F9;
+    out property <color> card: dark ? #2D2D2D : #FFFFFF;
+    out property <color> border: dark ? #FFFFFF12 : #E5E5E5;
+    out property <color> text: dark ? #FFFFFF : #1A1A1A;
+    out property <color> sub: dark ? #C8C8C8 : #5D5D5D;
+    out property <color> faint: dark ? #9A9A9A : #8A8A8A;
+    out property <color> accent: dark ? #60CDFF : #005FB8;
+    out property <color> on-accent: dark ? #000000 : #FFFFFF;
+    out property <color> sel: dark ? #FFFFFF0F : #0000000E;
+    out property <color> hover: dark ? #FFFFFF0A : #00000008;
+    out property <color> ctl: dark ? #353535 : #FBFBFB;
+    out property <color> line: dark ? #FFFFFF14 : #EAEAEA;
+    out property <color> green-bg: dark ? #6CCB5F29 : #E5F4E7;
+    out property <color> green: dark ? #6CCB5F : #107C10;
+    out property <color> orange-bg: dark ? #FCE1001A : #FFF4CE;
+    out property <color> orange-border: dark ? #FCE10033 : #F3D98A;
+    out property <color> orange: dark ? #FCB04A : #9D5D00;
+    out property <color> input: dark ? #1F1F1F : #FFFFFF;
+    out property <color> red: #C42B1C;
+    out property <color> teal: dark ? #4CC2C4 : #0E8C96;
+    out property <color> flyout: dark ? #2B2B2B : #F9F9F9;
+    out property <color> flyout-foot: dark ? #202020 : #F0F0F0;
+    // Segoe Fluent Icons (Windows 11)
+    in-out property <string> icon-font: "Segoe Fluent Icons";
+}

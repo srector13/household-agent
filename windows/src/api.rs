@@ -1,0 +1,284 @@
+//! Talks to the brain's HTTP API — the same endpoints and bodies as ios/SecondBrainKit/BrainAPI.swift.
+
+use std::time::Duration;
+
+use anyhow::{Result, anyhow};
+use base64::Engine;
+use reqwest::{Client, Method, StatusCode};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::conn::ServerConfig;
+use crate::models::*;
+
+#[derive(Clone)]
+pub struct Api {
+    cfg: ServerConfig,
+    http: Client,
+}
+
+/// Encodes one path segment (event ids contain ":" and maybe "/").
+pub fn seg(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        let c = b as char;
+        if c.is_ascii_alphanumeric() || "-._~:@!$&'()*+,;=".contains(c) {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn query(pairs: &[(&str, Option<&str>)]) -> String {
+    let mut parts: Vec<String> = pairs
+        .iter()
+        .filter_map(|(k, v)| v.map(|v| format!("{k}={}", seg(v).replace('&', "%26").replace('=', "%3D").replace('+', "%2B"))))
+        .collect();
+    parts.sort();
+    if parts.is_empty() { String::new() } else { format!("?{}", parts.join("&")) }
+}
+
+impl Api {
+    pub fn new(cfg: ServerConfig) -> Self {
+        let http = Client::builder()
+            .timeout(Duration::from_secs(20))
+            .connect_timeout(Duration::from_secs(8))
+            .user_agent(concat!("SecondBrain-Windows/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .unwrap_or_default();
+        Api { cfg, http }
+    }
+
+    pub fn config(&self) -> &ServerConfig {
+        &self.cfg
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{}", self.cfg.base_url.trim_end_matches('/'), path)
+    }
+
+    async fn call(&self, method: Method, path: &str, body: Option<Value>) -> Result<Vec<u8>> {
+        let mut req = self
+            .http
+            .request(method.clone(), self.url(path))
+            .header("X-Requested-With", "fetch")
+            .header("Accept", "application/json");
+        if let Some(pw) = &self.cfg.password {
+            let token = base64::engine::general_purpose::STANDARD.encode(format!("app:{pw}"));
+            req = req.header("Authorization", format!("Basic {token}"));
+        }
+        if method != Method::GET {
+            req = req.json(&body.unwrap_or_else(|| json!({})));
+        }
+        let resp = req.send().await.map_err(|e| anyhow!(describe(&e)))?;
+        let status = resp.status();
+        let bytes = resp.bytes().await.map_err(|e| anyhow!(describe(&e)))?.to_vec();
+        if status == StatusCode::UNAUTHORIZED {
+            return Err(anyhow!("Wrong password for this brain."));
+        }
+        let obj: Option<Value> = serde_json::from_slice(&bytes).ok();
+        if !status.is_success() {
+            return Err(anyhow!(message(obj.as_ref()).unwrap_or_else(|| format!("The brain said {}.", status.as_u16()))));
+        }
+        // Action endpoints answer 200 with {"ok": false, "error": …} in a few places.
+        if let Some(Value::Object(o)) = &obj
+            && o.get("ok") == Some(&Value::Bool(false)) {
+                return Err(anyhow!(o.get("error").and_then(|e| e.as_str()).unwrap_or("That didn't work.").to_string()));
+            }
+        Ok(bytes)
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let b = self.call(Method::GET, path, None).await?;
+        decode(&b)
+    }
+
+    async fn send<T: DeserializeOwned>(&self, method: Method, path: &str, body: Value) -> Result<T> {
+        let b = self.call(method, path, Some(body)).await?;
+        decode(&b)
+    }
+
+    async fn post(&self, path: &str, body: Value) -> Result<ActionReply> {
+        self.send(Method::POST, path, body).await
+    }
+
+    /// Raw JSON text of a GET, for the offline copy.
+    pub async fn get_raw(&self, path: &str) -> Result<String> {
+        let b = self.call(Method::GET, path, None).await?;
+        Ok(String::from_utf8_lossy(&b).into_owned())
+    }
+
+    // ---- screens ------------------------------------------------------------------------------
+    pub async fn info(&self) -> Result<Info> {
+        self.get("/api/v1/info").await
+    }
+    pub fn timeline_path(day: Option<&str>) -> String {
+        format!("/api/v1/timeline{}", query(&[("day", day)]))
+    }
+    pub fn items_path(tab: &str) -> String {
+        format!("/api/v1/items{}", query(&[("tab", Some(tab))]))
+    }
+    pub async fn today_plan(&self) -> Result<TodayPlan> {
+        self.get("/api/v1/today").await
+    }
+    pub async fn notifications(&self, after: i64) -> Result<NotificationFeed> {
+        self.get(&format!("/api/v1/notifications?after={after}")).await
+    }
+    pub async fn item(&self, id: &str) -> Result<Item> {
+        // GET /api/v1/items/{id} answers {"item": …}
+        let v: Value = self.get(&format!("/api/v1/items/{}", seg(id))).await?;
+        item_from(v)
+    }
+
+    // ---- actions (same endpoints as the iPhone) -----------------------------------------------
+    pub async fn capture(&self, text: &str) -> Result<ActionReply> {
+        self.post("/api/capture", json!({"text": text})).await
+    }
+    pub async fn set_done(&self, item_id: &str, done: bool) -> Result<ActionReply> {
+        self.post(&format!("/api/items/{}/done", seg(item_id)), json!({"done": done})).await
+    }
+    pub async fn apple_done(&self, apple_id: &str, done: bool) -> Result<ActionReply> {
+        self.post(&format!("/api/v1/apple/{}/done", seg(apple_id)), json!({"done": done})).await
+    }
+    pub async fn snooze_options(&self, item_id: &str) -> Result<SnoozeOptions> {
+        self.get(&format!("/api/items/{}/snooze-options", seg(item_id))).await
+    }
+    pub async fn snooze(&self, item_id: &str, key: &str) -> Result<ActionReply> {
+        self.post(&format!("/api/items/{}/snooze", seg(item_id)), json!({"key": key})).await
+    }
+    /// Reminders: `due` YYYY-MM-DD + optional `due_time` HH:MM; None due removes the date.
+    pub async fn reschedule(&self, item_id: &str, due: Option<&str>, due_time: Option<&str>) -> Result<ActionReply> {
+        self.post(&format!("/api/items/{}/reschedule", seg(item_id)), json!({"due": due, "due_time": due_time, "start": null}))
+            .await
+    }
+    /// Events: `start` local ISO "YYYY-MM-DDTHH:MM".
+    pub async fn reschedule_event(&self, item_id: &str, start: &str) -> Result<ActionReply> {
+        self.post(&format!("/api/items/{}/reschedule", seg(item_id)), json!({"due": null, "due_time": null, "start": start}))
+            .await
+    }
+    pub async fn apple_move(&self, apple_id: &str, due: &str, due_time: Option<&str>) -> Result<ActionReply> {
+        self.post(&format!("/api/v1/apple/{}/move", seg(apple_id)), json!({"due": due, "due_time": due_time})).await
+    }
+    pub async fn delete(&self, item_id: &str) -> Result<ActionReply> {
+        self.post(&format!("/api/items/{}/delete", seg(item_id)), json!({})).await
+    }
+    pub async fn breakdown(&self, item_id: &str) -> Result<()> {
+        let _: Value = self.send(Method::POST, &format!("/api/items/{}/breakdown", seg(item_id)), json!({})).await?;
+        Ok(())
+    }
+    /// Change title / person / notes (None = unchanged; `clear_person` unties it).
+    pub async fn edit_item(&self, id: &str, title: Option<&str>, person: Option<&str>, clear_person: bool, notes: Option<&str>) -> Result<Item> {
+        let mut o = serde_json::Map::new();
+        if let Some(t) = title {
+            o.insert("title".into(), json!(t));
+        }
+        if clear_person {
+            o.insert("person".into(), Value::Null);
+        } else if let Some(p) = person {
+            o.insert("person".into(), json!(p));
+        }
+        if let Some(n) = notes {
+            o.insert("notes".into(), json!(n));
+        }
+        let v: Value = self.send(Method::PATCH, &format!("/api/v1/items/{}", seg(id)), Value::Object(o)).await?;
+        item_from(v)
+    }
+    pub async fn set_repeat(&self, id: &str, rule: Option<(&str, i64)>) -> Result<Item> {
+        let r = rule.map(|(f, i)| json!({"freq": f, "interval": i})).unwrap_or(Value::Null);
+        let v: Value = self.send(Method::PATCH, &format!("/api/v1/items/{}", seg(id)), json!({"repeat": r})).await?;
+        item_from(v)
+    }
+    pub async fn step_toggle(&self, id: &str, index: i64) -> Result<Item> {
+        let v: Value = self.send(Method::POST, &format!("/api/v1/items/{}/steps", seg(id)), json!({"toggle": index})).await?;
+        item_from(v)
+    }
+    pub async fn step_add(&self, id: &str, text: &str) -> Result<Item> {
+        let v: Value = self.send(Method::POST, &format!("/api/v1/items/{}/steps", seg(id)), json!({"add": text})).await?;
+        item_from(v)
+    }
+    /// Approve what's waiting for review; `edits` maps command id → new title.
+    pub async fn approve(&self, event_id: &str, edits: &[(String, String)]) -> Result<ActionReply> {
+        let mut e = serde_json::Map::new();
+        for (id, title) in edits {
+            if !title.trim().is_empty() {
+                e.insert(id.clone(), json!({"title": title}));
+            }
+        }
+        self.post("/api/v1/review/approve", json!({"event_id": event_id, "edits": Value::Object(e)})).await
+    }
+    /// approve | reject | undo | retry on a message.
+    pub async fn event_action(&self, action: &str, event_id: &str) -> Result<ActionReply> {
+        self.post(&format!("/actions/{action}/{}", seg(event_id)), json!({})).await
+    }
+    pub async fn ask(&self, question: &str) -> Result<AskAnswer> {
+        self.send(Method::POST, "/api/v1/ask", json!({"question": question})).await
+    }
+    pub async fn weather_suggestion(&self, id: &str, accept: bool) -> Result<()> {
+        let _: Value = self
+            .send(Method::POST, &format!("/api/v1/weather/suggestions/{}", seg(id)), json!({"action": if accept { "accept" } else { "dismiss" }}))
+            .await?;
+        Ok(())
+    }
+}
+
+fn item_from(v: Value) -> Result<Item> {
+    let inner = v.get("item").cloned().unwrap_or(v);
+    Ok(serde_json::from_value(inner)?)
+}
+
+pub fn decode<T: DeserializeOwned>(b: &[u8]) -> Result<T> {
+    serde_json::from_slice(b).map_err(|e| anyhow!("Unexpected reply from the brain ({e}). Is the brain up to date?"))
+}
+
+fn message(obj: Option<&Value>) -> Option<String> {
+    let o = obj?.as_object()?;
+    if let Some(e) = o.get("error").and_then(|e| e.as_str()) {
+        return Some(e.to_string());
+    }
+    match o.get("detail") {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Array(a)) => a.first().and_then(|d| d.get("msg")).and_then(|m| m.as_str()).map(str::to_string),
+        _ => None,
+    }
+}
+
+fn describe(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        "The brain didn't answer in time. Is Tailscale connected?".into()
+    } else if e.is_connect() {
+        "Can't reach the brain. Is Tailscale connected?".into()
+    } else {
+        e.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_segments_and_queries() {
+        assert_eq!(seg("imessage:a1"), "imessage:a1");
+        assert_eq!(seg("a/b c"), "a%2Fb%20c");
+        assert_eq!(Api::timeline_path(None), "/api/v1/timeline");
+        assert_eq!(Api::timeline_path(Some("2026-12-02")), "/api/v1/timeline?day=2026-12-02");
+        assert_eq!(Api::items_path("todos"), "/api/v1/items?tab=todos");
+    }
+
+    #[test]
+    fn error_messages() {
+        assert_eq!(message(Some(&json!({"error": "nope"}))).as_deref(), Some("nope"));
+        assert_eq!(message(Some(&json!({"detail": [{"msg": "bad day"}]}))).as_deref(), Some("bad day"));
+        assert_eq!(message(Some(&json!({"x": 1}))), None);
+    }
+
+    #[test]
+    fn item_envelope() {
+        let it = item_from(json!({"item": {"id": "i1", "title": "T", "steps": null}})).unwrap();
+        assert_eq!(it.id, "i1");
+        let it = item_from(json!({"id": "i2", "title": "U"})).unwrap();
+        assert_eq!(it.title, "U");
+    }
+}

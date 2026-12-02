@@ -1,0 +1,353 @@
+//! Turns the brain's models into what the windows show. Pure functions, unit-tested.
+
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
+use slint::{Color, SharedString};
+
+use crate::models::*;
+use crate::{Chip, Day, Entry, Todo};
+
+/// "15:00" → "3:00 PM".
+pub fn hhmm_label(s: &str) -> String {
+    NaiveTime::parse_from_str(s, "%H:%M").map(|t| t.format("%-I:%M %p").to_string()).unwrap_or_default()
+}
+
+/// The wall-clock date and time in a brain timestamp ("2026-12-02T15:00:00-06:00"), as written.
+pub fn naive(iso: &str) -> Option<NaiveDateTime> {
+    let s = iso.get(..16)?;
+    NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M").ok()
+}
+
+pub fn day(s: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok()
+}
+
+/// "Wednesday, December 2".
+pub fn long_date(d: &str) -> String {
+    day(d).map(|d| d.format("%A, %B %-d").to_string()).unwrap_or_default()
+}
+
+/// "Wed, Dec 2".
+pub fn short_date(d: &str) -> String {
+    day(d).map(|d| d.format("%a, %b %-d").to_string()).unwrap_or_default()
+}
+
+fn s(v: impl Into<SharedString>) -> SharedString {
+    v.into()
+}
+
+/// The week strip from the timeline's `week` (Sun…Sat around the shown day).
+pub fn week(t: &Timeline, rainy: &[String]) -> Vec<Day> {
+    t.week
+        .iter()
+        .filter_map(|w| {
+            let d = day(&w.date)?;
+            Some(Day {
+                label: s(d.format("%a").to_string()),
+                num: s(d.day().to_string()),
+                date: s(w.date.clone()),
+                selected: w.date == t.date,
+                today: w.date == t.today,
+                rain: rainy.iter().any(|r| r == &w.date),
+            })
+        })
+        .collect()
+}
+
+fn entry_sub(e: &TimelineEntry) -> String {
+    let mut parts: Vec<String> = vec![];
+    if e.carried && e.late
+        && let Some(d) = e.due.as_deref().and_then(day)
+            && Some(d) != e.at.as_deref().and_then(day) {
+                parts.push(format!("Was due {}", d.format("%a")));
+            }
+    if let Some(p) = &e.person
+        && !p.label.is_empty() {
+            parts.push(p.label.clone());
+        }
+    if e.is_event() {
+        if let (Some(a), Some(b)) = (e.start.as_deref().and_then(naive), e.end.as_deref().and_then(naive)) {
+            let mins = (b - a).num_minutes();
+            if mins > 0 && mins < 24 * 60 {
+                parts.push(if mins % 60 == 0 { format!("{} hr", mins / 60) } else if mins > 60 { format!("{} hr {} min", mins / 60, mins % 60) } else { format!("{mins} min") });
+            }
+        }
+        if let Some(l) = e.location.as_deref().filter(|l| !l.is_empty()) {
+            parts.push(l.to_string());
+        }
+    }
+    if parts.is_empty()
+        && let Some(c) = e.calendar.as_deref().filter(|c| !c.is_empty()) {
+            parts.push(c.to_string());
+        }
+    parts.join(" · ")
+}
+
+fn is_anytime(e: &TimelineEntry) -> bool {
+    !e.is_event() && e.due_time.is_none()
+}
+
+/// What Today shows: timeline rows (with the now line), the Anytime to-dos and the all-day chips.
+pub fn today(t: &Timeline, selected: &str) -> (Vec<Entry>, Vec<Todo>, Vec<Chip>) {
+    let now = naive(&t.now);
+    let mut rows = vec![];
+    let mut placed_now = !t.is_today() || now.is_none();
+    for e in t.entries.iter().filter(|e| !is_anytime(e)) {
+        let at = e.at.as_deref().and_then(naive);
+        if !placed_now
+            && let (Some(at), Some(now)) = (at, now)
+                && at > now && !e.carried {
+                    rows.push(now_row(now));
+                    placed_now = true;
+                }
+        let time = if e.is_event() {
+            e.start.as_deref().and_then(naive).map(|d| d.format("%-I:%M %p").to_string()).unwrap_or_default()
+        } else {
+            e.due_time.as_deref().map(hhmm_label).unwrap_or_default()
+        };
+        let kind = if e.is_event() { "event" } else if e.category.as_deref() == Some("routine") { "routine" } else { "reminder" };
+        rows.push(Entry {
+            kind: s(kind),
+            id: s(e.id.clone()),
+            time: s(time),
+            title: s(e.title.clone()),
+            sub: s(entry_sub(e)),
+            weather: s(e.weather.clone().unwrap_or_default()),
+            done: e.done || e.past,
+            late: e.late && !e.done,
+            selected: e.id == selected,
+        });
+    }
+    if !placed_now
+        && let Some(now) = now {
+            rows.push(now_row(now));
+        }
+    let anytime = t
+        .entries
+        .iter()
+        .filter(|e| is_anytime(e))
+        .map(|e| Todo { id: s(e.id.clone()), title: s(e.title.clone()), sub: s(entry_sub(e)), done: e.done })
+        .collect();
+    let chips = t.all_day.iter().map(|e| Chip { text: s(format!("All day · {}", e.title)) }).collect();
+    (rows, anytime, chips)
+}
+
+fn now_row(now: NaiveDateTime) -> Entry {
+    Entry { kind: s("now"), time: s(now.format("%-I:%M %p").to_string()), ..Default::default() }
+}
+
+/// The tray flyout: what's next (and when), what's later, what's anytime.
+pub struct Upcoming {
+    pub next: Option<(TimelineEntry, String)>,
+    pub later: Vec<Entry>,
+    pub anytime: Vec<Todo>,
+}
+
+pub fn upcoming(t: &Timeline) -> Upcoming {
+    let now = naive(&t.now);
+    let open: Vec<&TimelineEntry> = t
+        .entries
+        .iter()
+        .filter(|e| !e.done && !e.past && !is_anytime(e))
+        .filter(|e| match (e.at.as_deref().and_then(naive), now) {
+            (Some(at), Some(now)) => at >= now || e.carried,
+            _ => true,
+        })
+        .collect();
+    let next = open.first().map(|e| {
+        let when = match (e.at.as_deref().and_then(naive), now) {
+            (Some(at), Some(now)) if at > now => {
+                let m = (at - now).num_minutes();
+                if m < 60 { format!("UP NEXT · IN {m} MIN") } else if m % 60 == 0 { format!("UP NEXT · IN {} HR", m / 60) } else { format!("UP NEXT · IN {} HR {} MIN", m / 60, m % 60) }
+            }
+            _ if e.late => "OVERDUE".to_string(),
+            _ => "UP NEXT · NOW".to_string(),
+        };
+        ((*e).clone(), when)
+    });
+    let (rows, anytime, _) = today(t, "");
+    let next_id = next.as_ref().map(|(e, _)| e.id.clone()).unwrap_or_default();
+    let mut after = false;
+    let later = rows
+        .into_iter()
+        .filter(|r| r.kind != "now" && !r.done)
+        .filter(|r| {
+            if r.id == next_id.as_str() {
+                after = true;
+                return false;
+            }
+            after
+        })
+        .take(4)
+        .collect();
+    Upcoming { next, later, anytime: anytime.into_iter().filter(|t: &Todo| !t.done).take(5).collect() }
+}
+
+/// "3:00 PM · Sarah asked yesterday" style subtitle for the flyout's next card.
+pub fn next_sub(e: &TimelineEntry) -> String {
+    let time = if e.is_event() {
+        e.start.as_deref().and_then(naive).map(|d| d.format("%-I:%M %p").to_string())
+    } else {
+        e.due_time.as_deref().map(hhmm_label)
+    };
+    [time.unwrap_or_default(), entry_sub(e)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")
+}
+
+/// A stable, non-purple tint per person.
+pub fn tint(label: &str) -> Color {
+    const T: [u32; 8] = [0xD9865E, 0x4F8FD6, 0x4E9A5A, 0xC99A3C, 0x0E8C96, 0xC9574B, 0xA0805A, 0x3A7BD5];
+    let h = label.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+    Color::from_rgb_u8(((T[(h % 8) as usize] >> 16) & 255) as u8, ((T[(h % 8) as usize] >> 8) & 255) as u8, (T[(h % 8) as usize] & 255) as u8)
+}
+
+pub fn initial(label: &str) -> String {
+    label.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into())
+}
+
+/// "Wife · 3 open · 2 gift ideas".
+pub fn person_sub(p: &Person, relationship: Option<&str>) -> String {
+    let mut parts = vec![];
+    if let Some(r) = relationship.filter(|r| !r.is_empty()) {
+        parts.push(r.to_string());
+    }
+    let open = p.todos + p.promises + p.waiting;
+    if open > 0 {
+        parts.push(format!("{open} open"));
+    }
+    if p.gifts > 0 {
+        parts.push(format!("{} gift idea{}", p.gifts, if p.gifts == 1 { "" } else { "s" }));
+    }
+    if parts.is_empty() && p.mentioned {
+        parts.push("Mentioned".into());
+    }
+    parts.join(" · ")
+}
+
+/// When something's due, briefly: "Today 3:00 PM", "Sat", "Dec 12".
+pub fn due_label(due: Option<&str>, time: Option<&str>, today: &str) -> String {
+    let Some(d) = due.and_then(day) else { return String::new() };
+    let t = time.map(hhmm_label).unwrap_or_default();
+    let base = match day(today) {
+        Some(td) if d == td => "Today".to_string(),
+        Some(td) if d == td.succ_opt().unwrap_or(td) => "Tomorrow".to_string(),
+        Some(td) if d > td && (d - td).num_days() < 7 => d.format("%a").to_string(),
+        _ => d.format("%b %-d").to_string(),
+    };
+    if t.is_empty() { base } else { format!("{base} {t}") }
+}
+
+/// Repeat rule ⇄ the details pane's choices (Never, Every day, Every week, Every 2 weeks, Every month, Every year).
+pub fn repeat_index(r: Option<&RepeatRule>) -> i32 {
+    match r.map(|r| (r.freq.as_str(), r.interval)) {
+        None => 0,
+        Some(("daily", _)) => 1,
+        Some(("weekly", 2)) => 3,
+        Some(("weekly", _)) => 2,
+        Some(("monthly", _)) => 4,
+        Some(("yearly", _)) => 5,
+        _ => 0,
+    }
+}
+
+pub fn repeat_rule(i: i32) -> Option<(&'static str, i64)> {
+    match i {
+        1 => Some(("daily", 1)),
+        2 => Some(("weekly", 1)),
+        3 => Some(("weekly", 2)),
+        4 => Some(("monthly", 1)),
+        5 => Some(("yearly", 1)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> Timeline {
+        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../ios/SecondBrainKit/Tests/SecondBrainKitTests/Fixtures/timeline.json");
+        serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn labels() {
+        assert_eq!(hhmm_label("15:00"), "3:00 PM");
+        assert_eq!(hhmm_label("09:05"), "9:05 AM");
+        assert_eq!(hhmm_label("bad"), "");
+        assert_eq!(long_date("2026-12-02"), "Wednesday, December 2");
+        assert_eq!(short_date("2026-12-02"), "Wed, Dec 2");
+        assert_eq!(naive("2026-12-01T23:12:09.521479-06:00").unwrap().format("%H:%M").to_string(), "23:12");
+        assert_eq!(due_label(Some("2026-12-02"), Some("15:00"), "2026-12-02"), "Today 3:00 PM");
+        assert_eq!(due_label(Some("2026-12-03"), None, "2026-12-02"), "Tomorrow");
+        assert_eq!(due_label(Some("2026-12-05"), None, "2026-12-02"), "Sat");
+        assert_eq!(due_label(Some("2027-01-15"), None, "2026-12-02"), "Jan 15");
+        assert_eq!(initial("  émma"), "É");
+    }
+
+    #[test]
+    fn today_from_the_fixture() {
+        let t = fixture();
+        let (rows, anytime, _chips) = today(&t, "");
+        assert_eq!(rows.iter().filter(|r| r.kind == "now").count(), 1, "one now line on today");
+        assert!(rows.iter().any(|r| r.kind == "event" && r.title == "Early swim" && r.done), "ended events fade");
+        // untimed reminders, even carried ones, are Anytime — not timeline rows
+        assert!(anytime.iter().any(|t| t.title == "Return library books" && t.sub.contains("Was due")));
+        assert!(rows.iter().all(|r| r.title != "Return library books"));
+        let w = week(&t, &["2026-12-02".to_string()]);
+        assert_eq!(w.len(), 7);
+        assert!(w.iter().any(|d| d.selected && d.today));
+        assert!(w.iter().any(|d| d.rain && d.date == "2026-12-02"));
+    }
+
+    #[test]
+    fn now_line_goes_before_the_first_later_thing() {
+        let mk = |id: &str, at: &str, kind: &str, time: Option<&str>| TimelineEntry {
+            id: id.into(),
+            kind: kind.into(),
+            title: id.into(),
+            at: Some(at.into()),
+            start: if kind == "event" { Some(at.into()) } else { None },
+            due: Some(at[..10].into()),
+            due_time: time.map(str::to_string),
+            ..Default::default()
+        };
+        let t = Timeline {
+            date: "2026-12-02".into(),
+            today: "2026-12-02".into(),
+            now: "2026-12-02T13:15:00-06:00".into(),
+            entries: vec![
+                mk("lunch", "2026-12-02T12:00:00-06:00", "event", None),
+                mk("plumber", "2026-12-02T15:00:00-06:00", "reminder", Some("15:00")),
+                mk("soccer", "2026-12-02T17:30:00-06:00", "event", None),
+            ],
+            ..Default::default()
+        };
+        let (rows, anytime, _) = today(&t, "plumber");
+        assert!(anytime.is_empty());
+        let kinds: Vec<&str> = rows.iter().map(|r| r.kind.as_str()).collect();
+        assert_eq!(kinds, vec!["event", "now", "reminder", "event"]);
+        assert_eq!(rows[1].time, "1:15 PM");
+        assert_eq!(rows[2].time, "3:00 PM");
+        assert!(rows[2].selected);
+        let up = upcoming(&t);
+        let (next, when) = up.next.unwrap();
+        assert_eq!(next.id, "plumber");
+        assert_eq!(when, "UP NEXT · IN 1 HR 45 MIN");
+        assert_eq!(up.later.len(), 1);
+        assert_eq!(up.later[0].title, "soccer");
+        assert_eq!(next_sub(&next), "3:00 PM");
+        // another day: no now line
+        let other = Timeline { date: "2026-12-03".into(), ..t };
+        assert!(today(&other, "").0.iter().all(|r| r.kind != "now"));
+    }
+
+    #[test]
+    fn repeat_and_people() {
+        for i in 0..6 {
+            let r = repeat_rule(i).map(|(f, n)| RepeatRule { freq: f.into(), interval: n });
+            assert_eq!(repeat_index(r.as_ref()), i);
+        }
+        let p = Person { label: "Nick".into(), todos: 1, gifts: 2, ..Default::default() };
+        assert_eq!(person_sub(&p, Some("Brother-in-law")), "Brother-in-law · 1 open · 2 gift ideas");
+        assert_eq!(tint("Nick"), tint("Nick"));
+    }
+}

@@ -1,0 +1,486 @@
+// Small Fluent-style building blocks shared by the windows.
+import { Theme } from "theme.slint";
+
+export struct Entry {
+    // "event" | "reminder" | "routine" | "now"
+    kind: string,
+    id: string,
+    time: string,
+    title: string,
+    sub: string,
+    weather: string,
+    done: bool,
+    late: bool,
+    selected: bool,
+}
+
+export struct Todo {
+    id: string,
+    title: string,
+    sub: string,
+    done: bool,
+}
+
+export struct Day {
+    label: string,
+    num: string,
+    date: string,
+    selected: bool,
+    today: bool,
+    rain: bool,
+}
+
+export struct Chip {
+    text: string,
+}
+
+// Segoe Fluent Icons code points
+export global Glyph {
+    out property <string> calendar: "\u{E787}";
+    out property <string> people: "\u{E716}";
+    out property <string> list: "\u{E8FD}";
+    out property <string> inbox: "\u{E715}";
+    out property <string> ask: "\u{E99A}";
+    out property <string> settings: "\u{E713}";
+    out property <string> search: "\u{E721}";
+    out property <string> add: "\u{E710}";
+    out property <string> check: "\u{E73E}";
+    out property <string> close: "\u{E711}";
+    out property <string> left: "\u{E76B}";
+    out property <string> right: "\u{E76C}";
+    out property <string> down: "\u{E70D}";
+    out property <string> edit: "\u{E70F}";
+    out property <string> delete: "\u{E74D}";
+    out property <string> refresh: "\u{E72C}";
+    out property <string> link: "\u{E71B}";
+    out property <string> power: "\u{E7E8}";
+    out property <string> keyboard: "\u{E765}";
+    out property <string> bell: "\u{EA8F}";
+    out property <string> brush: "\u{E771}";
+    out property <string> rain: "\u{E9C4}";
+    out property <string> cloud: "\u{E753}";
+    out property <string> clock: "\u{E823}";
+    out property <string> gift: "\u{E88C}";
+    out property <string> message: "\u{E8BD}";
+    out property <string> more: "\u{E712}";
+    out property <string> sparkle: "\u{E945}";
+    out property <string> brain: "\u{E950}";
+}
+
+export component Icon inherits Text {
+    in property <string> glyph;
+    in property <length> size: 16px;
+    text: glyph;
+    font-family: Theme.icon-font;
+    font-size: size;
+    color: Theme.text;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+    accessible-role: none;
+}
+
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-color: Theme.border;
+    border-width: 1px;
+    border-radius: 8px;
+}
+
+export component Caption inherits Text {
+    font-size: 12px;
+    font-weight: 600;
+    color: Theme.sub;
+}
+
+/// accent | standard | subtle
+export component FButton inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph;
+    in property <string> kind: "standard";
+    in property <bool> enabled: true;
+    in property <length> font-size: 14px;
+    callback clicked;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 4px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    background: kind == "accent" ? (ta.pressed ? Theme.accent.darker(15%) : ta.has-hover ? Theme.accent.darker(7%) : Theme.accent)
+        : kind == "subtle" ? (ta.has-hover ? Theme.sel : transparent)
+        : (ta.has-hover ? Theme.layer : Theme.ctl);
+    border-width: kind == "standard" ? 1px : 0px;
+    border-color: Theme.border;
+    opacity: enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: root.text == "" ? 0px : 12px;
+        padding-right: root.text == "" ? 0px : 12px;
+        spacing: 8px;
+        alignment: center;
+        if root.glyph != "": Icon {
+            glyph: root.glyph;
+            size: 14px;
+            color: root.kind == "accent" ? Theme.on-accent : Theme.text;
+        }
+        if root.text != "": Text {
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: root.kind == "accent" ? 600 : 400;
+            color: root.kind == "accent" ? Theme.on-accent : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component CheckSquare inherits Rectangle {
+    in property <bool> checked;
+    callback toggled;
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border-width: checked ? 0px : 1px;
+    border-color: Theme.faint;
+    background: checked ? Theme.accent : Theme.input;
+    accessible-role: checkbox;
+    accessible-checked: checked;
+    if root.checked: Icon {
+        glyph: Glyph.check;
+        size: 11px;
+        color: Theme.on-accent;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+export component Avatar inherits Rectangle {
+    in property <string> initial;
+    in property <color> tint: #4F8FD6;
+    in property <length> size: 32px;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: @linear-gradient(160deg, tint.brighter(45%) 0%, tint 100%);
+    Text {
+        text: root.initial;
+        color: white;
+        font-size: root.size * 0.44;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+export component Logo inherits Image {
+    in property <length> size: 18px;
+    source: @image-url("../assets/logo.png");
+    width: size;
+    height: size;
+    accessible-role: none;
+}
+
+/// One row of the Today timeline (also used in the tray flyout's "Later today").
+export component TimelineRow inherits Rectangle {
+    in property <Entry> entry;
+    in property <length> time-width: 78px;
+    callback clicked;
+    min-height: entry.kind == "now" ? 16px : 50px;
+    if root.entry.kind == "now": HorizontalLayout {
+        spacing: 12px;
+        Text {
+            width: root.time-width;
+            text: root.entry.time;
+            color: Theme.red;
+            font-size: 11px;
+            font-weight: 700;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            Rectangle {
+                x: -4px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.red;
+            }
+            Rectangle {
+                height: 2px;
+                background: Theme.red;
+            }
+        }
+    }
+    if root.entry.kind != "now": HorizontalLayout {
+        spacing: 12px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        VerticalLayout {
+            width: root.time-width;
+            padding-top: 11px;
+            Text {
+                text: root.entry.time;
+                color: root.entry.late ? Theme.red : Theme.sub;
+                font-size: 12px;
+                horizontal-alignment: right;
+                vertical-stretch: 1;
+                vertical-alignment: top;
+            }
+        }
+        Rectangle {
+            border-radius: 6px;
+            clip: true;
+            background: root.entry.kind == "event" ? Theme.green-bg : Theme.card;
+            border-width: root.entry.selected ? 2px : (root.entry.kind == "event" ? 0px : 1px);
+            border-color: root.entry.selected ? Theme.accent : Theme.border;
+            opacity: root.entry.done ? 0.5 : 1;
+            Rectangle {
+                x: 0;
+                width: 3px;
+                background: root.entry.kind == "event" ? Theme.green : root.entry.kind == "reminder" ? Theme.accent : Theme.faint;
+            }
+            VerticalLayout {
+                padding-left: 14px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 1px;
+                Text {
+                    text: root.entry.title;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                if root.entry.weather != "": HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
+                    Icon {
+                        glyph: Glyph.rain;
+                        size: 12px;
+                        color: Theme.orange;
+                    }
+                    Text {
+                        text: root.entry.weather;
+                        font-size: 12px;
+                        color: Theme.orange;
+                        overflow: elide;
+                    }
+                }
+                if root.entry.weather == "" && root.entry.sub != "": Text {
+                    text: root.entry.sub;
+                    font-size: 12px;
+                    color: root.entry.late ? Theme.red : Theme.sub;
+                    overflow: elide;
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.clicked(); }
+            }
+        }
+    }
+}
+
+export component TodoRow inherits Rectangle {
+    in property <Todo> todo;
+    in property <bool> divider: true;
+    callback toggled;
+    callback clicked;
+    min-height: 44px;
+    if root.divider: Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.line;
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            CheckSquare {
+                checked: root.todo.done;
+                toggled => { root.toggled(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.todo.title;
+                font-size: 14px;
+                color: Theme.text;
+                overflow: elide;
+                opacity: root.todo.done ? 0.5 : 1;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.clicked(); }
+                }
+            }
+            if root.todo.sub != "": Text {
+                text: root.todo.sub;
+                font-size: 12px;
+                color: Theme.sub;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// A rounded text box in the Fluent look (accent underline when focused).
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <string> glyph;
+    in property <length> font-size: 14px;
+    in property <string> font-family;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted(string);
+    callback edited(string);
+    forward-focus: input;
+    height: 32px;
+    border-radius: 4px;
+    background: Theme.input;
+    border-width: 1px;
+    border-color: Theme.border;
+    Rectangle {
+        height: input.has-focus ? 2px : 1px;
+        y: parent.height - self.height;
+        background: input.has-focus ? Theme.accent : Theme.faint;
+        border-radius: 1px;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        if root.glyph != "": Icon {
+            glyph: root.glyph;
+            size: 14px;
+            color: Theme.sub;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            input := TextInput {
+                height: parent.height;
+                vertical-alignment: center;
+                width: parent.width;
+                font-size: root.font-size;
+                color: Theme.text;
+                selection-background-color: Theme.accent.with-alpha(0.35);
+                single-line: true;
+                accessible-placeholder-text: root.placeholder;
+                accepted => { root.accepted(self.text); }
+                edited => { root.edited(self.text); }
+            }
+            if input.text == "": Text {
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: left;
+                text: root.placeholder;
+                font-size: root.font-size;
+                color: Theme.faint;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    public function focus-input() {
+        input.focus();
+    }
+    public function clear() {
+        input.text = "";
+    }
+}
+
+/// Settings row card: icon, title, description, control on the right.
+export component SettingsCard inherits Card {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> desc;
+    min-height: 68px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 16px;
+        Icon {
+            glyph: root.glyph;
+            size: 18px;
+            width: 20px;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                font-size: 14px;
+                color: Theme.text;
+            }
+            Text {
+                text: root.desc;
+                font-size: 12px;
+                color: Theme.sub;
+                wrap: word-wrap;
+            }
+        }
+        @children
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    width: 40px;
+    height: 20px;
+    border-radius: 10px;
+    background: checked ? Theme.accent : transparent;
+    border-width: checked ? 0px : 1px;
+    border-color: Theme.faint;
+    accessible-role: switch;
+    accessible-checked: checked;
+    Rectangle {
+        x: root.checked ? parent.width - 16px : 4px;
+        y: 4px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.checked ? Theme.on-accent : Theme.faint;
+        animate x { duration: 120ms; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component KeyCap inherits Rectangle {
+    in property <string> text;
+    height: 26px;
+    border-radius: 4px;
+    background: Theme.ctl;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+    }
+}

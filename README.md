@@ -159,6 +159,45 @@ the `secondbrain-screenshots-N` artifact. To run the app from Xcode instead:
 `brew install xcodegen && cd ios && xcodegen generate && open SecondBrain.xcodeproj`, set your
 team, and run. `python3 ios/ci/devhost.py` gives you a local brain to point it at.
 
+## Windows app (native)
+
+A native Windows 11 app in Rust (Slint, Fluent style, light and dark) in `windows/`. It talks to the
+same brain and the same `/api/v1` as the iPhone, so everything you do on one shows on the other.
+
+- **Today**: the week strip, the timeline with the now line and weather heads-ups, the "move it to a
+  drier day" bar, *Needs a look*, and the Anytime to-dos. Click anything for the details pane:
+  title, person, due date and time, repeat, steps (*Break it down*), notes, the message it came
+  from, and Done / Snooze / Tomorrow / Delete. *Plan today* gives loose to-dos a time.
+- **People**, **Lists**, **Review** and **Ask**, plus Ctrl+K to ask from anywhere in the window.
+- **Tray**: it keeps running when you close the window. Left-click the tray icon for today at a
+  glance (what's next with Done / Snooze 1 hr / Tomorrow, later today, anytime, a capture box);
+  right-click for Open / Capture / Quit.
+- **Win+Shift+Space** from any app opens the capture box; type anything ("dentist for Emma next Tue
+  4pm") and press Enter, or Tab to ask instead. If Windows keeps that shortcut for switching
+  keyboard layouts, the app uses Ctrl+Alt+Space and Settings shows which one is active.
+- **Notifications**: Windows toasts for everything the brain notifies about (it reads the same
+  notification feed the iPhone falls back to, every 30 s), plus a toast when one of today's
+  reminders comes due, with Done, Snooze (in 1 hour / this evening / tomorrow morning) and Open.
+- **Offline**: it keeps a copy of what you last saw and shows it, with a banner, when the brain is
+  out of reach.
+
+**Install:**
+
+1. On GitHub: **Actions → Windows app → Run workflow**. Each run publishes a release
+   `windows-v0.1.N` with `SecondBrain.exe` (and the same in a zip).
+2. Download and run it. It isn't code-signed, so Windows shows *Windows protected your PC* the first
+   time: **More info → Run anyway**. No installer; put the .exe wherever you like.
+3. On your iPhone: Settings → Notifications & Connection → **Copy connection code**. Paste it into
+   Second Brain → Settings → Connect (a plain address like `brain:8080` works for a brain without a
+   password). The password is stored encrypted for your Windows account.
+
+Settings also has Start with Windows (on by default; starts in the tray), notifications, theme
+(system / light / dark) and an optional Mica backdrop. Every push that touches `windows/` runs
+`build-windows.yml`: unit tests, clippy and a Release build on a Windows runner. To build it
+yourself: install Rust, then `cd windows && cargo run`. On Linux, `cargo test` runs the same unit
+tests and `cargo run` opens the window (no tray, hotkey or toasts there), which is handy with
+`python3 ios/ci/devhost.py` as the brain.
+
 ## iPhone web app (PWA)
 
 The dashboard installs as a home-screen app with its own icon. It follows the iOS 26/27
