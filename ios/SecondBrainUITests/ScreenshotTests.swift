@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Walks the app against a running devhost (ios/ci/devhost.py on 127.0.0.1:8080) and attaches a
@@ -10,7 +11,8 @@ final class ScreenshotTests: XCTestCase {
     }
 
     @MainActor
-    func testScreenshots() {
+    func testScreenshots() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone walk-through (iPad has its own)")
         let app = XCUIApplication()
         app.launchEnvironment["TZ"] = "America/Chicago"  // the devhost's day is in Chicago time
 
@@ -231,6 +233,54 @@ final class ScreenshotTests: XCTestCase {
     }
 
     // MARK: helpers
+
+    /// The iPad layouts (CI runs this on an iPad simulator): sidebar, inspector, portrait, split views.
+    @MainActor
+    func testIPadScreenshots() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad only")
+        let app = XCUIApplication()
+        app.launchEnvironment["TZ"] = "America/Chicago"
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments = ["-SecondBrainReset", "-SecondBrainServer", server, "-SecondBrainScreenshots"]
+        app.launch()
+        dismissAlerts(app)
+        _ = app.scrollViews["timeline"].waitForExistence(timeout: 30)
+        sleep(3)
+        shot("60-ipad-today")
+
+        // A reminder opens in the inspector on the right.
+        let ticks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tick-'"))
+        if ticks.count > 0 {
+            let title = String(ticks.element(boundBy: 0).identifier.dropFirst("tick-".count))
+            let label = app.scrollViews["timeline"].staticTexts[title]
+            if label.exists { label.tap(); sleep(2); shot("61-ipad-inspector") }
+            if app.buttons["Close"].exists { app.buttons["Close"].tap(); sleep(1) }
+        }
+
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        shot("62-ipad-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+
+        for (name, file) in [("People", "63-ipad-people"), ("Lists", "65-ipad-lists"), ("Review", "67-ipad-review"),
+                             ("Settings", "68-ipad-settings")] {
+            let b = app.buttons[name].firstMatch
+            guard b.waitForExistence(timeout: 5) else { continue }
+            b.tap()
+            sleep(2)
+            shot(file)
+            if name == "People" {
+                let faces = app.buttons.matching(NSPredicate(format: "label CONTAINS ' open'"))
+                if faces.count > 0 { faces.element(boundBy: 0).tap(); sleep(2); shot("64-ipad-person") }
+            }
+            if name == "Lists", tap(app.buttons["tile-all"]) { sleep(2); shot("66-ipad-list") }
+        }
+
+        // Hold ⌘: the menu bar's Item and Go menus.
+        if tap(app.buttons["Today"].firstMatch) { sleep(1) }
+        if tap(app.buttons["sidebar-capture"]) { sleep(2); shot("69-ipad-capture"); app.swipeDown() }
+    }
 
     @MainActor
     private func shot(_ name: String) {

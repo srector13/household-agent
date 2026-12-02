@@ -140,12 +140,48 @@ jobs:
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee ui-tests.log
 
+      - name: iPad screenshot tests
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          IPAD=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          best = None
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?$", runtime)
+              if not m:
+                  continue
+              version = tuple(int(p or 0) for p in m.groups())
+              for d in devices:
+                  if not d["name"].startswith("iPad Pro") and not d["name"].startswith("iPad Air"):
+                      continue
+                  key = (version, d["name"].startswith("iPad Pro 11"), d["name"].startswith("iPad Pro"))
+                  if best is None or key > best[0]:
+                      best = (key, d["udid"])
+          print(best[1] if best else "")
+          ')
+          [ -n "$IPAD" ] || { echo "::warning::No iPad simulator found"; exit 0; }
+          xcrun simctl boot "$IPAD" || true
+          xcrun simctl bootstatus "$IPAD" -b
+          xcrun simctl status_bar "$IPAD" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+          xcrun simctl privacy "$IPAD" grant notifications PolarReality.SecondBrain || true
+          xcodebuild test \
+            -project ios/SecondBrain.xcodeproj -scheme SecondBrain \
+            -destination "platform=iOS Simulator,id=$IPAD" \
+            -only-testing:SecondBrainUITests/ScreenshotTests/testIPadScreenshots \
+            -derivedDataPath ./dd-sim -resultBundlePath ui-ipad.xcresult \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee ui-ipad-tests.log | tail -40
+
       - name: Export screenshots
         if: always()
         shell: bash
         run: |
           [ -d ui.xcresult ] || exit 0
           python3 scripts/export_screenshots.py ui.xcresult screenshots-all || true
+          [ -d ui-ipad.xcresult ] && python3 scripts/export_screenshots.py ui-ipad.xcresult screenshots-all || true
           mkdir -p screenshots
           find screenshots-all -name '[0-9][0-9]-*.png' -exec mv {} screenshots/ \;
           ls -la screenshots
