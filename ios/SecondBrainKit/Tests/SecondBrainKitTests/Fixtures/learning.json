@@ -1,0 +1,44 @@
+{
+  "enabled": true,
+  "time": "03:00",
+  "last_run": "2026-12-02T02:35:07.412757+00:00",
+  "lessons": [
+    {
+      "id": "L95385a32",
+      "text": "Untimed chores from Wife are for the evening.",
+      "seen": 1,
+      "first_seen": "2026-12-02T02:35:07.412757+00:00",
+      "last_seen": "2026-12-02T02:35:07.412757+00:00",
+      "source": "night"
+    },
+    {
+      "id": "L50b4e7d3",
+      "text": "Put school stuff on the Kids list.",
+      "seen": 1,
+      "first_seen": "2026-12-02T02:35:07.421052+00:00",
+      "last_seen": "2026-12-02T02:35:07.421052+00:00",
+      "source": "you"
+    }
+  ],
+  "learned_last": {
+    "at": "2026-12-02T02:35:07.412757+00:00",
+    "lessons_added": [
+      {
+        "id": "L95385a32",
+        "text": "Untimed chores from Wife are for the evening."
+      }
+    ],
+    "lessons_revised": [],
+    "lessons_removed": [],
+    "profiles": [
+      {
+        "key": "h-3ef3ee7232dc6a96",
+        "label": "Wife",
+        "changes": [
+          "Wife is your wife"
+        ]
+      }
+    ],
+    "signals": 1
+  }
+}

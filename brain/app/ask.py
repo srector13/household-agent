@@ -57,6 +57,8 @@ def score(q: list[str], fields: list[tuple[str, float]]) -> float:
 
 
 class Asker:
+    profiles = None   # set by the app: what the nightly job knows about each person
+
     def __init__(self, cfg, db, items, people, llm, collection_label):
         self.cfg, self.db, self.items, self.people, self.llm = cfg, db, items, people, llm
         self.collection_label = collection_label
@@ -69,13 +71,33 @@ class Asker:
             label = p["label"]
             if label and re.search(r"\b" + re.escape(label.lower()) + r"\b", low):
                 names.add(label)
+        if self.profiles is not None:   # "my wife", "Alex's brother": who the profiles say that is
+            labels = {p["label"].strip().lower(): p["label"] for p in self.people.roster()}
+            for key, prof in self.profiles.all().items():
+                label = labels.get(key)
+                if label and any(re.search(r"\b" + re.escape(t.lower()) + r"\b", low) for t in self._terms(prof)):
+                    names.add(label)
         return names
+
+    @staticmethod
+    def _terms(prof: dict | None) -> list[str]:
+        """What else a person is called: their aliases and who they are to you ("brother-in-law")."""
+        from .profiles import split_alias
+        if not prof:
+            return []
+        terms = [split_alias(a)[0] for a in prof.get("also_called") or []]
+        rel = (prof.get("relationship") or "").split("(")[0].strip()
+        if rel and len(rel) <= 30:
+            terms.append(rel)
+        return [t for t in terms if t]
 
     def snippets(self, question: str) -> list[dict[str, Any]]:
         who = self._people_in(question)
         q = tokens(question)
         # A name in the question narrows things down; the other words decide what's relevant.
         name_words = {w for n in who for w in tokens(n)}
+        if self.profiles is not None:   # "my brother-in-law" names Nick; it isn't what the question is about
+            name_words |= {w for n in who for t in self._terms(self.profiles.get(n)) for w in tokens(t)}
         rest = [t for t in q if t not in name_words]
         q = rest or q
         found: list[dict[str, Any]] = []
@@ -117,6 +139,13 @@ class Asker:
                           "subtitle": f"{who_said} · {when}" if when else who_said, "event_id": m["event_id"],
                           "person": None if who_said == "Me" else who_said,
                           "text": f"Message from {who_said} on {when}: “{text}”"})
+        if self.profiles is not None:   # who they are, what they like: the nightly profile
+            for label in who:
+                txt = self.profiles.text(label)
+                if txt:
+                    found.append({"score": 6.0, "kind": "profile", "id": f"profile:{label}", "title": f"About {label}",
+                                  "subtitle": None, "event_id": None, "person": label,
+                                  "text": f"About {label}: {txt}"})
         found.sort(key=lambda x: -x["score"])
         return found[:MAX_SNIPPETS]
 

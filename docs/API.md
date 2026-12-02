@@ -386,6 +386,35 @@ Entry: `id` (`item:<item_id>` or `apple:<apple_id>`), `kind` (`event`|`reminder`
 | `POST /api/v1/people {"name", "label", "handle", "photo": base64 JPEG\|null, "is_me": false}` | watch someone picked from Contacts: adds the allowlist entry (the Mac re-syncs, so their texts are read right away) and stores the photo (≤200 KB JPEG) → `{"person": Person}`; `409` if already watched |
 | `DELETE /api/v1/people/{key}` | stop watching (their items stay) |
 
+### Nightly learning (brain ≥ 0.18)
+
+Every night at `learning.time` (default 03:00, `learning.enabled`) the brain asks your own model two things:
+
+1. **Lessons** — from what you changed since the last run (re-tied to someone else, retitled, moved/snoozed,
+   deleted, undone, skipped in review, typed a Lock Screen title, made it repeat, changed in Apple Reminders),
+   it keeps ≤ 40 short house rules ("Untimed chores from Sarah are for the evening."). They go into the
+   extraction prompt ("What you've learned about how I like things", prompt `extract-v8`). A learned rule seen
+   once and not again for 45 days is dropped; rules you add (`source: "you"`) are never changed or dropped by the night.
+2. **People profiles** — for everyone with something new (plus up to 15 empty profiles with history):
+   relationship, also-called names, gift likes, facts, summary. Fields you edit are pinned (kept as-is);
+   also-called names only grow. Re-tying a mentioned-only name to someone (edit, rename/merge) teaches the alias
+   at once. Known names are applied to new items (`action.person` "Alex's brother" → "Nick"; "my brother (by Sarah)"
+   only when Sarah says it) — trace step "Known names". Profiles also feed a "People" prompt block and Ask.
+
+If the model is down the run records nothing new and the same corrections are tried again the next night.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/learning` | `{enabled, time, last_run, lessons: [{id, text, seen, first_seen, last_seen, source: "night"\|"you"}], learned_last}` — lessons most-confirmed first. `learned_last` = `{at, lessons_added: [{id, text}], lessons_revised: [{id, text}], lessons_removed: [text], profiles: [{key, label, changes: [str]}], signals}` or null |
+| `POST /api/v1/learning/lessons {"text"}` | add your own rule → the GET shape; 400 if empty or longer than a sentence |
+| `DELETE /api/v1/learning/lessons/{id}` | forget a rule → the GET shape; 404 if unknown |
+| `POST /api/v1/learning/run` | run both jobs now → the GET shape, plus `error` when your model couldn't be reached |
+| `GET /api/v1/people/{key}` `profile` | `{relationship, also_called, gift_likes, facts, summary, pinned: {field: true}, updated_at}` or null |
+| `PUT /api/v1/people/{key}/profile` | any of `{relationship, also_called, gift_likes, facts, summary}` → `{"profile": …}`; every field sent is pinned (null / [] clears it and pins it empty); lists must be arrays (400) |
+| `GET /api/v1/info` `learned` | `{count, at}` when the last run (within 36 h) learned something new, else null; the morning notification adds "🧠 Learned N things last night" (url `/learned` when there are no picks) |
+
+Ask sources can also be `kind: "profile"` (`id: "profile:<label>"`, title "About <label>").
+
 Routing and duplicates (`rules.route_to_lists`, `rules.skip_duplicates`, both on by default): the
 model sees your own reminder lists and may put a to-do in one ("milk" → Groceries, only if that list
 exists); a to-do already open in any list, or an event already on a calendar that day within 30

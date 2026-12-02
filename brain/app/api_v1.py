@@ -139,7 +139,7 @@ STATUS_LABEL = {
 STEP_LABEL = {
     "ingest": "Received", "allowlist": "Allowlist", "gate": "Gate", "extract": "LLM extraction",
     "extract_error": "LLM error", "plan": "Planner", "queue": "Queued for Mac", "command_sent": "Sent to Mac",
-    "command_result": "Mac result", "review": "Review", "undo": "Undo", "retry": "Retry", "edit": "Edited",
+    "command_result": "Mac result", "review": "Review", "aliases": "Known names", "undo": "Undo", "retry": "Retry", "edit": "Edited",
 }
 
 
@@ -157,6 +157,7 @@ def _plain(v: Any) -> Any:
 
 
 def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, weekly, focus, quick, shorts=None,
+                 learning=None, profiles=None,
                  settings, push, dash_auth: Callable, badge_count: Callable[[], int],
                  wake: Callable | None = None, bus=None) -> APIRouter:
     r = APIRouter(prefix="/api/v1", dependencies=[Depends(dash_auth)])
@@ -282,7 +283,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 "agent_online": bool(snap["agent"].get("online")), "llm_ok": bool(snap["llm"].get("reachable")),
                 "public_url": cfg.dashboard.public_url or None,
                 "morning_time": cfg.daily.morning_time, "evening_time": cfg.daily.evening_time,
-                "apns": push.apns.configured, "me": me_dto()}
+                "apns": push.apns.configured, "me": me_dto(),
+                "learned": learning.badge() if learning else None}
 
     @r.get("/home")
     async def home():
@@ -362,7 +364,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if not p:
             raise HTTPException(404, "unknown person")
         d = people.detail(p, items)
-        return {"person": person_dto(p),
+        return {"person": person_dto(p), "profile": profile_dto(p["label"]),
                 **{k: [item_dto(i) for i in d[k]] for k in ("promises", "waiting", "todos", "gifts", "facts", "other", "done")},
                 "messages": [{"event_id": x["event_id"], "text": x["text"], "from_me": bool(x["is_from_me"]),
                               "at": x["received_at"], "status": x["status"]} for x in reversed(d["messages"])]}
@@ -497,7 +499,9 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     from .ask import Asker
     from .edit import UNSET, EditError, Editor
     editor = Editor(cfg, db, items, people, settings, quick)
+    editor.profiles = profiles
     asker = Asker(cfg, db, items, people, pipeline.llm, collection_label)
+    asker.profiles = profiles
 
     @r.get("/items/{item_id}")
     async def item_get(item_id: str):
@@ -517,6 +521,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 st = dict(it["state"] or {})
                 st["short_title"] = " ".join((body.short_title or "").split()) or None
                 items.update(item_id, state=st)
+                items.log(item_id, None, "edited", {"via": "app", "changes": {"short_title": st["short_title"]},
+                                                    "before": {"title": it["title"], "person": it.get("person")}})
                 it = items.get(item_id)
         except EditError as e:
             raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
@@ -597,6 +603,62 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     @r.post("/ask")
     async def ask(body: AskBody):
         return _plain(await asker.ask(body.question))
+
+    # ---- nightly learning: lessons + people profiles ---------------------------------------------
+    def profile_dto(label: str) -> dict[str, Any] | None:
+        if profiles is None:
+            return None
+        p = profiles.get(label)
+        if not p:
+            return None
+        return {"relationship": p.get("relationship"), "also_called": p.get("also_called") or [],
+                "gift_likes": p.get("gift_likes") or [], "facts": p.get("facts") or [], "summary": p.get("summary"),
+                "pinned": p.get("pinned") or {}, "updated_at": p.get("updated_at")}
+
+    def _learning():
+        if learning is None:
+            raise HTTPException(404, "learning isn't set up")
+        return learning
+
+    @r.get("/learning")
+    async def learning_view():
+        return _plain(_learning().view())
+
+    @r.delete("/learning/lessons/{lesson_id}")
+    async def learning_delete(lesson_id: str):
+        if not _learning().delete_lesson(lesson_id):
+            raise HTTPException(404, "unknown lesson")
+        return _plain(learning.view())
+
+    @r.post("/learning/lessons")
+    async def learning_add(body: dict = Body(...)):
+        try:
+            _learning().add_lesson(str(body.get("text") or ""), source="you")
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return _plain(learning.view())
+
+    @r.post("/learning/run")
+    async def learning_run():
+        got = await _learning().run()
+        out = learning.view()
+        if got.get("error"):
+            out["error"] = got["error"]
+        return _plain(out)
+
+    @r.put("/people/{key}/profile")
+    async def person_profile(key: str, body: dict = Body(...)):
+        if profiles is None:
+            raise HTTPException(404, "profiles aren't set up")
+        p = people.find(key)
+        if not p:
+            raise HTTPException(404, "unknown person")
+        fields = {k: v for k, v in body.items() if k in ("relationship", "also_called", "gift_likes", "facts", "summary")}
+        for k in ("also_called", "gift_likes", "facts"):
+            if k in fields and fields[k] is not None and not isinstance(fields[k], list):
+                raise HTTPException(400, f"{k} must be a list")
+        profiles.set_fields(p["label"], fields)
+        return {"profile": profile_dto(p["label"])}
 
     # ---- native push (Apple) ----------------------------------------------------------------------
     @r.get("/push/apns")
@@ -845,6 +907,8 @@ def _trace_summary(step: str, d: Any) -> str | None:
             if d.get("error"):
                 s += f" · {d['error']}"
             return s
+        if step == "aliases":
+            return ", ".join(f"{c['from']} → {c['to']}" for c in d.get("changed") or [])
         if step == "allowlist":
             return d.get("label")
         if step == "review":

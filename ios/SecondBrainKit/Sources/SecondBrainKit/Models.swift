@@ -190,11 +190,13 @@ public struct Info: Codable, Hashable, Sendable {
     public var apns: Bool?
     /// Your own name and photo (Settings → You).
     public var me: Profile?
+    /// Last night's learning found something new (within ~36 h) — for the "Learned N things" card.
+    public var learned: LearnedBadge?
 
     enum CodingKeys: String, CodingKey {
         case appName = "app_name", version, timezone, now, badge, reviewCount = "review_count"
         case agentOnline = "agent_online", llmOk = "llm_ok", publicUrl = "public_url"
-        case morningTime = "morning_time", eveningTime = "evening_time", apns, me
+        case morningTime = "morning_time", eveningTime = "evening_time", apns, me, learned
     }
 }
 
@@ -371,6 +373,8 @@ public struct PersonDetail: Codable, Hashable, Sendable {
     public var other: [Item]
     public var done: [Item]
     public var messages: [ChatMessage]
+    /// What the nightly job knows about them (nil until there's something); fields you edited are pinned.
+    public var profile: PersonProfile?
 
     public struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
         public var eventId: String
@@ -1190,7 +1194,7 @@ public struct AskAnswer: Codable, Hashable, Sendable {
 }
 
 public struct AskSource: Codable, Hashable, Identifiable, Sendable {
-    public var kind: String          // item | message
+    public var kind: String          // item | message | profile
     public var id: String
     public var title: String
     public var subtitle: String?
@@ -1208,4 +1212,204 @@ public struct AskSource: Codable, Hashable, Identifiable, Sendable {
         eventId = try c.decodeIfPresent(String.self, forKey: .eventId)
         person = try c.decodeIfPresent(String.self, forKey: .person)
     }
+}
+
+// MARK: - Round 5: nightly learning (lessons from your corrections, people profiles)
+
+/// A house rule learned from your corrections ("Untimed chores from Sarah are for the evening."), or one you wrote.
+public struct Lesson: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var text: String
+    /// How many nights the corrections confirmed it (yours start at 1).
+    public var seen: Int
+    /// "night" (learned) | "you" (typed in the app — the night job never changes those).
+    public var source: String
+    public var firstSeen: String?
+    public var lastSeen: String?
+
+    public var isYours: Bool { source == "you" }
+
+    public init(id: String, text: String, seen: Int = 1, source: String = "night", firstSeen: String? = nil, lastSeen: String? = nil) {
+        self.id = id
+        self.text = text
+        self.seen = seen
+        self.source = source
+        self.firstSeen = firstSeen
+        self.lastSeen = lastSeen
+    }
+
+    enum CodingKeys: String, CodingKey { case id, text, seen, source, firstSeen = "first_seen", lastSeen = "last_seen" }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.lenient(.id, "")
+        text = try c.lenient(.text, "")
+        seen = try c.lenient(.seen, 1)
+        source = try c.lenient(.source, "night")
+        firstSeen = try c.decodeIfPresent(String.self, forKey: .firstSeen)
+        lastSeen = try c.decodeIfPresent(String.self, forKey: .lastSeen)
+    }
+}
+
+/// GET /api/v1/learning (also what the lesson edits and "Run now" return).
+public struct Learning: Codable, Hashable, Sendable {
+    public var enabled: Bool
+    /// Local "HH:MM" the nightly run starts at.
+    public var time: String
+    public var lastRun: String?
+    /// Most-confirmed first.
+    public var lessons: [Lesson]
+    public var learnedLast: LearnedNight?
+    /// Only from POST /learning/run, when your model couldn't be reached (it tries again the next night).
+    public var error: String?
+
+    public init(enabled: Bool = true, time: String = "03:00", lastRun: String? = nil, lessons: [Lesson] = [],
+                learnedLast: LearnedNight? = nil, error: String? = nil) {
+        self.enabled = enabled
+        self.time = time
+        self.lastRun = lastRun
+        self.lessons = lessons
+        self.learnedLast = learnedLast
+        self.error = error
+    }
+
+    enum CodingKeys: String, CodingKey { case enabled, time, lastRun = "last_run", lessons, learnedLast = "learned_last", error }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.lenient(.enabled, true)
+        time = try c.lenient(.time, "03:00")
+        lastRun = try c.decodeIfPresent(String.self, forKey: .lastRun)
+        lessons = try c.lenient(.lessons, [])
+        learnedLast = try c.decodeIfPresent(LearnedNight.self, forKey: .learnedLast)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+    }
+}
+
+/// What the last nightly run changed.
+public struct LearnedNight: Codable, Hashable, Sendable {
+    public var at: String
+    public var lessonsAdded: [Lesson]
+    public var lessonsRevised: [Lesson]
+    /// Texts of rules dropped (contradicted, or not seen again in 45 days).
+    public var lessonsRemoved: [String]
+    public var profiles: [ProfileChange]
+    /// How many corrections it looked at.
+    public var signals: Int
+
+    /// Added + revised rules + profile changes (what the "Learned N things" card counts).
+    public var count: Int { lessonsAdded.count + lessonsRevised.count + profiles.reduce(0) { $0 + $1.changes.count } }
+
+    public init(at: String, lessonsAdded: [Lesson] = [], lessonsRevised: [Lesson] = [], lessonsRemoved: [String] = [],
+                profiles: [ProfileChange] = [], signals: Int = 0) {
+        self.at = at
+        self.lessonsAdded = lessonsAdded
+        self.lessonsRevised = lessonsRevised
+        self.lessonsRemoved = lessonsRemoved
+        self.profiles = profiles
+        self.signals = signals
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case at, lessonsAdded = "lessons_added", lessonsRevised = "lessons_revised", lessonsRemoved = "lessons_removed"
+        case profiles, signals
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        at = try c.lenient(.at, "")
+        lessonsAdded = try c.lenient(.lessonsAdded, [])
+        lessonsRevised = try c.lenient(.lessonsRevised, [])
+        lessonsRemoved = try c.lenient(.lessonsRemoved, [])
+        profiles = try c.lenient(.profiles, [])
+        signals = try c.lenient(.signals, 0)
+    }
+}
+
+/// One person's profile changes last night ("Nick is your brother-in-law", "likes “water bottles”").
+public struct ProfileChange: Codable, Hashable, Identifiable, Sendable {
+    /// The person key (for GET /api/v1/people/{key}).
+    public var key: String
+    public var label: String
+    public var changes: [String]
+    public var id: String { key }
+
+    public init(key: String, label: String, changes: [String]) {
+        self.key = key
+        self.label = label
+        self.changes = changes
+    }
+
+    enum CodingKeys: String, CodingKey { case key, label, changes }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.lenient(.key, "")
+        label = try c.lenient(.label, "")
+        changes = try c.lenient(.changes, [])
+    }
+}
+
+/// Who someone is to you, what else they're called, what they like as gifts. `pinned` marks fields you edited.
+public struct PersonProfile: Codable, Hashable, Sendable {
+    public var relationship: String?
+    public var alsoCalled: [String]
+    public var giftLikes: [String]
+    public var facts: [String]
+    public var summary: String?
+    public var pinned: [String: Bool]
+    public var updatedAt: String?
+
+    public var isEmpty: Bool { relationship == nil && alsoCalled.isEmpty && giftLikes.isEmpty && facts.isEmpty && summary == nil }
+    /// `field` is one of relationship / also_called / gift_likes / facts / summary (the API's names).
+    public func isPinned(_ field: String) -> Bool { pinned[field] == true }
+
+    public init(relationship: String? = nil, alsoCalled: [String] = [], giftLikes: [String] = [], facts: [String] = [],
+                summary: String? = nil, pinned: [String: Bool] = [:], updatedAt: String? = nil) {
+        self.relationship = relationship
+        self.alsoCalled = alsoCalled
+        self.giftLikes = giftLikes
+        self.facts = facts
+        self.summary = summary
+        self.pinned = pinned
+        self.updatedAt = updatedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case relationship, alsoCalled = "also_called", giftLikes = "gift_likes", facts, summary, pinned, updatedAt = "updated_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        relationship = try c.decodeIfPresent(String.self, forKey: .relationship)
+        alsoCalled = try c.lenient(.alsoCalled, [])
+        giftLikes = try c.lenient(.giftLikes, [])
+        facts = try c.lenient(.facts, [])
+        summary = try c.decodeIfPresent(String.self, forKey: .summary)
+        pinned = try c.lenient(.pinned, [:])
+        updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
+}
+
+/// `info.learned`: something new was learned last night.
+public struct LearnedBadge: Codable, Hashable, Sendable {
+    public var count: Int
+    public var at: String
+
+    public init(count: Int, at: String) {
+        self.count = count
+        self.at = at
+    }
+
+    enum CodingKeys: String, CodingKey { case count, at }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        count = try c.lenient(.count, 0)
+        at = try c.lenient(.at, "")
+    }
+}
+
+struct ProfileEnvelope: Codable, Sendable {
+    var profile: PersonProfile
 }

@@ -451,4 +451,32 @@ public final class BrainAPI: @unchecked Sendable {
     public func removePerson(_ key: String) async throws -> ActionReply {
         try await send("DELETE", "/api/v1/people/" + Self.seg(key))
     }
+
+    // MARK: Round 5 — nightly learning
+
+    /// What it has learned: house rules from your corrections, and what changed last night.
+    public func learning() async throws -> Learning { try await get("/api/v1/learning") }
+
+    /// Forget a rule (yours or learned).
+    @discardableResult
+    public func deleteLesson(_ id: String) async throws -> Learning {
+        try await send("DELETE", "/api/v1/learning/lessons/" + Self.seg(id))
+    }
+
+    /// Add a rule of your own ("Put school stuff on the Kids list."). The night job never changes yours.
+    @discardableResult
+    public func addLesson(_ text: String) async throws -> Learning {
+        try await send("POST", "/api/v1/learning/lessons", json: ["text": .string(text)])
+    }
+
+    /// Run tonight's learning now. `error` is set when your model couldn't be reached.
+    @discardableResult
+    public func runLearning() async throws -> Learning { try await send("POST", "/api/v1/learning/run") }
+
+    /// Edit someone's profile. Keys: relationship, summary (string or null), also_called, gift_likes, facts (arrays).
+    /// Every field you send is pinned: the nightly job keeps it as you left it.
+    @discardableResult
+    public func setProfile(_ key: String, _ fields: [String: JSONValue]) async throws -> PersonProfile {
+        try await send("PUT", "/api/v1/people/\(Self.seg(key))/profile", json: .object(fields), as: ProfileEnvelope.self).profile
+    }
 }

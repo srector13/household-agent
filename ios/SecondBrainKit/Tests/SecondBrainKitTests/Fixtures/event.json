@@ -7,7 +7,7 @@
     "from_me": false,
     "text": "call the plumber at 3 today, and send me the photos",
     "subject": null,
-    "received_at": "2026-11-30T22:37:30.647232-06:00",
+    "received_at": "2026-12-01T20:35:00.274900-06:00",
     "status": "done",
     "status_label": "Done",
     "reason": null,
@@ -40,75 +40,75 @@
       "label": "Received",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.648+00:00"
+      "at": "2026-12-02T02:35:00.277+00:00"
     },
     {
       "step": "allowlist",
       "label": "Allowlist",
       "summary": "Wife",
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.648+00:00"
+      "at": "2026-12-02T02:35:00.278+00:00"
     },
     {
       "step": "gate",
       "label": "Gate",
       "summary": "passed",
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.649+00:00"
+      "at": "2026-12-02T02:35:00.279+00:00"
     },
     {
       "step": "extract",
       "label": "LLM extraction",
       "summary": "2 actions · 95%",
       "duration_ms": 0,
-      "at": "2026-12-01T04:37:30.650+00:00"
+      "at": "2026-12-02T02:35:00.281+00:00"
     },
     {
       "step": "plan",
       "label": "Planner",
       "summary": "2 commands",
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.651+00:00"
+      "at": "2026-12-02T02:35:00.283+00:00"
     },
     {
       "step": "queue",
       "label": "Queued for Mac",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.652+00:00"
+      "at": "2026-12-02T02:35:00.287+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.661+00:00"
+      "at": "2026-12-02T02:35:00.303+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.661+00:00"
+      "at": "2026-12-02T02:35:00.304+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.664+00:00"
+      "at": "2026-12-02T02:35:00.308+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-12-01T04:37:30.666+00:00"
+      "at": "2026-12-02T02:35:00.313+00:00"
     }
   ],
   "commands": [
     {
-      "command_id": "cmd_001a22fe4c19b118ad98ff651",
+      "command_id": "cmd_001a2349af53d2f66d0167661",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -116,10 +116,10 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a22fe4c19b9e92ea56"
+      "item_id": "itm_001a2349af53c4f26812d"
     },
     {
-      "command_id": "cmd_001a22fe4c19c7241cf81a12e",
+      "command_id": "cmd_001a2349af53fb6cbdd1a95c4",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -127,12 +127,12 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a22fe4c19cf555ce2f"
+      "item_id": "itm_001a2349af53eeec220de"
     }
   ],
   "items": [
     {
-      "id": "itm_001a22fe4c19b9e92ea56",
+      "id": "itm_001a2349af53c4f26812d",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -140,7 +140,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "active",
-      "due": "2026-11-30",
+      "due": "2026-12-01",
       "due_time": "15:00",
       "start": null,
       "end": null,
@@ -156,17 +156,17 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Mon Nov 30\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
+      "notes": "👤 Wife · Tue Dec 1\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-01T04:37:30.651+00:00",
-      "updated_at": "2026-12-01T04:37:30.664+00:00",
+      "created_at": "2026-12-02T02:35:00.284+00:00",
+      "updated_at": "2026-12-02T02:35:00.309+00:00",
       "completed_at": null
     },
     {
-      "id": "itm_001a22fe4c19cf555ce2f",
+      "id": "itm_001a2349af53eeec220de",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -174,7 +174,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "active",
-      "due": "2026-12-01",
+      "due": "2026-12-02",
       "due_time": null,
       "start": null,
       "end": null,
@@ -190,20 +190,20 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Mon Nov 30\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
+      "notes": "👤 Wife · Tue Dec 1\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-01T04:37:30.652+00:00",
-      "updated_at": "2026-12-01T04:37:30.667+00:00",
+      "created_at": "2026-12-02T02:35:00.286+00:00",
+      "updated_at": "2026-12-02T02:35:00.314+00:00",
       "completed_at": null
     }
   ],
   "proposals": [],
   "reasons": [],
   "reasoning": "test",
-  "prompt_version": "extract-v7",
-  "extraction": "{\n  \"actionable\": true,\n  \"actions\": [\n    {\n      \"type\": \"create_reminder\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Call the plumber\",\n      \"list\": null,\n      \"due_date\": \"2026-11-30\",\n      \"due_time\": \"15:00\",\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"Call the plumber\"\n    },\n    {\n      \"type\": \"track_promise\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Send Wife the photos\",\n      \"list\": null,\n      \"due_date\": \"2026-12-01\",\n      \"due_time\": null,\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"x\"\n    }\n  ],\n  \"confidence\": 0.95,\n  \"reasoning_brief\": \"test\"\n}",
+  "prompt_version": "extract-v8",
+  "extraction": "{\n  \"actionable\": true,\n  \"actions\": [\n    {\n      \"type\": \"create_reminder\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Call the plumber\",\n      \"list\": null,\n      \"due_date\": \"2026-12-01\",\n      \"due_time\": \"15:00\",\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"Call the plumber\"\n    },\n    {\n      \"type\": \"track_promise\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Send Wife the photos\",\n      \"list\": null,\n      \"due_date\": \"2026-12-02\",\n      \"due_time\": null,\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"x\"\n    }\n  ],\n  \"confidence\": 0.95,\n  \"reasoning_brief\": \"test\"\n}",
   "last_error": null
 }

@@ -200,6 +200,44 @@ final class HelperTests: XCTestCase {
         XCTAssertNil(BrainDate.parse("soon"))
     }
 
+    func testLearning() throws {
+        let l: Learning = try fixture("learning")
+        XCTAssertTrue(l.enabled)
+        XCTAssertEqual(l.time, "03:00")
+        XCTAssertNotNil(l.lastRun)
+        XCTAssertEqual(l.lessons.count, 2)
+        XCTAssertTrue(l.lessons.contains { $0.isYours && $0.text == "Put school stuff on the Kids list." })
+        let night = try XCTUnwrap(l.learnedLast)
+        XCTAssertEqual(night.lessonsAdded.first?.text, "Untimed chores from Wife are for the evening.")
+        XCTAssertEqual(night.lessonsAdded.first?.seen, 1)          // {id, text} only: lenient
+        XCTAssertEqual(night.profiles.first?.label, "Wife")
+        XCTAssertEqual(night.profiles.first?.changes, ["Wife is your wife"])
+        XCTAssertEqual(night.count, 2)
+        XCTAssertNil(l.error)
+
+        let person: PersonDetail = try fixture("person")
+        let p = try XCTUnwrap(person.profile)
+        XCTAssertEqual(p.relationship, "wife")
+        XCTAssertEqual(p.giftLikes, ["insulated water bottles"])
+        XCTAssertTrue(p.alsoCalled.contains("Mom (by Emma)"))
+        XCTAssertTrue(p.isPinned("summary"))
+        XCTAssertFalse(p.isPinned("gift_likes"))
+        XCTAssertFalse(p.isEmpty)
+
+        let info: Info = try fixture("info")
+        XCTAssertNil(info.learned)
+        let badge = ##"{"app_name":"Second Brain","version":"0.18.0","timezone":"America/Chicago","now":"2026-12-02T08:00:00-06:00","badge":0,"review_count":0,"agent_online":true,"llm_ok":true,"public_url":null,"morning_time":"07:30","evening_time":"20:30","learned":{"count":3,"at":"2026-12-02T09:00:00+00:00"}}"##
+        XCTAssertEqual(try BrainAPI.decoder.decode(Info.self, from: Data(badge.utf8)).learned?.count, 3)
+
+        // older/partial shapes decode
+        let bare = try BrainAPI.decoder.decode(Learning.self, from: Data(#"{"lessons":[{"id":"L1","text":"x"}],"learned_last":{"at":"2026-12-02T09:00:00+00:00"},"error":"couldn't reach your model"}"#.utf8))
+        XCTAssertEqual(bare.lessons.first?.source, "night")
+        XCTAssertEqual(bare.learnedLast?.count, 0)
+        XCTAssertEqual(bare.error, "couldn't reach your model")
+        let empty = try BrainAPI.decoder.decode(PersonProfile.self, from: Data(#"{"relationship":null}"#.utf8))
+        XCTAssertTrue(empty.isEmpty && empty.pinned.isEmpty)
+    }
+
     func testServerConfig() throws {
         XCTAssertEqual(ServerConfig.parse("brain:8080")?.baseURL.absoluteString, "http://brain:8080")
         XCTAssertEqual(ServerConfig.parse(" https://b.tail1234.ts.net/ ")?.baseURL.absoluteString, "https://b.tail1234.ts.net")

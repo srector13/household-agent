@@ -81,6 +81,11 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     shorts = ShortTitles(cfg, db, external, llm)
     daily.external = pipeline.external = external
     people = People(cfg, db)
+    from .learning import Learning
+    from .profiles import Profiles
+    profiles = Profiles(cfg, db, people, llm)
+    learning = Learning(cfg, db, pipeline.items, profiles, llm)
+    pipeline.learning, pipeline.profiles, daily.learning = learning, profiles, learning
 
     def badge_count() -> int:
         """App-icon badge: things waiting on you (today's unfinished picks + review)."""
@@ -157,6 +162,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
                 asyncio.create_task(run_every(60, daily.tick, name="daily")),
                 asyncio.create_task(run_every(60, weekly.tick, name="weekly")),
                 asyncio.create_task(run_every(60, shorts.run, name="short-titles")),
+                asyncio.create_task(run_every(60, learning.tick, name="learning")),
             ]
             start_mail()
             focus.resume()
@@ -170,6 +176,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     app.state.cfg, app.state.db, app.state.pipeline, app.state.queue = cfg, db, pipeline, queue
     app.state.health, app.state.settings, app.state.daily, app.state.push = health, settings, daily, push
     app.state.shorts = shorts
+    app.state.learning, app.state.profiles = learning, profiles
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     env = templates.env
@@ -502,7 +509,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
 
     app.include_router(build_router(
         cfg=cfg, db=db, pipeline=pipeline, daily=daily, health=health, queue=queue, external=external,
-        people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push, shorts=shorts,
+        people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push, shorts=shorts, learning=learning, profiles=profiles,
         dash_auth=dash_auth, badge_count=badge_count, wake=queue.wake, bus=bus))
 
     @app.post("/api/weekly/finish", dependencies=[Depends(dash_auth)])
@@ -607,6 +614,10 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     # The app opens these from the morning / evening notifications; the web dashboard has them as pages.
     @app.get("/plan", include_in_schema=False, dependencies=[Depends(dash_auth)])
     async def plan_link():
+        return RedirectResponse("/", status_code=303)
+
+    @app.get("/learned", include_in_schema=False, dependencies=[Depends(dash_auth)])
+    async def learned_link():
         return RedirectResponse("/", status_code=303)
 
     @app.get("/wrapup", include_in_schema=False, dependencies=[Depends(dash_auth)])

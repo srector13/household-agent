@@ -23,6 +23,7 @@ def pending_kind_reminder(payload: dict) -> bool:
 class Editor:
     def __init__(self, cfg, db, items, people, settings, quick):
         self.cfg, self.db, self.items, self.people, self.settings, self.quick = cfg, db, items, people, settings, quick
+        self.profiles = None   # profiles.Profiles: re-ties teach aliases, renames move profiles
 
     # ---- items ------------------------------------------------------------------------------------
     def _retitle_for(self, title: str, old: str | None, new: str | None) -> str:
@@ -78,7 +79,10 @@ class Editor:
         self._sync_apple(it, new_title if "title" in changes else None, changes.get("notes"), why,
                          person=changes["person"] if "person" in changes else UNSET)
         self.items.update(item_id, **fields)
-        self.items.log(item_id, None, "edited", {"via": "app", "changes": changes})
+        self.items.log(item_id, None, "edited", {"via": "app", "changes": changes,
+                                                 "before": {"title": old_title, "person": old_person}, "why": why})
+        if self.profiles is not None and "person" in changes and old_person and new_person:
+            self.profiles.learn_retie(old_person, new_person)
         return self.items.get(item_id)
 
     def _sync_apple(self, it: dict, title: str | None, notes: str | None, why: str, person: Any = UNSET) -> None:
@@ -210,6 +214,8 @@ class Editor:
                         r["label"] = to
                 self.settings.update({"watch": {"imessage": {"allow": rows}}})
             self.people.move_photo(old, to)
+            if self.profiles is not None:
+                self.profiles.move(old, to, alias=not (p.get("handle") or p.get("chat_id")))
             self.people._cache = None
         return self.person_named(to)
 

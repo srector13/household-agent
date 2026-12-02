@@ -63,6 +63,10 @@ rules:
   waiting_default_days: 3
   breakdown: true                         # big/vague tasks get "👉 Start: …" + a few steps
 
+learning:                                 # each night your own model learns from what you changed
+  enabled: true                           # house rules from your corrections + people profiles (who's who,
+  time: "03:00"                           # also-called names, gift likes)
+
 daily:                                    # today's few things each morning, a recap each evening
   enabled: true
   morning_time: "07:30"

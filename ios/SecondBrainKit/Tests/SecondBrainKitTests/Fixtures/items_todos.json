@@ -7,7 +7,7 @@
   },
   "items": [
     {
-      "id": "itm_001a22fe4c1b3f438de7f",
+      "id": "itm_001a2349af5686ab9417f",
       "title": "Maybe paint the fence",
       "kind": "reminder",
       "category": "todo",
@@ -15,7 +15,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "proposed",
-      "due": "2026-11-28",
+      "due": "2026-11-29",
       "due_time": null,
       "start": null,
       "end": null,
@@ -31,31 +31,31 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Mon Nov 30\nWife: “we should paint the fence sometime”\n[ha:imessage:3]",
+      "notes": "👤 Wife · Tue Dec 1\nWife: “we should paint the fence sometime”\n[ha:imessage:3]",
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
       "origin_event_id": "imessage:3",
-      "created_at": "2026-12-01T04:37:30.675+00:00",
-      "updated_at": "2026-12-01T04:37:30.675+00:00",
+      "created_at": "2026-12-02T02:35:00.328+00:00",
+      "updated_at": "2026-12-02T02:35:00.328+00:00",
       "completed_at": null,
       "origin": {
         "text": "we should paint the fence sometime",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-11-30T22:37:30.671137-06:00"
+        "at": "2026-12-01T20:35:00.320662-06:00"
       },
       "log": [
         {
           "action": "proposed",
-          "at": "2026-12-01T04:37:30.675+00:00",
+          "at": "2026-12-02T02:35:00.329+00:00",
           "event_id": "imessage:3",
           "detail": null
         }
       ]
     },
     {
-      "id": "itm_001a22fe4c19cf555ce2f",
+      "id": "itm_001a2349af53eeec220de",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -63,7 +63,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "active",
-      "due": "2026-12-01",
+      "due": "2026-12-02",
       "due_time": null,
       "start": null,
       "end": null,
@@ -79,37 +79,37 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Mon Nov 30\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
+      "notes": "👤 Wife · Tue Dec 1\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-01T04:37:30.652+00:00",
-      "updated_at": "2026-12-01T04:37:30.667+00:00",
+      "created_at": "2026-12-02T02:35:00.286+00:00",
+      "updated_at": "2026-12-02T02:35:00.314+00:00",
       "completed_at": null,
       "origin": {
         "text": "call the plumber at 3 today, and send me the photos",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-11-30T22:37:30.647232-06:00"
+        "at": "2026-12-01T20:35:00.274900-06:00"
       },
       "log": [
         {
           "action": "planned",
-          "at": "2026-12-01T04:37:30.652+00:00",
+          "at": "2026-12-02T02:35:00.286+00:00",
           "event_id": "imessage:1",
           "detail": null
         },
         {
           "action": "created",
-          "at": "2026-12-01T04:37:30.667+00:00",
+          "at": "2026-12-02T02:35:00.313+00:00",
           "event_id": "imessage:1",
           "detail": null
         }
       ]
     },
     {
-      "id": "itm_001a22fe4c19b9e92ea56",
+      "id": "itm_001a2349af53c4f26812d",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -117,7 +117,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "active",
-      "due": "2026-11-30",
+      "due": "2026-12-01",
       "due_time": "15:00",
       "start": null,
       "end": null,
@@ -133,30 +133,30 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Mon Nov 30\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
+      "notes": "👤 Wife · Tue Dec 1\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-01T04:37:30.651+00:00",
-      "updated_at": "2026-12-01T04:37:30.664+00:00",
+      "created_at": "2026-12-02T02:35:00.284+00:00",
+      "updated_at": "2026-12-02T02:35:00.309+00:00",
       "completed_at": null,
       "origin": {
         "text": "call the plumber at 3 today, and send me the photos",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-11-30T22:37:30.647232-06:00"
+        "at": "2026-12-01T20:35:00.274900-06:00"
       },
       "log": [
         {
           "action": "planned",
-          "at": "2026-12-01T04:37:30.651+00:00",
+          "at": "2026-12-02T02:35:00.285+00:00",
           "event_id": "imessage:1",
           "detail": null
         },
         {
           "action": "created",
-          "at": "2026-12-01T04:37:30.664+00:00",
+          "at": "2026-12-02T02:35:00.308+00:00",
           "event_id": "imessage:1",
           "detail": null
         }
@@ -167,13 +167,13 @@
   "upcoming": [
     {
       "title": "Call the plumber",
-      "when": "2026-11-30T15:00:00-06:00",
+      "when": "2026-12-01T15:00:00-06:00",
       "all_day": false,
       "kind": "reminder",
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a22fe4c19b9e92ea56",
+      "item_id": "itm_001a2349af53c4f26812d",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -182,13 +182,13 @@
     },
     {
       "title": "Send Wife the photos",
-      "when": "2026-12-01T23:59:00-06:00",
+      "when": "2026-12-02T23:59:00-06:00",
       "all_day": true,
       "kind": "reminder",
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a22fe4c19cf555ce2f",
+      "item_id": "itm_001a2349af53eeec220de",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,

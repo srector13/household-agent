@@ -42,6 +42,8 @@ class Pipeline:
         self.items = Items(db, cfg)
         self.push = None  # set by the app
         self.external = None  # set by the app: your own calendars and lists (external.External)
+        self.learning = None  # set by the app: nightly lessons + people for the prompt (learning.Learning)
+        self.profiles = None  # set by the app: aliases like "Alex's brother" → Nick (profiles.Profiles)
         queue.items = self.items
         n = self.items.backfill()
         if n:
@@ -139,7 +141,8 @@ class Pipeline:
         try:
             # Resolve relative dates against when the message arrived, not when we got to it.
             lists = self.external.world()["lists"] if self.external else None
-            res = await extract(self.cfg, self.llm, self.prompt, ev, ev.received_at, open_items, lists)
+            memory = self.learning.memory_block() if self.learning else None
+            res = await extract(self.cfg, self.llm, self.prompt, ev, ev.received_at, open_items, lists, memory)
         except LLMUnavailable as e:
             self.db.trace(event_id, "extract_error", {"error": str(e), "retry": True})
             self.db.update_event(event_id, last_error=str(e))
@@ -182,6 +185,10 @@ class Pipeline:
 
     async def _apply_plan(self, ev: Event, ex: Extraction, *, force: bool = False,
                           open_items: list[dict] | None = None) -> Plan:
+        if self.profiles is not None:   # "Alex's brother" → Nick, learned from your re-ties and the nightly profiles
+            ex, swapped = self.profiles.apply_aliases(ex, ev.sender_label)
+            if swapped:
+                self.db.trace(ev.event_id, "aliases", {"changed": [{"from": a, "to": b} for a, b in swapped]})
         p = plan(self.cfg, ev, ex, datetime.now(timezone.utc), force=force, open_items=open_items,
                  world=self._world(ev))
         self.db.trace(ev.event_id, "plan", {
@@ -323,7 +330,9 @@ class Pipeline:
         if item and item_fields:
             from .items import state_from_payload
             self.items.update(item["item_id"], state=state_from_payload(c["op"], payload), **item_fields)
-            self.items.log(item["item_id"], event_id, "edited", {"changes": item_fields, "in_review": True})
+            self.items.log(item["item_id"], event_id, "edited", {
+                "changes": item_fields, "in_review": True,
+                "before": {"title": item.get("title"), "person": item.get("person")}})
         return payload, meta
 
     async def reject(self, event_id: str) -> None:

@@ -9,10 +9,10 @@
         "from_me": false,
         "text": "we should paint the fence sometime",
         "subject": null,
-        "received_at": "2026-11-30T22:37:30.671137-06:00",
+        "received_at": "2026-12-01T20:35:00.320662-06:00",
         "status": "needs_review",
         "status_label": "Needs review",
-        "reason": "Maybe paint the fence: due date 2026-11-28 is in the past",
+        "reason": "Maybe paint the fence: due date 2026-11-29 is in the past",
         "confidence": 0.95,
         "actions": [
           {
@@ -24,10 +24,10 @@
       },
       "proposals": [
         {
-          "command_id": "cmd_001a22fe4c1b3ce91de7d019a",
+          "command_id": "cmd_001a2349af5692cd70110d628",
           "op": "create_reminder",
           "title": "Maybe paint the fence",
-          "due": "2026-11-28",
+          "due": "2026-11-29",
           "due_time": null,
           "start": null,
           "all_day": false,
@@ -39,7 +39,7 @@
         }
       ],
       "reasons": [
-        "Maybe paint the fence: due date 2026-11-28 is in the past"
+        "Maybe paint the fence: due date 2026-11-29 is in the past"
       ]
     }
   ]

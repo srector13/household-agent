@@ -282,6 +282,20 @@ class StorageConfig(BaseModel):
     backup_keep: int = 14
 
 
+class LearningConfig(BaseModel):
+    """Nightly learning on your own model: house rules from your corrections, and people profiles."""
+    enabled: bool = True
+    time: str = "03:00"   # local; runs once a day at or after this time
+
+    @field_validator("time")
+    @classmethod
+    def _hhmm(cls, v: str) -> str:
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", v or "")
+        if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+            raise ValueError("use a 24-hour time like 03:00")
+        return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
 class Config(BaseModel):
     timezone: str = "America/Chicago"
     llm: LLMConfig = Field(default_factory=LLMConfig)
@@ -290,6 +304,7 @@ class Config(BaseModel):
     collections: list[Collection] = Field(default_factory=lambda: [c.model_copy() for c in DEFAULT_COLLECTIONS])
     daily: DailyConfig = Field(default_factory=DailyConfig)
     push: PushConfig = Field(default_factory=PushConfig)
+    learning: LearningConfig = Field(default_factory=LearningConfig)
     alerts: AlertsConfig = Field(default_factory=AlertsConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)

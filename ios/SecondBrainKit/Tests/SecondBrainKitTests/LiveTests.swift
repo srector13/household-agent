@@ -96,4 +96,25 @@ final class LiveTests: XCTestCase {
             XCTAssertTrue(status == 404 || status == 409)
         }
     }
+    func testLearningRoundTrip() async throws {
+        let before = try await api.learning()
+        let added = try await api.addLesson("Live test rule: keep it short.")
+        let mine = try XCTUnwrap(added.lessons.first { $0.text == "Live test rule: keep it short." })
+        XCTAssertTrue(mine.isYours)
+        let gone = try await api.deleteLesson(mine.id)
+        XCTAssertEqual(gone.lessons.count, before.lessons.count)
+        let ran = try await api.runLearning()
+        XCTAssertNotNil(ran.lastRun)
+        _ = try await api.info().learned
+        let people = try await api.people()
+        if let p = people.first(where: { $0.label != "Me" }) {
+            let old = try await api.person(p.key).profile
+            let set = try await api.setProfile(p.key, ["facts": ["Live test fact"]])
+            XCTAssertEqual(set.facts, ["Live test fact"])
+            XCTAssertTrue(set.isPinned("facts"))
+            let back = try await api.person(p.key).profile
+            XCTAssertEqual(back?.facts, ["Live test fact"])
+            _ = try await api.setProfile(p.key, ["facts": .array((old?.facts ?? []).map(JSONValue.string))])
+        }
+    }
 }

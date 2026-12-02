@@ -159,6 +159,15 @@
     </form>
 
     <!-- MODEL -->
+    <form class="sec card" id="learning" data-section>
+      <div class="card-h"><div><h2>Nightly learning</h2><p>On your own model: learns house rules from what you correct, and keeps a profile of each person.</p></div></div>
+      <div class="card-b fields">
+        <div class="full">{{ toggle("learning.enabled", "Learn every night", "Looks at what it made and what you changed (re-tied, renamed, moved, deleted) and updates its rules and people profiles.") }}</div>
+        {{ text("learning.time", "Run at", "Overnight, while you sleep.", "time") }}
+      </div>
+      {{ foot("learning") }}
+    </form>
+
     <form class="sec card" id="model" data-section>
       <div class="card-h"><div><h2>Model</h2><p>The vLLM server on the Spark (OpenAI-compatible API).</p></div>
         <div class="right"><button class="btn sm" type="button" id="testllm">{{ icon("zap", 14) }}Test connection</button></div></div>

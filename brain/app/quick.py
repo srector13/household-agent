@@ -96,7 +96,7 @@ class Quick:
                     {"previous": previous, "why": why, "title": it["title"], "applied": True})
         self.items.update(it["item_id"], state={**st, **changes})
         self.items.log(it["item_id"], None, "snoozed" if why.startswith("snoozed") else "rescheduled",
-                       {"via": "app", "changes": changes})
+                       {"via": "app", "changes": changes, "before": previous})
         self._unpick(it["item_id"], d)
         self._done()
         return {"due": changes["due"], "due_time": changes["due_time"], "label": self._describe(d, t)}
@@ -116,7 +116,8 @@ class Quick:
         self._queue(it, "update_item", {"changes": changes, "notes_append": None}, "update",
                     {"previous": {k: st.get(k) for k in changes}, "why": why, "title": it["title"], "applied": True})
         self.items.update(it["item_id"], state={**st, **changes})
-        self.items.log(it["item_id"], None, "rescheduled", {"via": "app", "changes": changes})
+        self.items.log(it["item_id"], None, "rescheduled",
+                       {"via": "app", "changes": changes, "before": {k: st.get(k) for k in changes}})
         self._done()
         return {"start": changes["start"], "label": new_start.strftime("%a %b %-d, %-I:%M %p")}
 

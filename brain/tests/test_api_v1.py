@@ -72,7 +72,13 @@ def test_every_screen(client, llm):
     sarah = next(p for p in pl if p["contact_name"] == "Sarah Smith")
     assert sarah["photo"] and sarah["contact_name"] == "Sarah Smith"
     save("people", {"people": pl})
+    assert g(f"/api/v1/people/{sarah['key']}").json()["profile"] is None
+    client.app_state.profiles.put(sarah["label"], {"relationship": "wife", "also_called": ["Sarah", "Mom (by Emma)"],
+                                                   "gift_likes": ["insulated water bottles"], "facts": ["Ring size 6"],
+                                                   "summary": None, "pinned": {}})
+    client.put(f"/api/v1/people/{sarah['key']}/profile", headers=J, json={"summary": "Loves the outdoors."})
     pd = g(f"/api/v1/people/{sarah['key']}").json()
+    assert pd["profile"]["gift_likes"] == ["insulated water bottles"] and pd["profile"]["pinned"] == {"summary": True}
     assert [i["title"] for i in pd["gifts"]] == ["Kindle"] and pd["gifts"][0]["url"] == "https://example.com/k"
     assert pd["messages"][0]["text"].startswith("call the plumber")  # oldest first, like a chat
     save("person", pd)

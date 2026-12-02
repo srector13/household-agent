@@ -259,7 +259,11 @@ struct NightlyLearningPage: View {
                     Task {
                         running = true
                         if let api = app.api {
-                            do { learning = try await api.runLearning(); app.show("Done — see what it learned") }
+                            do {
+                                learning = try await api.runLearning()
+                                if let e = learning?.error { app.show(e, error: true) }
+                                else { app.show("Done — \(learning?.learnedLast?.count ?? 0) new"); app.changed() }
+                            }
                             catch { app.show(error.localizedDescription, error: true) }
                         }
                         running = false

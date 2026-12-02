@@ -69,7 +69,8 @@ def describe_item(cfg: Config, it: dict) -> str:
 
 
 def build_messages(cfg: Config, tpl: PromptTemplate, ev: Event, now: datetime,
-                   open_items: list[dict] | None = None, lists: list[str] | None = None) -> list[dict[str, str]]:
+                   open_items: list[dict] | None = None, lists: list[str] | None = None,
+                   memory: str | None = None) -> list[dict[str, str]]:
     now = now.astimezone(cfg.tz)
     from .gate import self_chat
     is_self = self_chat(cfg, ev)
@@ -108,6 +109,8 @@ def build_messages(cfg: Config, tpl: PromptTemplate, ev: Event, now: datetime,
         "received": received.strftime("%a %Y-%m-%d %H:%M"),
         "subject": f"Subject: {ev.subject}\n" if ev.subject else "",
         "message": ev.text.strip(),
+        # what the nightly job learned: house rules + people (learning.memory_block); "" until then
+        "memory": memory or "",
     }
     return [
         {"role": "system", "content": _render(tpl.system, values)},
@@ -235,8 +238,9 @@ class ExtractResult:
 
 
 async def extract(cfg: Config, llm: LLMClient, tpl: PromptTemplate, ev: Event, now: datetime,
-                  open_items: list[dict] | None = None, lists: list[str] | None = None) -> ExtractResult:
-    messages = build_messages(cfg, tpl, ev, now, open_items, lists if cfg.rules.route_to_lists else None)
+                  open_items: list[dict] | None = None, lists: list[str] | None = None,
+                  memory: str | None = None) -> ExtractResult:
+    messages = build_messages(cfg, tpl, ev, now, open_items, lists if cfg.rules.route_to_lists else None, memory)
     t = time.perf_counter()
     raw = await llm.complete(messages)
     ms = int((time.perf_counter() - t) * 1000)

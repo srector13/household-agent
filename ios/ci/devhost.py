@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -96,7 +97,7 @@ def rules():
         ("plumber", [act("create_reminder", "Call the plumber about the sink")], .55),  # low confidence → review
         ("gutters", [act("create_reminder", "Clean the gutters")], .9),
         ("fly fishing", [act("save_to_collection", "Loves fly fishing", collection="about_person",
-                             person="Alex's brother")], .9),  # someone only mentioned → rename to "Nick"
+                             person="Alex's brother")], .9),  # Nick's profile knows that name → tied to Nick
         ("pack a bag", [act("create_reminder", "Pack a bag for the kids", due_date=day(0), due_time="23:59")], .93),
         ("soccer", [act("create_event", "Soccer practice", start=f"{day(0)}T23:00", end=f"{day(0)}T23:45",
                         location="Riverside Park")], .92),
@@ -143,6 +144,21 @@ class FakeModel(BaseHTTPRequestHandler):
                 words = t.split(" · ")[0].split()
                 out.append({"n": int(n), "short": " ".join(words[-3:])[:20]})
             return self._send({"choices": [{"message": {"content": json.dumps({"titles": out})}}]})
+        if name == "lessons":  # nightly learning: the corrections confirm the top rule again
+            ids = re.findall(r"^\[(L\w+)\]", body["messages"][-1]["content"], flags=re.M)
+            return self._send({"choices": [{"message": {"content": json.dumps({
+                "add": [], "reinforce": ids[:1], "revise": [], "remove": []})}}]})
+        if name == "profile":  # nightly learning: keep the old profile, add what's obvious
+            content = body["messages"][-1]["content"]
+            who = content.split("\n", 1)[0].removeprefix("Person: ").strip()
+            old = json.loads(content.split("Old profile: ", 1)[1].split("\n", 1)[0])
+            if who == "Sarah":
+                old["relationship"] = old.get("relationship") or "wife"
+                old["gift_likes"] = list(dict.fromkeys([*(old.get("gift_likes") or []), "insulated water bottles"]))
+            if who == "Nick":
+                old["relationship"] = old.get("relationship") or "brother-in-law"
+                old["also_called"] = list(dict.fromkeys([*(old.get("also_called") or []), "Alex's brother"]))
+            return self._send({"choices": [{"message": {"content": json.dumps(old)}}]})
         if name == "breakdown":
             return self._send({"choices": [{"message": {"content": json.dumps({
                 "first_step": "Put the ladder by the garage", "steps": ["Get gloves and a bucket", "Start at the front"]})}}]})
@@ -177,9 +193,59 @@ def run_mac(c: httpx.Client):
                json={"status": "done", "apple_item_id": cmd["payload"].get("apple_item_id") or f"x-apple-{cmd['command_id']}"})
 
 
+def seed_profiles(db_path: str, now: datetime):
+    """What a few nights of learning would know: Sarah and Nick (whom Sarah calls "Alex's brother"), and house rules.
+    Written before the messages, so "Alex's brother" in them is tied to Nick."""
+    utc = now.astimezone(ZoneInfo("UTC"))
+    con = sqlite3.connect(db_path)
+    profiles = {
+        "sarah": {"relationship": "wife", "also_called": [], "summary": "Loves the outdoors and good coffee.",
+                  "gift_likes": ["insulated water bottles", "pottery"], "facts": ["Ring size 6"], "pinned": {}},
+        "nick": {"relationship": "brother-in-law (Sarah's brother)", "also_called": ["Alex's brother"],
+                 "gift_likes": ["fly fishing gear"], "facts": [], "summary": None, "pinned": {}},
+    }
+    for label, data in profiles.items():
+        con.execute("INSERT OR REPLACE INTO person_profiles (label, data, updated_at) VALUES (?,?,?)",
+                    (label, json.dumps(data), utc.isoformat()))
+
+    def ago(days):
+        return (utc - timedelta(days=days)).isoformat()
+    lessons = [
+        {"id": "Ldev0001", "text": "Untimed chores from Sarah are for the evening.", "seen": 4,
+         "first_seen": ago(20), "last_seen": ago(1), "source": "night"},
+        {"id": "Ldev0002", "text": "Don't make reminders from store receipts.", "seen": 1,
+         "first_seen": utc.isoformat(), "last_seen": utc.isoformat(), "source": "night"},
+        {"id": "Ldev0003", "text": "Put school pickups on the Family calendar.", "seen": 1,
+         "first_seen": ago(9), "last_seen": ago(9), "source": "you"},
+    ]
+    kv = {"lessons": lessons, "learning_last": now.date().isoformat(), "learning_since": utc.isoformat(),
+          "learning_ran_at": utc.isoformat()}
+    for k, v in kv.items():
+        con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", (k, json.dumps(v)))
+    con.commit()
+    con.close()
+
+
+def seed_learned_last(c: httpx.Client, db_path: str, now: datetime):
+    """Last night learned 2 things (the "Learned" card on Home and the morning line)."""
+    keys = {p["label"]: p["key"] for p in c.get("/api/v1/people").json()["people"]}
+    utc = now.astimezone(ZoneInfo("UTC"))
+    last = {"at": (utc - timedelta(hours=5)).isoformat(),
+            "lessons_added": [{"id": "Ldev0002", "text": "Don't make reminders from store receipts."}],
+            "lessons_revised": [], "lessons_removed": [],
+            "profiles": [{"key": keys.get("Nick", "nick"), "label": "Nick", "changes": ["also called “Alex's brother”"]}],
+            "signals": 6}
+    con = sqlite3.connect(db_path)
+    con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", ("learned_last", json.dumps(last)))
+    con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", ("learning_ran_at", json.dumps(last["at"])))
+    con.commit()
+    con.close()
+
+
 def seed(db_path: str):
     c = httpx.Client(base_url=BASE, timeout=30)
     heartbeat(c)
+    seed_profiles(db_path, datetime.now(TZ))
     c.post("/api/agent/avatars", headers=AUTH, json={"people": [
         {"handle": SARAH, "name": "Sarah Smith", "image": SARAH_PHOTO, "image_hash": "devhost1"}]})
     now = datetime.now(TZ)
@@ -256,6 +322,7 @@ def seed(db_path: str):
                    '$.steps_done', json('[0]')) WHERE title LIKE 'Do our taxes%'""")
     con.commit()
     con.close()
+    seed_learned_last(c, db_path, now)
     return c
 
 

@@ -107,6 +107,7 @@ class Daily:
         return out[:limit]
 
     external = None  # set by the app: your own iCloud calendars (external.External)
+    learning = None  # set by the app: what last night learned, for the morning line (learning.Learning)
 
     def events_on(self, day: date) -> list[dict[str, Any]]:
         out = list(self.external.events_on(day)) if self.external else []
@@ -246,8 +247,15 @@ class Daily:
             follow = [f for f in self.followups_due(day) if f["item_id"] not in picked] if self.cfg.push.followups else []
             if follow:
                 lines.append("⏳ Follow up: " + ", ".join(f"{f['person']} ({f['title']})" for f in follow[:3]))
+            url = "/plan"
+            learned = self.learning.badge() if self.learning else None
+            if learned:
+                n = learned["count"]
+                lines.append(f"🧠 Learned {n} thing{'s' if n != 1 else ''} last night")
+                if not plan["picks"]:
+                    url = "/learned"
             await self.push.send("daily", "Plan your day" if plan["picks"] else "Good morning",
-                                 "\n".join(lines), url="/plan", tag=f"morning:{day.isoformat()}")
+                                 "\n".join(lines), url=url, tag=f"morning:{day.isoformat()}")
         return plan
 
     def followups_due(self, day: date) -> list[dict[str, Any]]:

@@ -1,8 +1,8 @@
 {
   "app_name": "Second Brain",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "timezone": "America/Chicago",
-  "now": "2026-11-30T22:37:30.695272-06:00",
+  "now": "2026-12-01T20:35:00.353217-06:00",
   "badge": 2,
   "review_count": 1,
   "agent_online": false,
@@ -14,5 +14,6 @@
   "me": {
     "name": null,
     "photo": null
-  }
+  },
+  "learned": null
 }

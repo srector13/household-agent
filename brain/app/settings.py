@@ -38,6 +38,7 @@ EDITABLE: dict[str, Any] = {
     "push": {"enabled": True, "daily": True, "review": True, "new_items": True, "followups": True, "weekly": True,
              "system": True, "discord_too": True, "quiet_start": True, "quiet_end": True,
              "apns_key": True, "apns_key_id": True, "apns_team_id": True},
+    "learning": {"enabled": True, "time": True},
     "daily": {"enabled": True, "morning_time": True, "evening_time": True, "count": True, "today_view": True,
               "discord": True, "weekly_day": True, "weekly_time": True},
 }
