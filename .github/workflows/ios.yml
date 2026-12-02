@@ -167,23 +167,32 @@ jobs:
           xcrun simctl bootstatus "$IPAD" -b
           xcrun simctl status_bar "$IPAD" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
           xcrun simctl privacy "$IPAD" grant notifications PolarReality.SecondBrain || true
-          xcodebuild test \
-            -project ios/SecondBrain.xcodeproj -scheme SecondBrain \
-            -destination "platform=iOS Simulator,id=$IPAD" \
-            -only-testing:SecondBrainUITests/ScreenshotTests/testIPadScreenshots \
-            -derivedDataPath ./dd-sim -resultBundlePath ui-ipad.xcresult \
-            -skipPackagePluginValidation -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee ui-ipad-tests.log | tail -40
+          # A fresh simulator sometimes stalls before the first test ("crashed while preparing to run
+          # tests"); one retry on the same, now warm, simulator gets past it.
+          for attempt in 1 2; do
+            rm -rf ui-ipad.xcresult
+            if xcodebuild test \
+                -project ios/SecondBrain.xcodeproj -scheme SecondBrain \
+                -destination "platform=iOS Simulator,id=$IPAD" \
+                -only-testing:SecondBrainUITests/ScreenshotTests/testIPadScreenshots \
+                -derivedDataPath ./dd-sim -resultBundlePath ui-ipad.xcresult \
+                -skipPackagePluginValidation -skipMacroValidation \
+                CODE_SIGNING_ALLOWED=NO > ui-ipad-tests.log 2>&1; then
+              tail -15 ui-ipad-tests.log; exit 0
+            fi
+            echo "::warning::iPad screenshot run ${attempt} failed"; tail -25 ui-ipad-tests.log
+          done
+          exit 1
 
       - name: Export screenshots
         if: always()
         shell: bash
         run: |
-          [ -d ui.xcresult ] || exit 0
-          python3 scripts/export_screenshots.py ui.xcresult screenshots-all || true
-          [ -d ui-ipad.xcresult ] && python3 scripts/export_screenshots.py ui-ipad.xcresult screenshots-all || true
           mkdir -p screenshots
-          find screenshots-all -name '[0-9][0-9]-*.png' -exec mv {} screenshots/ \;
+          # Separate folders: each export starts its folder fresh.
+          [ -d ui.xcresult ] && python3 scripts/export_screenshots.py ui.xcresult screenshots-all || true
+          [ -d ui-ipad.xcresult ] && python3 scripts/export_screenshots.py ui-ipad.xcresult screenshots-ipad || true
+          find screenshots-all screenshots-ipad -name '[0-9][0-9]-*.png' -exec mv {} screenshots/ \; 2>/dev/null || true
           ls -la screenshots
 
       - name: Upload screenshots
