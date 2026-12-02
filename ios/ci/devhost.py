@@ -410,8 +410,11 @@ push: {{quiet_start: "", quiet_end: ""}}
     try:
         while server.poll() is None:
             time.sleep(60)
-            heartbeat(c)
-            run_mac(c)
+            try:  # a slow minute (the runner is busy building) must not take the devhost down
+                heartbeat(c)
+                run_mac(c)
+            except httpx.HTTPError as e:
+                print(f"devhost: fake Mac tick failed ({e!r}); retrying next minute", flush=True)
     except KeyboardInterrupt:
         pass
     finally:
