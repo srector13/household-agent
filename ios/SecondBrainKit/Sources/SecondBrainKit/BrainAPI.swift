@@ -422,6 +422,8 @@ public final class BrainAPI: @unchecked Sendable {
     }
 
     public func widget() async throws -> WidgetData { try await get("/api/v1/widget") }
+    /// The iPad Week widget (brain 0.20+).
+    public func widgetWeek() async throws -> WeekWidgetData { try await get("/api/v1/widget/week") }
 
     public func sources() async throws -> Sources { try await get("/api/v1/sources") }
 

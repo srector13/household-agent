@@ -487,6 +487,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         out["review"] = db.one("SELECT COUNT(*) n FROM events WHERE status=?", (m.NEEDS_REVIEW,))["n"]
         return _plain(out)
 
+    @r.get("/widget/week")
+    async def widget_week():
+        """The iPad Week widget: seven days, each with its events, timed reminders and weather."""
+        return _plain(timeline_builder.week_widget(datetime.now(cfg.tz), daily.today()))
+
     @r.post("/review/approve")
     async def approve_with_edits(body: ApproveBody):
         """Add what's waiting for review, optionally after changing who a gift idea is for or a title."""

@@ -24,6 +24,7 @@ private struct ListsOverview: Codable {
 
 /// Like Reminders' smart lists: two big tiles, then a tile per collection saved from your messages.
 private struct ListTiles: View {
+    @Environment(AppModel.self) private var app
     let o: ListsOverview
     var query = ""
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -59,7 +60,7 @@ private struct ListTiles: View {
                 Section {
                     ForEach(o.collections.groups) { g in
                         let all = g.people.flatMap(\.items)
-                        NavigationLink(value: Route.list("col:" + g.key)) {
+                        Button { app.navigate(.list("col:" + g.key), in: .lists) } label: {
                             HStack(spacing: 12) {
                                 IconTile(symbol: symbol(g.key), color: color(g.key), size: 32)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -68,8 +69,11 @@ private struct ListTiles: View {
                                 }
                                 Spacer()
                                 Text("\(all.count)").foregroundStyle(.secondary).monospacedDigit()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                             }
+                            .contentShape(.rect)
                         }
+                        .tint(.primary)
                     }
                 } header: {
                     HeaderRow("Saved From Your Messages")
@@ -134,7 +138,7 @@ private struct Tile: View {
     let color: Color
 
     var body: some View {
-        Button { app.paths[.lists, default: []].append(.list(key)) } label: {
+        Button { app.navigate(.list(key), in: .lists) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(.white)

@@ -44,6 +44,7 @@ private struct PeopleAndItems: Codable {
 
 /// Faces first, like a Contacts favorites row, then what's open between you and them.
 private struct PeopleGrid: View {
+    @Environment(AppModel.self) private var app
     let people: [Person]
     let items: [Item]
 
@@ -82,12 +83,16 @@ private struct PeopleGrid: View {
             if !mentioned.isEmpty {
                 Section {
                     ForEach(mentioned) { p in
-                        NavigationLink(value: Route.person(p.key)) {
+                        Button { app.navigate(.person(p.key), in: .people) } label: {
                             HStack(spacing: 12) {
                                 AvatarView(name: p.label, photo: p.photo, size: 34)
                                 Text(p.label)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                             }
+                            .contentShape(.rect)
                         }
+                        .tint(.primary)
                     }
                 } header: {
                     HeaderRow("Also Mentioned")
@@ -107,7 +112,7 @@ private struct Face: View {
     var body: some View {
         let open = p.promises + p.waiting + p.todos
         // A button, not a NavigationLink: inside a List a link would draw a chevron next to each face.
-        Button { app.paths[.people, default: []].append(.person(p.key)) } label: {
+        Button { app.navigate(.person(p.key), in: .people) } label: {
             VStack(spacing: 6) {
                 AvatarView(name: p.label, photo: p.photo, size: 64, symbol: p.group ? "person.3.fill" : nil)
                     .overlay(alignment: .topTrailing) {

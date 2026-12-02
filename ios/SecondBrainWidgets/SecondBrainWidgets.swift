@@ -8,6 +8,7 @@ struct SecondBrainWidgets: WidgetBundle {
         TodayWidget()
         TodosWidget()
         UpNextWidget()
+        WeekWidget()
         QuickActionsWidget()
         CaptureControl()
         TypeCaptureControl()

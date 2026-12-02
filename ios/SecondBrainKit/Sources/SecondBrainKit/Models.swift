@@ -923,6 +923,51 @@ public struct WidgetData: Codable, Hashable, Sendable {
     }
 }
 
+/// GET /api/v1/widget/week — the iPad Week widget: today and the next six days.
+public struct WeekWidgetData: Codable, Hashable, Sendable {
+    public var now: String
+    public var date: String
+    public var days: [Day]
+
+    public struct Day: Codable, Hashable, Identifiable, Sendable {
+        public var date: String
+        public var allDay: [TimelineEntry]
+        public var entries: [TimelineEntry]
+        public var count: Int
+        public var weather: WeatherDay?
+        public var id: String { date }
+
+        enum CodingKeys: String, CodingKey { case date, allDay = "all_day", entries, count, weather }
+
+        public init(date: String, allDay: [TimelineEntry] = [], entries: [TimelineEntry] = [], count: Int = 0,
+                    weather: WeatherDay? = nil) {
+            self.date = date; self.allDay = allDay; self.entries = entries; self.count = count; self.weather = weather
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            date = try c.lenient(.date, "")
+            allDay = try c.lenient(.allDay, [])
+            entries = try c.lenient(.entries, [])
+            count = try c.lenient(.count, entries.count + allDay.count)
+            weather = try? c.decodeIfPresent(WeatherDay.self, forKey: .weather)
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case now, date, days }
+
+    public init(now: String, date: String, days: [Day]) {
+        self.now = now; self.date = date; self.days = days
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        now = try c.lenient(.now, "")
+        date = try c.lenient(.date, "")
+        days = try c.lenient(.days, [])
+    }
+}
+
 /// GET /api/v1/timeline — one day as a timeline of events and reminders.
 public struct Timeline: Codable, Hashable, Sendable {
     public var date: String

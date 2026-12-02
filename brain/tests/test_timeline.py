@@ -267,6 +267,20 @@ def test_skip_duplicates(client, llm):
     assert len([i for i in items(client) if i["title"].startswith("Milk")]) == 0
 
 
+def test_week_widget_has_seven_days(client, llm):
+    snapshot(client)
+    llm.responder = lambda p: extraction(reminder("Pick up the cake", due=day(2), time="16:00"))
+    post(client, event_id="imessage:wk1", text="cake thursday", is_from_me=False)
+    run_mac(client)
+    w = g(client, "/api/v1/widget/week")
+    assert [d["date"] for d in w["days"]] == [day(i) for i in range(7)]
+    titles = [e["title"] for e in w["days"][2]["entries"]]
+    assert any(t.startswith("Pick up the cake") for t in titles), titles
+    assert all(d["count"] >= len(d["entries"]) for d in w["days"])
+    assert all("weather" in d for d in w["days"])
+    save("widget-week", w)
+
+
 def test_widget_has_schedule_and_undated_todos(client, llm):
     snapshot(client)
     llm.responder = lambda p: extraction(reminder("Call the plumber"),            # no date at all

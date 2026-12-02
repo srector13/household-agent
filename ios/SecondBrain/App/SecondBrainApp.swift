@@ -50,6 +50,7 @@ struct SecondBrainApp: App {
                     if CaptureRouter.takeAsk(), app.isConnected { app.showAsk = true }
                 }
         }
+        .commands { BrainCommands(app: app) }
         .onChange(of: phase) { _, now in
             switch now {
             case .active:
@@ -88,9 +89,13 @@ struct RootView: View {
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         @Bindable var app = app
+        let wide = sizeClass == .regular
+        // iPhone: a tab bar. iPad: a sidebar in landscape, tabs along the top in portrait, and the
+        // iPhone layout again in a narrow Split View / Stage Manager window.
         TabView(selection: Binding(get: { app.tab }, set: { new in
             // The + isn't a screen: it opens the capture sheet over whatever you're on.
             if new == .capture { app.startCapture(dictate: false) } else { app.tab = new }
@@ -100,29 +105,50 @@ struct MainTabs: View {
                     TimelineHome().withRoutes()
                 }
             }
-            .badge(app.info?.reviewCount ?? 0)
+            .badge(wide ? 0 : (app.info?.reviewCount ?? 0))
             Tab("People", systemImage: "person.2", value: AppTab.people) {
-                NavigationStack(path: app.path(.people)) {
-                    PeopleView().withRoutes()
+                SplitTab(tab: .people) { PeopleView() } placeholder: {
+                    ContentUnavailableView("Pick someone", systemImage: "person.2",
+                                           description: Text("What's open between you, what your brain knows about them, and recent messages."))
                 }
             }
             Tab("Lists", systemImage: "square.grid.2x2", value: AppTab.lists) {
-                NavigationStack(path: app.path(.lists)) {
-                    ListsView().withRoutes()
+                SplitTab(tab: .lists) { ListsView() } placeholder: {
+                    ContentUnavailableView("Pick a list", systemImage: "square.grid.2x2")
                 }
             }
+            Tab("Review", systemImage: "tray", value: AppTab.review) {
+                ReviewSheet(inTab: true)
+            }
+            .badge(app.info?.reviewCount ?? 0)
+            .tabPlacement(.sidebarOnly)
             Tab("Settings", systemImage: "gearshape", value: AppTab.more) {
                 NavigationStack(path: app.path(.more)) {
                     SettingsView().withRoutes()
                 }
             }
-            // iOS 26 sets this one apart: a round button at the end of the tab bar.
-            Tab("Capture", systemImage: "plus", value: AppTab.capture, role: .search) {
-                Color.clear
+            // iOS 26 sets this one apart: a round button at the end of the tab bar. On iPad the sidebar
+            // has Capture and Ask buttons at the bottom instead.
+            if !wide {
+                Tab("Capture", systemImage: "plus", value: AppTab.capture, role: .search) {
+                    Color.clear
+                }
+                .accessibilityIdentifier("capture-tab")
             }
-            .accessibilityIdentifier("capture-tab")
         }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabViewSidebarHeader { SidebarHeader() }
+        .tabViewSidebarFooter { SidebarShortcuts() }
+        .tabViewSidebarBottomBar { SidebarActions() }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .dropDestination(for: String.self) { texts, _ in
+            app.captureDropped(texts)
+        }
+        .onChange(of: wide, initial: true) { _, w in
+            app.wide = w
+            if !w && app.tab == .review { app.tab = .home; app.showReview = true }
+            if !w { app.inspect = nil }
+        }
         .sheet(isPresented: $app.showAsk) { AskView() }
         .sheet(isPresented: $app.showLearned) { LearnedSheet() }
         .sheet(item: $app.planSheet, onDismiss: { app.changed() }) { k in

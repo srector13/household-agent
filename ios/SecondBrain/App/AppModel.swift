@@ -7,6 +7,8 @@ import WidgetKit
 
 enum AppTab: String, Hashable, CaseIterable {
     case home, people, lists, more
+    /// iPad sidebar only: the review queue as its own page (iPhone keeps it a sheet over Today).
+    case review
     /// The round + at the end of the tab bar: opens the capture sheet instead of a screen.
     case capture
 }
@@ -61,6 +63,15 @@ final class AppModel {
     private(set) var planTick = 0
     /// The next capture sheet opens listening (from the Control Center / Lock Screen control).
     var captureDictate = false
+
+    /// Today's selected day ("YYYY-MM-DD"), nil for today. Here so the menu bar (⌘[ ⌘] ⌘T) can move it.
+    var timelineDay: String?
+    /// iPad: the reminder shown in the panel on the right of Today.
+    var inspect: TimelineEntry?
+    /// ⌘E from the menu bar: open the editor for the inspected item.
+    var inspectEdit = false
+    /// Regular width (iPad full screen or a wide window): sidebars, split views and the inspector.
+    var wide = false
 
     // feedback
     var toast: Toast?
@@ -243,6 +254,85 @@ final class AppModel {
         }
     }
 
+    /// Shows a screen in a tab. On iPad, People and Lists are split views: picking a person or a list
+    /// replaces what the detail column shows instead of stacking another page on it.
+    func navigate(_ route: Route, in t: AppTab) {
+        if wide, t == .people || t == .lists {
+            switch route {
+            case .person, .list: paths[t] = [route]; return
+            default: break
+            }
+        }
+        paths[t, default: []].append(route)
+    }
+
+    /// Opens the review queue: a page in the iPad sidebar, a sheet on iPhone.
+    func openReview() {
+        if wide { tab = .review } else { showReview = true }
+    }
+
+    // MARK: reminder actions (the iPad inspector and the menu bar)
+
+    @discardableResult
+    func setDone(_ e: TimelineEntry, _ on: Bool) async -> Bool {
+        if let id = e.itemId {
+            return await run(on ? "Nice — one down" : nil) { try await $0.setDone(id, on) }
+        } else if let apple = e.appleId {
+            return await run(on ? "Done" : nil) { try await $0.appleDone(apple, done: on) }
+        }
+        return false
+    }
+
+    func move(_ e: TimelineEntry, to date: Date) async {
+        let dueDay = BrainDate.dayString(date)
+        let dueTime = String(BrainDate.timeString(date).prefix(5))
+        let label = "Moved to \(BrainDate.niceDay(date)), \(BrainDate.time(date))"
+        if let id = e.itemId {
+            await run(label) { try await $0.reschedule(id, due: dueDay, dueTime: dueTime) }
+        } else if let apple = e.appleId {
+            await run(label) { try await $0.appleMove(apple, due: dueDay, dueTime: dueTime) }
+        }
+    }
+
+    /// Where a move starts from: its own time, or the next quarter hour for carried / untimed things.
+    func moveBase(_ e: TimelineEntry, now: Date = Date()) -> Date {
+        if !e.carried, let a = e.atDate, a > now.addingTimeInterval(-86_400) { return a }
+        let cal = Calendar.current
+        let m = cal.component(.minute, from: now)
+        return cal.date(byAdding: .minute, value: (15 - m % 15) % 15, to: now) ?? now
+    }
+
+    func moveQuick(_ e: TimelineEntry, _ how: String) async {
+        let cal = Calendar.current
+        let now = Date()
+        let base = moveBase(e, now: now)
+        switch how {
+        case "later":
+            await move(e, to: max(base, now).addingTimeInterval(7200))
+        case "tonight":
+            let d = cal.date(bySettingHour: 19, minute: 0, second: 0, of: now) ?? now
+            await move(e, to: d < now ? now.addingTimeInterval(3600) : d)
+        case "tomorrow":
+            let t = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: max(base, now))) ?? now
+            let hm = cal.dateComponents([.hour, .minute], from: e.carried ? now : base)
+            await move(e, to: cal.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: t) ?? t)
+        case "nextweek":
+            let d = cal.date(byAdding: .day, value: 7, to: cal.startOfDay(for: now)) ?? now
+            await move(e, to: cal.date(bySettingHour: 9, minute: 0, second: 0, of: d) ?? d)
+        default:
+            break
+        }
+    }
+
+    /// ⌘[ / ⌘]: the day before or after the one shown.
+    func shiftDay(_ by: Int) {
+        let cur = timelineDay.flatMap(BrainDate.day) ?? Date()
+        guard let d = Calendar.current.date(byAdding: .day, value: by, to: cur) else { return }
+        let s = BrainDate.dayString(d)
+        timelineDay = s == BrainDate.dayString(Date()) ? nil : s
+        tab = .home
+    }
+
     func open(link: String) {
         let s = link.replacingOccurrences(of: "secondbrain://", with: "/")
         if let r = s.range(of: "focus=") {
@@ -261,8 +351,16 @@ final class AppModel {
             return
         }
         func push(_ t: AppTab, _ route: Route) { tab = t; paths[t] = [route] }
+        if path.hasPrefix("/day/") {   // a day on the Week widget
+            let d = String(path.dropFirst("/day/".count))
+            tab = .home; paths[.home] = []
+            timelineDay = d == BrainDate.dayString(Date()) ? nil : d
+            return
+        }
         if path == "/" || path.isEmpty { tab = .home; paths[.home] = [] }
-        else if path.hasPrefix("/review") { tab = .home; paths[.home] = []; showReview = true }
+        else if path.hasPrefix("/review") {
+            if wide { tab = .review } else { tab = .home; paths[.home] = []; showReview = true }
+        }
         else if path.hasPrefix("/items") { tab = .lists; paths[.lists] = [] }
         else if path.hasPrefix("/people/") { push(.people, .person(String(path.dropFirst("/people/".count)))) }
         else if path.hasPrefix("/people") { tab = .people; paths[.people] = [] }

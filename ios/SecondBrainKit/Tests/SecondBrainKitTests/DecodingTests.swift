@@ -112,6 +112,12 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(old.shortTitle)
     }
 
+    func testWeekWidget() throws {
+        let w: WeekWidgetData = try fixture("widget-week")
+        XCTAssertEqual(w.days.count, 7)
+        XCTAssertTrue(w.days[2].entries.contains { $0.title.hasPrefix("Pick up the cake") })
+    }
+
     func testWidget() throws {
         let w: WidgetData = try fixture("widget")
         XCTAssertFalse(w.todos.isEmpty)

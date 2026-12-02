@@ -398,6 +398,7 @@ password, when one is set); no Origin header is needed. Read-only screens:
 | `POST /api/v1/items/{id}/steps` | `{"toggle": i}` \| `{"add": "text"}` \| `{"remove": i}` \| `{"set": ["…"]}` → `{item}`; items carry `steps` and `steps_done` (indices). Brain only; finishing every step doesn't finish the task |
 | short titles | timeline/widget entries and items carry `short_title` (≤ ~21 chars for the Lock Screen; null = the title fits). The brain's model writes them in batches every minute for long titles (open items and your own reminders/events), cached by title. `PATCH /api/v1/items/{id}` `{short_title}` sets yours (""/null = automatic); items also have `short_title_mine`. A new title clears yours |
 | `GET /api/v1/widget` | the Home Screen widgets: `next`, the rest of today's `schedule` (events + timed reminders), `todos` (overdue, untimed today and undated, overdue first), `all_day`, `counts` {schedule, todos, overdue, done_today}; entries have the timeline's entry shape |
+| `GET /api/v1/widget/week` | the Week widget (0.20+): `date`, `days` [{date, all_day, entries (no carried items, no done reminders, today's past events dropped), count, weather {high, low, rain_pct, code, summary} \| null}] for today + 6 |
 | `GET /api/v1/sources` | calendars and reminder lists, and which are shown on Today |
 
 ### Today timeline (brain ≥ 0.11)

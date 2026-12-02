@@ -7,7 +7,6 @@ import SwiftUI
 /// line. Past events fade, and anything still open is carried to the red "now" line.
 struct TimelineHome: View {
     @Environment(AppModel.self) private var app
-    @State private var day: String?
     @State private var showSources = false
 
     /// Days already loaded (by "YYYY-MM-DD" or "today"), so swiping between weeks is instant.
@@ -16,12 +15,16 @@ struct TimelineHome: View {
     @State private var error: String?
     @State private var offlineSince: Date?
 
+    /// The day shown lives in the app model, so the iPad menu bar (⌘[ ⌘] ⌘T) can move it.
+    private var day: String? { app.timelineDay }
+    private var dayBinding: Binding<String?> { Binding(get: { app.timelineDay }, set: { app.timelineDay = $0 }) }
+
     private var key: String { day ?? "today" }
 
     var body: some View {
         Group {
             if let t = cache[key] {
-                TimelineScroll(t: t, day: $day)
+                TimelineScroll(t: t, day: dayBinding)
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if let since = offlineSince { OfflineBar(since: since) { Task { await load(key) } } }
                     }
@@ -50,7 +53,7 @@ struct TimelineHome: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if day != nil {
-                    Button("Today") { withAnimation { day = nil } }
+                    Button("Today") { withAnimation { app.timelineDay = nil } }
                         .accessibilityIdentifier("back-to-today")
                 }
                 Button { showSources = true } label: { Image(systemName: "calendar") }
@@ -68,6 +71,14 @@ struct TimelineHome: View {
             SourcesSheet()
                 .presentationDetents([.large])
         }
+        // iPad: tap a reminder and its details open on the right, without leaving the day.
+        .inspector(isPresented: Binding(get: { app.wide && app.inspect != nil },
+                                        set: { if !$0 { app.inspect = nil } })) {
+            if let e = app.inspect {
+                EntryInspector(e: e)
+                    .inspectorColumnWidth(min: 340, ideal: 390, max: 460)
+            }
+        }
     }
 
     private var title: String {
@@ -82,6 +93,8 @@ struct TimelineHome: View {
             let t = try await api.timeline(day: k == "today" ? nil : k)
             cache[k] = t
             if k == key { error = nil; offlineSince = nil }
+            // keep the inspector showing the fresh copy (done, moved, retitled…)
+            if let cur = app.inspect, let fresh = t.entries.first(where: { $0.id == cur.id }) { app.inspect = fresh }
             OfflineStore.write(t, to: file)
         } catch is CancellationError {
         } catch {
@@ -113,9 +126,12 @@ private struct TimelineScroll: View {
     @Environment(AppModel.self) private var app
     let t: Timeline
     @Binding var day: String?
+    @State private var width: CGFloat = 0
 
     private var isToday: Bool { t.date == t.today }
     private var now: Date { BrainDate.parse(t.now) ?? Date() }
+    /// iPad (or any wide window) with the inspector closed: the cards and to-dos get their own column.
+    private var twoColumns: Bool { width >= 760 && app.inspect == nil }
 
     var body: some View {
         ScrollView {
@@ -138,57 +154,82 @@ private struct TimelineScroll: View {
                 }
                 .padding(.horizontal, 12)
 
-                if let b = t.banner, isToday {
-                    ReviewBannerCard(banner: b) { app.showReview = true }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                }
-
-                ForEach(t.weatherSuggestions) { w in
-                    WeatherSuggestionCard(s: w)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 10)
-                }
-
-                if isToday, let n = app.learnedToShow {
-                    LearnedCard(count: n)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 10)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-
-                if isToday, let card = planCard {
-                    PlanCard(kind: card.0, count: card.1)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 10)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-
-                if !t.allDay.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(t.allDay) { e in AllDayChip(e: e) }
+                if twoColumns {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            allDay
+                            rows(t.entries.filter { !anytime($0) })
+                                .padding(.top, 12)
                         }
-                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity)
+                        VStack(alignment: .leading, spacing: 10) {
+                            cards
+                            SideColumn(anytime: t.entries.filter(anytime), isToday: isToday)
+                        }
+                        .frame(width: min(360, width * 0.36))
+                        .padding(.top, 14)
+                        .padding(.trailing, 20)
                     }
-                    .padding(.top, 14)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) { cards }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 4)
+                    allDay
+                    rows(t.entries)
+                        .padding(.top, 12)
+                        .padding(.trailing, 16)
                 }
-
-                rows
-                    .padding(.top, 12)
-                    .padding(.trailing, 16)
 
                 Color.clear.frame(height: 40)
             }
+            .frame(maxWidth: twoColumns ? .infinity : 760)
+            .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
         .background(Color(.systemGroupedBackground))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityIdentifier("timeline")
     }
 
+    /// Untimed things for today; in two columns they sit in their own "Anytime" card.
+    private func anytime(_ e: TimelineEntry) -> Bool {
+        !e.isEvent && !e.late && !e.carried && e.dueTime == nil && e.allDay && e.due == t.date
+    }
+
     @ViewBuilder
-    private var rows: some View {
-        let entries = t.entries
+    private var cards: some View {
+        if let b = t.banner, isToday {
+            ReviewBannerCard(banner: b) { app.openReview() }
+                .padding(.top, 10)
+        }
+        ForEach(t.weatherSuggestions) { w in
+            WeatherSuggestionCard(s: w)
+        }
+        if isToday, let n = app.learnedToShow {
+            LearnedCard(count: n)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+        if isToday, let card = planCard {
+            PlanCard(kind: card.0, count: card.1)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
+    @ViewBuilder
+    private var allDay: some View {
+        if !t.allDay.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(t.allDay) { e in AllDayChip(e: e) }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.top, 14)
+        }
+    }
+
+    @ViewBuilder
+    private func rows(_ entries: [TimelineEntry]) -> some View {
         let split = isToday ? (entries.firstIndex { ($0.atDate ?? .distantFuture) >= now && !$0.isPastEvent } ?? entries.count) : -1
         if entries.isEmpty {
             VStack(spacing: 6) {
@@ -202,7 +243,7 @@ private struct TimelineScroll: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
                     if i == split { NowLine(now: now) }
-                    TimelineRow(e: e, day: t.date, now: now, showTime: showTime(at: i))
+                    TimelineRow(e: e, day: t.date, now: now, showTime: showTime(entries, at: i))
                 }
                 if split == entries.count { NowLine(now: now) }
             }
@@ -214,11 +255,11 @@ private struct TimelineScroll: View {
     }
 
     /// Only the first item at a given time shows the time label; carried items show none.
-    private func showTime(at i: Int) -> Bool {
-        let e = t.entries[i]
+    private func showTime(_ entries: [TimelineEntry], at i: Int) -> Bool {
+        let e = entries[i]
         if e.carried { return false }
         guard i > 0 else { return true }
-        let p = t.entries[i - 1]
+        let p = entries[i - 1]
         return p.carried || p.timeLabel != e.timeLabel
     }
 
@@ -355,6 +396,8 @@ struct ReviewBannerCard: View {
 struct ReviewSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    /// iPad: the review queue is a page in the sidebar, not a sheet (no close button, reloads on changes).
+    var inTab = false
     @State private var entries: [ReviewEntry]?
     @State private var people: [String] = []
     @State private var index = 0
@@ -377,15 +420,19 @@ struct ReviewSheet: View {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .navigationTitle(counter)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(inTab ? "Review" : counter)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) { dismiss() }
+                if !inTab {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(role: .close) { dismiss() }
+                    }
+                } else if !counter.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) { Text(counter).foregroundStyle(.secondary) }
                 }
             }
         }
-        .task { await load() }
+        .task(id: inTab ? app.tick : 0) { await load() }
     }
 
     private var counter: String {
@@ -399,7 +446,8 @@ struct ReviewSheet: View {
         async let ppl = try? api.people()
         entries = await list ?? []
         people = (await ppl ?? []).filter { !$0.group }.map(\.label)
-        if entries?.isEmpty == true { dismiss() }
+        if index >= (entries?.count ?? 0) { index = 0 }
+        if entries?.isEmpty == true && !inTab { dismiss() }
     }
 
     private func act(_ action: String, _ e: ReviewEntry) async {
@@ -413,7 +461,7 @@ struct ReviewSheet: View {
         }
         busy = false
         guard ok else { return }
-        if index + 1 < (entries?.count ?? 0) { withAnimation { index += 1 } } else { dismiss() }
+        if index + 1 < (entries?.count ?? 0) { withAnimation { index += 1 } } else if inTab { index += 1 } else { dismiss() }
     }
 }
 
@@ -797,7 +845,9 @@ private struct ReminderLine: View {
             .padding(.leading, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
-            .onTapGesture { showActions = true }
+            .onTapGesture {
+                if app.wide { withAnimation(.snappy) { app.inspect = e } } else { showActions = true }
+            }
 
             if let m = dragMinutes, dragging {
                 Text("→ " + BrainDate.time(target(m)))
@@ -808,7 +858,8 @@ private struct ReminderLine: View {
             }
         }
         .frame(minHeight: 54)
-        .background(dragging ? Color(.secondarySystemGroupedBackground) : .clear, in: .rect(cornerRadius: 14))
+        .background(dragging ? Color(.secondarySystemGroupedBackground)
+                    : (app.inspect?.id == e.id ? Color.accentColor.opacity(0.12) : .clear), in: .rect(cornerRadius: 14))
         .scaleEffect(dragging ? 1.02 : 1)
         .shadow(color: .black.opacity(dragging ? 0.15 : 0), radius: 10, y: 4)
         .offset(y: dragging ? CGFloat(dragMinutes ?? 0) / 15 * Self.pointsPerStep : 0)

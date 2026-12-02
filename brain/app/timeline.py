@@ -276,3 +276,19 @@ class Timeline:
                 "counts": {"schedule": len(schedule), "todos": len(todos),
                            "overdue": sum(1 for e in todos if e["late"]), "done_today": done}}
 
+    def week_widget(self, now: datetime, today: date, days: int = 7) -> dict[str, Any]:
+        """The iPad Week widget: today and the next six days, each with what's on it and its weather."""
+        people = self._people_index()
+        fc = self.weather._fc() if self.weather is not None else None
+        forecast = {d["date"]: d for d in (fc or {}).get("days", [])}
+        out = []
+        for i in range(days):
+            d = today + timedelta(days=i)
+            got = self.day(d, now, today, people=people)
+            entries = [e for e in got["entries"] if not e["carried"] and not (e["done"] and e["kind"] == "reminder")
+                       and not (i == 0 and e["kind"] == "event" and e["past"])]
+            w = forecast.get(d.isoformat())
+            out.append({"date": d.isoformat(), "all_day": got["all_day"], "entries": entries,
+                        "count": len(entries) + len(got["all_day"]),
+                        "weather": {k: w.get(k) for k in ("date", "high", "low", "rain_pct", "code", "summary")} if w else None})
+        return {"now": now.isoformat(), "date": today.isoformat(), "days": out}
