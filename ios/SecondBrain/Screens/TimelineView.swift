@@ -845,9 +845,7 @@ private struct ReminderLine: View {
             .padding(.leading, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
-            .onTapGesture {
-                if app.wide { withAnimation(.snappy) { app.inspect = e } } else { showActions = true }
-            }
+            .onTapGesture(perform: tapped)
 
             if let m = dragMinutes, dragging {
                 Text("→ " + BrainDate.time(target(m)))
@@ -858,8 +856,7 @@ private struct ReminderLine: View {
             }
         }
         .frame(minHeight: 54)
-        .background(dragging ? Color(.secondarySystemGroupedBackground)
-                    : (app.inspect?.id == e.id ? Color.accentColor.opacity(0.12) : .clear), in: .rect(cornerRadius: 14))
+        .background(rowBackground, in: .rect(cornerRadius: 14))
         .scaleEffect(dragging ? 1.02 : 1)
         .shadow(color: .black.opacity(dragging ? 0.15 : 0), radius: 10, y: 4)
         .offset(y: dragging ? CGFloat(dragMinutes ?? 0) / 15 * Self.pointsPerStep : 0)
@@ -883,6 +880,16 @@ private struct ReminderLine: View {
         .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
         .accessibilityAction(named: "Move later by an hour") { Task { await move(by: 60) } }
         .accessibilityAction(named: "Move earlier by an hour") { Task { await move(by: -60) } }
+    }
+
+    /// Lifted while dragging; tinted while it's open in the iPad inspector.
+    private func tapped() {
+        if app.wide { withAnimation(.snappy) { app.inspect = e } } else { showActions = true }
+    }
+
+    private var rowBackground: Color {
+        if dragging { return Color(.secondarySystemGroupedBackground) }
+        return app.inspect?.id == e.id ? Color.accentColor.opacity(0.12) : .clear
     }
 
     @ViewBuilder

@@ -67,7 +67,7 @@ final class AppModel {
     /// Today's selected day ("YYYY-MM-DD"), nil for today. Here so the menu bar (⌘[ ⌘] ⌘T) can move it.
     var timelineDay: String?
     /// iPad: the reminder shown in the panel on the right of Today.
-    var inspect: TimelineEntry?
+    var inspect: SecondBrainKit.TimelineEntry?
     /// ⌘E from the menu bar: open the editor for the inspected item.
     var inspectEdit = false
     /// Regular width (iPad full screen or a wide window): sidebars, split views and the inspector.
@@ -274,7 +274,7 @@ final class AppModel {
     // MARK: reminder actions (the iPad inspector and the menu bar)
 
     @discardableResult
-    func setDone(_ e: TimelineEntry, _ on: Bool) async -> Bool {
+    func setDone(_ e: SecondBrainKit.TimelineEntry, _ on: Bool) async -> Bool {
         if let id = e.itemId {
             return await run(on ? "Nice — one down" : nil) { try await $0.setDone(id, on) }
         } else if let apple = e.appleId {
@@ -283,7 +283,7 @@ final class AppModel {
         return false
     }
 
-    func move(_ e: TimelineEntry, to date: Date) async {
+    func move(_ e: SecondBrainKit.TimelineEntry, to date: Date) async {
         let dueDay = BrainDate.dayString(date)
         let dueTime = String(BrainDate.timeString(date).prefix(5))
         let label = "Moved to \(BrainDate.niceDay(date)), \(BrainDate.time(date))"
@@ -295,14 +295,14 @@ final class AppModel {
     }
 
     /// Where a move starts from: its own time, or the next quarter hour for carried / untimed things.
-    func moveBase(_ e: TimelineEntry, now: Date = Date()) -> Date {
+    func moveBase(_ e: SecondBrainKit.TimelineEntry, now: Date = Date()) -> Date {
         if !e.carried, let a = e.atDate, a > now.addingTimeInterval(-86_400) { return a }
         let cal = Calendar.current
         let m = cal.component(.minute, from: now)
         return cal.date(byAdding: .minute, value: (15 - m % 15) % 15, to: now) ?? now
     }
 
-    func moveQuick(_ e: TimelineEntry, _ how: String) async {
+    func moveQuick(_ e: SecondBrainKit.TimelineEntry, _ how: String) async {
         let cal = Calendar.current
         let now = Date()
         let base = moveBase(e, now: now)

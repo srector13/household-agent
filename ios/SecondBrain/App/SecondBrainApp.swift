@@ -91,15 +91,25 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    var body: some View {
-        @Bindable var app = app
-        let wide = sizeClass == .regular
-        // iPhone: a tab bar. iPad: a sidebar in landscape, tabs along the top in portrait, and the
-        // iPhone layout again in a narrow Split View / Stage Manager window.
-        TabView(selection: Binding(get: { app.tab }, set: { new in
+    private var wide: Bool { sizeClass == .regular }
+
+    private var selection: Binding<AppTab> {
+        Binding(get: { app.tab }, set: { new in
             // The + isn't a screen: it opens the capture sheet over whatever you're on.
             if new == .capture { app.startCapture(dictate: false) } else { app.tab = new }
-        })) {
+        })
+    }
+
+    private func sizeChanged(_ w: Bool) {
+        app.wide = w
+        if !w && app.tab == .review { app.tab = .home; app.showReview = true }
+        if !w { app.inspect = nil }
+    }
+
+    /// iPhone: a tab bar. iPad: a sidebar in landscape, tabs along the top in portrait, and the
+    /// iPhone layout again in a narrow Split View / Stage Manager window.
+    private var tabs: some View {
+        TabView(selection: selection) {
             Tab("Today", systemImage: "calendar.day.timeline.left", value: AppTab.home) {
                 NavigationStack(path: app.path(.home)) {
                     TimelineHome().withRoutes()
@@ -107,10 +117,7 @@ struct MainTabs: View {
             }
             .badge(wide ? 0 : (app.info?.reviewCount ?? 0))
             Tab("People", systemImage: "person.2", value: AppTab.people) {
-                SplitTab(tab: .people) { PeopleView() } placeholder: {
-                    ContentUnavailableView("Pick someone", systemImage: "person.2",
-                                           description: Text("What's open between you, what your brain knows about them, and recent messages."))
-                }
+                SplitTab(tab: .people) { PeopleView() } placeholder: { PeoplePlaceholder() }
             }
             Tab("Lists", systemImage: "square.grid.2x2", value: AppTab.lists) {
                 SplitTab(tab: .lists) { ListsView() } placeholder: {
@@ -141,14 +148,13 @@ struct MainTabs: View {
         .tabViewSidebarFooter { SidebarShortcuts() }
         .tabViewSidebarBottomBar { SidebarActions() }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .dropDestination(for: String.self) { texts, _ in
-            app.captureDropped(texts)
-        }
-        .onChange(of: wide, initial: true) { _, w in
-            app.wide = w
-            if !w && app.tab == .review { app.tab = .home; app.showReview = true }
-            if !w { app.inspect = nil }
-        }
+    }
+
+    var body: some View {
+        @Bindable var app = app
+        tabs
+        .dropDestination(for: String.self) { texts, _ in app.captureDropped(texts) }
+        .onChange(of: wide, initial: true) { _, w in sizeChanged(w) }
         .sheet(isPresented: $app.showAsk) { AskView() }
         .sheet(isPresented: $app.showLearned) { LearnedSheet() }
         .sheet(item: $app.planSheet, onDismiss: { app.changed() }) { k in
@@ -169,6 +175,13 @@ struct MainTabs: View {
                                        set: { app.focusItem = $0?.id })) { f in
             FocusView(itemId: f.id)
         }
+    }
+}
+
+private struct PeoplePlaceholder: View {
+    var body: some View {
+        ContentUnavailableView("Pick someone", systemImage: "person.2",
+                               description: Text("What's open between you, what your brain knows about them, and recent messages."))
     }
 }
 
