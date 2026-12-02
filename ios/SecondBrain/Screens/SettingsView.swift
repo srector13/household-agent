@@ -78,6 +78,7 @@ private struct SettingsRoot: View {
             Section {
                 page("Plan & Wrap Up", "sun.horizon.fill", .orange) { PlanPage(store: store) }
                 page("Weekly Reset", "sparkles", .green) { WeeklyPage(store: store) }
+                page("Nightly Learning", "brain.head.profile", .teal) { NightlyLearningPage(store: store) }
             } header: {
                 Text("Routines")
             }

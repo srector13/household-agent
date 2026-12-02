@@ -124,6 +124,7 @@ struct MainTabs: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(isPresented: $app.showAsk) { AskView() }
+        .sheet(isPresented: $app.showLearned) { LearnedSheet() }
         .sheet(item: $app.planSheet, onDismiss: { app.changed() }) { k in
             switch k {
             case .plan: PlanTodaySheet()

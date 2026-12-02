@@ -322,6 +322,8 @@ private struct PersonDetailList: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
 
+            if !p.group { AboutSection(key: p.key, label: p.label, profile: d.profile) }
+
             section("You Promised", d.promises)
             section("Waiting On \(p.label)", d.waiting)
             section("To-Dos", d.todos)

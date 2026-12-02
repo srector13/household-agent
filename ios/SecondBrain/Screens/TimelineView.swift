@@ -144,6 +144,13 @@ private struct TimelineScroll: View {
                         .padding(.top, 14)
                 }
 
+                if isToday, let n = app.learnedToShow {
+                    LearnedCard(count: n)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+
                 if isToday, let card = planCard {
                     PlanCard(kind: card.0, count: card.1)
                         .padding(.horizontal, 16)

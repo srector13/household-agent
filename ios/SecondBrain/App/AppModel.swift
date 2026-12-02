@@ -52,6 +52,9 @@ final class AppModel {
     var showReview = false
     /// "Ask your brain" (Today's ✦ button, Siri, or secondbrain://ask).
     var showAsk = false
+    /// "Learned N things last night".
+    var showLearned = false
+
     /// Plan today (morning) / Wrap up (evening).
     var planSheet: PlanKind?
     /// Bumped when a plan card is dismissed, so Today redraws.
@@ -200,6 +203,20 @@ final class AppModel {
         }
     }
 
+    // MARK: learned last night
+
+    /// How many things last night's run learned, if that card hasn't been dismissed.
+    var learnedToShow: Int? {
+        _ = planTick
+        guard let l = info?.learned, l.count > 0 else { return nil }
+        return UserDefaults.standard.string(forKey: "learned.dismissed") == l.at ? nil : l.count
+    }
+
+    func dismissLearned() {
+        if let at = info?.learned?.at { UserDefaults.standard.set(at, forKey: "learned.dismissed") }
+        planTick += 1
+    }
+
     // MARK: plan & wrap up
 
     func markPlanned(_ k: PlanKind) {
@@ -236,6 +253,7 @@ final class AppModel {
         }
         let path = s.split(separator: "?").first.map(String.init) ?? s
         if path.hasPrefix("/ask") { showAsk = true; return }
+        if path.hasPrefix("/learned") { tab = .home; showLearned = true; return }
         if path.hasPrefix("/plan") { tab = .home; planSheet = .plan; return }
         if path.hasPrefix("/wrapup") { tab = .home; planSheet = .wrapup; return }
         if path.hasPrefix("/capture") {
