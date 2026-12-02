@@ -86,6 +86,8 @@ private struct SettingsRoot: View {
             Section {
                 page("Messages", "message.fill", .green) { PeoplePage(store: store) }
                 page("Mail", "envelope.fill", .blue) { MailPage(store: store) }
+                page("Screenshots", "camera.viewfinder", .orange) { ScreenshotsPage(store: store) }
+                page("Missed Calls", "phone.arrow.down.left.fill", .green) { CallsPage(store: store) }
             } header: {
                 Text("What It Reads")
             }
@@ -93,6 +95,7 @@ private struct SettingsRoot: View {
             Section {
                 page("Reminders & Calendar", "checklist", .red) { RulesPage(store: store) }
                 page("Collections", "gift.fill", .orange) { CollectionsPage(store: store) }
+                page("Weather", "cloud.sun.fill", .blue) { WeatherPage(store: store) }
                 Button { showSources = true } label: {
                     Label { Text("Shown on Today").foregroundStyle(.primary) } icon: { IconTile(symbol: "calendar.day.timeline.left", color: .blue, size: 29) }
                 }
@@ -214,7 +217,7 @@ private struct TextFieldRow: View {
     }
 }
 
-private struct NumberField: View {
+struct NumberField: View {
     let store: SettingsStore
     let path: String
     let label: String

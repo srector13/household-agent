@@ -144,6 +144,12 @@ private struct TimelineScroll: View {
                         .padding(.top, 14)
                 }
 
+                ForEach(t.weatherSuggestions) { w in
+                    WeatherSuggestionCard(s: w)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                }
+
                 if isToday, let n = app.learnedToShow {
                     LearnedCard(count: n)
                         .padding(.horizontal, 16)
@@ -697,6 +703,11 @@ private struct EventBlock: View {
                     if e.ours { Sparkle(color: c) }
                 }
                 Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                if let w = e.weather, !e.past {
+                    Label(w, systemImage: w.lowercased().contains("rain") ? "cloud.rain.fill" : "thermometer.medium")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                        .accessibilityLabel("Weather: \(w)")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 10)

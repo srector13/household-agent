@@ -74,6 +74,8 @@ targets:
         # Talking a thought in (capture sheet). Recognition stays on the phone when it can.
         NSMicrophoneUsageDescription: Second Brain listens while you talk a thought into the capture sheet.
         NSSpeechRecognitionUsageDescription: Second Brain turns what you say into text for the capture sheet.
+        # Weather: "Use My Current Location" sets home once (town-level).
+        NSLocationWhenInUseUsageDescription: Second Brain uses your location once to set home for weather-aware planning.
 
   # Control Center control ("Capture a thought"), a Lock Screen widget and the Today widget. No App
   # Group, so Feather can re-sign it with any certificate (the Today widget gets a connection code).
