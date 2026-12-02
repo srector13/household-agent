@@ -166,7 +166,7 @@ private struct SettingsRoot: View {
 
 // MARK: - Field editors
 
-private struct ToggleField: View {
+struct ToggleField: View {
     let store: SettingsStore
     let path: String
     let label: String
@@ -246,7 +246,7 @@ private struct NumberField: View {
     }
 }
 
-private struct TimeField: View {
+struct TimeField: View {
     let store: SettingsStore
     let path: String
     let label: String
