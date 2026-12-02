@@ -15,7 +15,7 @@
           "person": "Wife",
           "items": [
             {
-              "id": "itm_001a2349af5498c722d73",
+              "id": "itm_001a2352a6a791f58f939",
               "title": "Kindle",
               "kind": "reminder",
               "category": "collection",
@@ -43,15 +43,16 @@
               "my_notes": null,
               "short_title": null,
               "short_title_mine": false,
+              "outdoor": false,
               "origin_event_id": "imessage:2",
-              "created_at": "2026-12-02T02:35:00.297+00:00",
-              "updated_at": "2026-12-02T02:35:00.319+00:00",
+              "created_at": "2026-12-02T05:11:41.945+00:00",
+              "updated_at": "2026-12-02T05:11:41.960+00:00",
               "completed_at": null,
               "origin": {
                 "text": "I'd love a kindle",
                 "sender": "Wife",
                 "from_me": false,
-                "at": "2026-12-01T20:35:00.289516-06:00"
+                "at": "2026-12-01T23:11:41.940536-06:00"
               }
             }
           ]
@@ -68,7 +69,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2349af53c4f26812d",
+      "item_id": "itm_001a2352a6a7243d78c81",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -83,7 +84,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2349af53eeec220de",
+      "item_id": "itm_001a2352a6a73148d1bb2",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,

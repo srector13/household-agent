@@ -105,7 +105,7 @@ struct WeatherPage: View {
                             Text(BrainDate.day(d.date).map { BrainDate.niceDay($0) } ?? d.date)
                             Spacer()
                             Text(d.summary).foregroundStyle(.secondary).lineLimit(1)
-                            Text("\(Int(d.high.rounded()))° / \(Int(d.low.rounded()))°").monospacedDigit()
+                            Text("\(d.high.map(String.init) ?? "–")° / \(d.low.map(String.init) ?? "–")°").monospacedDigit()
                         }
                         .font(.subheadline)
                     }

@@ -402,12 +402,19 @@ public struct Heartbeat: Codable, Equatable, Sendable {
     public var reminderkitOk: Bool?
     /// Contacts access (for the watched people's photos and names).
     public var contactsOk: Bool
+    /// Photos access for screenshots: granted | limited | denied | not_determined (nil = screenshots off).
+    public var photos: String?
+    /// The call history is readable (nil = calls off / not tried yet).
+    public var callsOk: Bool?
 
     public init(agentVersion: String = AgentInfo.version, lastRowid: Int64, fdaOk: Bool, remindersOk: Bool,
                 calendarOk: Bool, uptimeS: Int, bufferedEvents: Int, allowlistVersion: Int? = nil,
-                allowlistSize: Int = 0, reminderkitOk: Bool? = nil, contactsOk: Bool = false) {
+                allowlistSize: Int = 0, reminderkitOk: Bool? = nil, contactsOk: Bool = false,
+                photos: String? = nil, callsOk: Bool? = nil) {
         self.reminderkitOk = reminderkitOk
         self.contactsOk = contactsOk
+        self.photos = photos
+        self.callsOk = callsOk
         self.agentVersion = agentVersion
         self.lastRowid = lastRowid
         self.fdaOk = fdaOk
@@ -421,7 +428,7 @@ public struct Heartbeat: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case agentVersion, lastRowid, fdaOk, remindersOk, calendarOk, uptimeS, bufferedEvents
-        case allowlistVersion, allowlistSize, reminderkitOk, contactsOk
+        case allowlistVersion, allowlistSize, reminderkitOk, contactsOk, photos, callsOk
     }
 
     public init(from decoder: Decoder) throws {
@@ -437,6 +444,8 @@ public struct Heartbeat: Codable, Equatable, Sendable {
         allowlistSize = try c.decodeIfPresent(Int.self, forKey: .allowlistSize) ?? 0
         reminderkitOk = try c.decodeIfPresent(Bool.self, forKey: .reminderkitOk)
         contactsOk = try c.decodeIfPresent(Bool.self, forKey: .contactsOk) ?? false
+        photos = try c.decodeIfPresent(String.self, forKey: .photos)
+        callsOk = try c.decodeIfPresent(Bool.self, forKey: .callsOk)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -452,5 +461,7 @@ public struct Heartbeat: Codable, Equatable, Sendable {
         try c.encode(allowlistSize, forKey: .allowlistSize)
         try c.encode(reminderkitOk, forKey: .reminderkitOk)  // explicit null when never probed
         try c.encode(contactsOk, forKey: .contactsOk)
+        try c.encode(photos, forKey: .photos)        // explicit null when screenshots are off
+        try c.encode(callsOk, forKey: .callsOk)
     }
 }

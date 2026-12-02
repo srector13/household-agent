@@ -9,9 +9,9 @@
     <key>CFBundleDisplayName</key>
     <string>Second Brain</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.6.0</string>
+    <string>0.9.0</string>
     <key>CFBundleVersion</key>
-    <string>6</string>
+    <string>9</string>
     <key>NSRemindersFullAccessUsageDescription</key>
     <string>Second Brain turns your messages into reminders.</string>
     <key>NSRemindersUsageDescription</key>
@@ -20,6 +20,8 @@
     <string>Second Brain turns your messages into calendar events.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>Second Brain turns your messages into calendar events.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Second Brain reads the text in your new screenshots (on this Mac) to turn them into reminders. It never changes your library.</string>
     <key>NSContactsUsageDescription</key>
     <string>Second Brain shows your contacts' photos for the people you choose to watch.</string>
 </dict>

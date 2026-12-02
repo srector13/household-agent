@@ -34,6 +34,8 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     /// The Lock Screen title: yours (from Edit) or the generated one; nil = the title fits.
     public var shortTitle: String?
     public var shortTitleMine: Bool?
+    /// Done outdoors (weather-sensitive): yours from Edit, else the model's guess. Older brains don't send it.
+    public var outdoor: Bool?
     /// How it repeats (reminders only); nil = doesn't repeat.
     public var repeatRule: RepeatRule?
     /// Which `steps` are ticked off (indices). Older brains don't send it.
@@ -93,6 +95,7 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
         case id, title, kind, category, collection, collectionLabel = "collection_label", person
         case status, due, dueTime = "due_time", start, end, allDay = "all_day", location, list, section
         case tags, url, firstStep = "first_step", steps, notes, myNotes = "my_notes", shortTitle = "short_title", shortTitleMine = "short_title_mine", originEventId = "origin_event_id"
+        case outdoor
         case repeatRule = "repeat", stepsDoneRaw = "steps_done"
         case createdAt = "created_at", updatedAt = "updated_at", completedAt = "completed_at", origin
         case log, why
@@ -930,13 +933,17 @@ public struct Timeline: Codable, Hashable, Sendable {
     public var banner: ReviewBanner?
     public var allDay: [TimelineEntry]
     public var entries: [TimelineEntry]
+    /// Outdoor reminders on rainy / freezing / very hot days, with a better day (today: the next 7 days').
+    public var weatherSuggestions: [WeatherSuggestion]
 
     enum CodingKeys: String, CodingKey {
         case date, today, now, week, addedToday = "added_today", banner, allDay = "all_day", entries
+        case weatherSuggestions = "weather_suggestions"
     }
 
     public init(date: String, today: String, now: String, week: [WeekDay] = [], addedToday: Int = 0,
-                banner: ReviewBanner? = nil, allDay: [TimelineEntry] = [], entries: [TimelineEntry] = []) {
+                banner: ReviewBanner? = nil, allDay: [TimelineEntry] = [], entries: [TimelineEntry] = [],
+                weatherSuggestions: [WeatherSuggestion] = []) {
         self.date = date
         self.today = today
         self.now = now
@@ -945,6 +952,7 @@ public struct Timeline: Codable, Hashable, Sendable {
         self.banner = banner
         self.allDay = allDay
         self.entries = entries
+        self.weatherSuggestions = weatherSuggestions
     }
 
     public init(from decoder: Decoder) throws {
@@ -957,6 +965,7 @@ public struct Timeline: Codable, Hashable, Sendable {
         banner = try c.decodeIfPresent(ReviewBanner.self, forKey: .banner)
         allDay = try c.lenient(.allDay, [])
         entries = try c.lenient(.entries, [])
+        weatherSuggestions = try c.lenient(.weatherSuggestions, [])
     }
 
     public var isToday: Bool { date == today }
@@ -1022,11 +1031,13 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
     public var sourceAt: String?
     /// A one-line title for the Lock Screen widgets (nil = the title fits).
     public var shortTitle: String?
+    /// Outdoor events only: a heads-up like "70% rain at 5 PM", "28° at 7 AM" (nil = fine / not outdoors).
+    public var weather: String?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, title, at, start, end, due, dueTime = "due_time", allDay = "all_day", done, late, carried, past
         case ours, itemId = "item_id", appleId = "apple_id", color, calendar, location, category, person
-        case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title"
+        case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title", weather
     }
 
     public init(id: String, kind: String, title: String, at: String? = nil, start: String? = nil, end: String? = nil,
@@ -1034,7 +1045,7 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
                 late: Bool = false, carried: Bool = false, past: Bool = false, ours: Bool = false,
                 itemId: String? = nil, appleId: String? = nil, color: String? = nil, calendar: String? = nil,
                 location: String? = nil, category: String? = nil, person: PersonRef? = nil,
-                originEventId: String? = nil, sourceAt: String? = nil) {
+                originEventId: String? = nil, sourceAt: String? = nil, weather: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -1058,6 +1069,7 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
         self.person = person
         self.originEventId = originEventId
         self.sourceAt = sourceAt
+        self.weather = weather
     }
 
     public init(from decoder: Decoder) throws {
@@ -1086,6 +1098,7 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
         originEventId = try c.decodeIfPresent(String.self, forKey: .originEventId)
         sourceAt = try c.decodeIfPresent(String.self, forKey: .sourceAt)
         shortTitle = try c.decodeIfPresent(String.self, forKey: .shortTitle)
+        weather = try c.decodeIfPresent(String.self, forKey: .weather)
     }
 
     public var isEvent: Bool { kind == "event" }
@@ -1412,4 +1425,128 @@ public struct LearnedBadge: Codable, Hashable, Sendable {
 
 struct ProfileEnvelope: Codable, Sendable {
     var profile: PersonProfile
+}
+
+// MARK: - Weather (round 6)
+
+/// GET /api/v1/weather — the forecast for home and what to move.
+public struct WeatherInfo: Codable, Hashable, Sendable {
+    public var enabled: Bool
+    public var home: WeatherHome?
+    public var updatedAt: String?
+    public var days: [WeatherDay]
+    public var suggestions: [WeatherSuggestion]
+
+    enum CodingKeys: String, CodingKey { case enabled, home, updatedAt = "updated_at", days, suggestions }
+
+    public init(enabled: Bool = true, home: WeatherHome? = nil, updatedAt: String? = nil, days: [WeatherDay] = [],
+                suggestions: [WeatherSuggestion] = []) {
+        self.enabled = enabled
+        self.home = home
+        self.updatedAt = updatedAt
+        self.days = days
+        self.suggestions = suggestions
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.lenient(.enabled, true)
+        home = try c.decodeIfPresent(WeatherHome.self, forKey: .home)
+        updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
+        days = try c.lenient(.days, [])
+        suggestions = try c.lenient(.suggestions, [])
+    }
+
+    public var updatedDate: Date? { BrainDate.parse(updatedAt) }
+}
+
+public struct WeatherHome: Codable, Hashable, Sendable {
+    public var lat: Double
+    public var lon: Double
+    public var label: String?
+
+    enum CodingKeys: String, CodingKey { case lat, lon, label }
+
+    public init(lat: Double, lon: Double, label: String? = nil) {
+        self.lat = lat
+        self.lon = lon
+        self.label = label
+    }
+}
+
+/// One day of the forecast (°F).
+public struct WeatherDay: Codable, Hashable, Identifiable, Sendable {
+    public var date: String          // YYYY-MM-DD
+    public var high: Int?
+    public var low: Int?
+    public var rainPct: Int
+    public var code: Int?            // WMO weather code
+    public var summary: String       // "Rain", "Partly cloudy" …
+    public var id: String { date }
+
+    enum CodingKeys: String, CodingKey { case date, high, low, rainPct = "rain_pct", code, summary }
+
+    public init(date: String, high: Int? = nil, low: Int? = nil, rainPct: Int = 0, code: Int? = nil, summary: String = "") {
+        self.date = date
+        self.high = high
+        self.low = low
+        self.rainPct = rainPct
+        self.code = code
+        self.summary = summary
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        high = try c.decodeIfPresent(Int.self, forKey: .high)
+        low = try c.decodeIfPresent(Int.self, forKey: .low)
+        rainPct = try c.lenient(.rainPct, 0)
+        code = try c.decodeIfPresent(Int.self, forKey: .code)
+        summary = try c.lenient(.summary, "")
+    }
+}
+
+/// "Mow the lawn" is on a rainy day: move it to `suggestDue`? Accept / dismiss with
+/// `BrainAPI.weatherSuggestion(_:accept:)`.
+public struct WeatherSuggestion: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var itemId: String?       // Second Brain's reminder …
+    public var appleId: String?      // … or one of yours
+    public var title: String
+    public var due: String?          // YYYY-MM-DD it's on now
+    public var dueTime: String?
+    public var reason: String        // "Rain 70% Saturday"
+    public var suggestDue: String    // YYYY-MM-DD
+    public var suggestReason: String // "Friday — dry, 61°"
+
+    enum CodingKeys: String, CodingKey {
+        case id, itemId = "item_id", appleId = "apple_id", title, due, dueTime = "due_time", reason
+        case suggestDue = "suggest_due", suggestReason = "suggest_reason"
+    }
+
+    public init(id: String, itemId: String? = nil, appleId: String? = nil, title: String, due: String? = nil,
+                dueTime: String? = nil, reason: String, suggestDue: String, suggestReason: String) {
+        self.id = id
+        self.itemId = itemId
+        self.appleId = appleId
+        self.title = title
+        self.due = due
+        self.dueTime = dueTime
+        self.reason = reason
+        self.suggestDue = suggestDue
+        self.suggestReason = suggestReason
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        itemId = try c.decodeIfPresent(String.self, forKey: .itemId)
+        appleId = try c.decodeIfPresent(String.self, forKey: .appleId)
+        title = try c.lenient(.title, "")
+        due = try c.decodeIfPresent(String.self, forKey: .due)
+        dueTime = try c.decodeIfPresent(String.self, forKey: .dueTime)
+        reason = try c.lenient(.reason, "")
+        suggestDue = try c.lenient(.suggestDue, "")
+        suggestReason = try c.lenient(.suggestReason, "")
+    }
 }

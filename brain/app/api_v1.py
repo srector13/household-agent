@@ -65,6 +65,7 @@ class ItemPatch(BaseModel):
     notes: str | None = Field(None, max_length=2000)
     repeat: dict | None = None          # {"freq", "interval"}; explicit null = stop repeating
     short_title: str | None = Field(None, max_length=40)   # for the Lock Screen widgets; ""/null = automatic
+    outdoor: bool | None = None         # weather-sensitive? null = let the model decide
 
 
 class StepsBody(BaseModel):
@@ -157,7 +158,7 @@ def _plain(v: Any) -> Any:
 
 
 def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, weekly, focus, quick, shorts=None,
-                 learning=None, profiles=None,
+                 learning=None, profiles=None, weather=None,
                  settings, push, dash_auth: Callable, badge_count: Callable[[], int],
                  wake: Callable | None = None, bus=None) -> APIRouter:
     r = APIRouter(prefix="/api/v1", dependencies=[Depends(dash_auth)])
@@ -166,7 +167,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         from . import mail
         return mail.check_account(acct)
     items = pipeline.items
-    timeline_builder = Timeline(cfg, db, items, external, people, shorts)
+    timeline_builder = Timeline(cfg, db, items, external, people, shorts, weather)
 
     def collection_label(key: str | None) -> str | None:
         if not key:
@@ -196,6 +197,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             "notes": st.get("notes"), "my_notes": st.get("my_notes"),
             "short_title": shorts.for_item(it["title"], st) if shorts else st.get("short_title"),
             "short_title_mine": bool(st.get("short_title")),
+            "outdoor": (weather.is_outdoor(it["title"], st) if weather is not None
+                        else st.get("outdoor") if isinstance(st.get("outdoor"), bool) else None),
             "origin_event_id": it.get("origin_event_id"),
             "created_at": it.get("created_at"), "updated_at": it.get("updated_at"),
             "completed_at": it.get("completed_at"),
@@ -524,6 +527,17 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 items.log(item_id, None, "edited", {"via": "app", "changes": {"short_title": st["short_title"]},
                                                     "before": {"title": it["title"], "person": it.get("person")}})
                 it = items.get(item_id)
+            if "outdoor" in sent:       # yours wins over the model's guess; null = back to automatic
+                st = dict(it["state"] or {})
+                before = st.get("outdoor")
+                st["outdoor"] = body.outdoor
+                if body.outdoor is None:
+                    st.pop("outdoor")
+                items.update(item_id, state=st)
+                if before != body.outdoor:
+                    items.log(item_id, None, "edited", {"via": "app", "changes": {"outdoor": body.outdoor},
+                                                        "before": {"title": it["title"], "outdoor": before}})
+                it = items.get(item_id)
         except EditError as e:
             raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
         if wake:
@@ -614,6 +628,42 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         return {"relationship": p.get("relationship"), "also_called": p.get("also_called") or [],
                 "gift_likes": p.get("gift_likes") or [], "facts": p.get("facts") or [], "summary": p.get("summary"),
                 "pinned": p.get("pinned") or {}, "updated_at": p.get("updated_at")}
+
+    # ---- weather ------------------------------------------------------------------------------------
+    def _weather():
+        if weather is None:
+            raise HTTPException(404, "weather isn't set up")
+        return weather
+
+    @r.get("/weather")
+    async def weather_view():
+        return _plain(_weather().info(daily.today()))
+
+    @r.post("/weather/suggestions/{sid}")
+    async def weather_suggestion(sid: str, body: dict = Body(...)):
+        try:
+            await _weather().act(sid, str(body.get("action") or ""), daily.today())
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from None
+        if bus:
+            bus.publish({"type": "items"})
+        return _plain(weather.info(daily.today()))
+
+    @r.put("/weather/home")
+    async def weather_home(body: dict = Body(...)):
+        try:
+            lat, lon = float(body["lat"]), float(body["lon"])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, "send lat and lon as numbers") from None
+        label = (str(body.get("label") or "").strip() or None)
+        try:
+            settings.update({"weather": {"home": {"lat": lat, "lon": lon, "label": label}}})
+        except SettingsError as e:
+            raise HTTPException(400, str(e)) from None
+        await _weather().refresh()
+        return _plain(weather.info(daily.today()))
 
     def _learning():
         if learning is None:

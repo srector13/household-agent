@@ -54,8 +54,10 @@ def allowlist_label(cfg: Config, ev: Event) -> tuple[bool, str | None]:
 
     if ev.source == "manual":
         return True, ev.sender_label or "Manual"
-    if ev.source == "capture":  # typed/dictated in the app: always mine
+    if ev.source in ("capture", "screenshot"):  # typed/dictated in the app, or my own screenshot: always mine
         return True, "Me"
+    if ev.source == "call":  # a missed call the brain itself turned into an event (calls.py decided)
+        return True, ev.sender_label or ev.sender_handle or "Call"
 
     sender = normalize_handle(ev.sender_handle)
     for entry in cfg.watch.imessage.allow:
@@ -70,7 +72,7 @@ def allowlist_label(cfg: Config, ev: Event) -> tuple[bool, str | None]:
 
 def self_chat(cfg: Config, ev: Event) -> bool:
     """Is this my notes-to-self conversation (an allowlist entry marked "this is me"), or a quick capture?"""
-    if ev.source == "capture":
+    if ev.source in ("capture", "screenshot"):
         return True
     if ev.source != "imessage":
         return False

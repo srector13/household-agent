@@ -94,6 +94,19 @@ after every rebuild.
    brain. The agent asks on start (and `--request-permissions` asks too); without it photos are off
    and the heartbeat shows `contacts_ok: false`.
 
+4. **Photos** (for screenshots, 0.9+): the agent asks on start when screenshots are on in the brain's
+   settings. Under launchd there is often no prompt; the log then says "Photos access not granted yet".
+   Run `--request-permissions` (above) and click **Allow**, or add the binary in System Settings →
+   Privacy & Security → Photos. iCloud Photos must be on so the iPhone's screenshots reach this Mac.
+   The heartbeat reports `photos: granted | limited | denied | not_determined`. The agent only reads:
+   new items in the Screenshots album, text recognized on the Mac (Vision), and anything that looks
+   like a password, a one-time code, a card/account number or a bank screen is dropped before sending.
+5. **Call history** (missed calls, 0.9+): covered by Full Disk Access
+   (`~/Library/Application Support/CallHistoryDB/CallHistory.storedata`, read-only). iPhone calls only
+   land there with "Calls on Other Devices" allowed for this Mac. The heartbeat reports `calls_ok`.
+   Voicemail transcripts are sent only if `~/Library/Voicemail/voicemail.db` exists and is readable;
+   otherwise the log says "no voicemail store" once.
+
 Never grant Full Disk Access to Terminal or a Python interpreter for this — only to the agent binary.
 
 ## Configuration

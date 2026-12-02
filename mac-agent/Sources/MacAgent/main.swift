@@ -137,11 +137,17 @@ func runMain() async -> Int32 {
         let contactsOK = await SystemContactsSource().requestAccess()
         print("Contacts access:       \(contactsOK ? "yes" : "no (optional — only used for the watched people's photos)")")
         #endif
+        #if canImport(Photos) && canImport(Vision)
+        let photos = await PhotosScreenshotSource().requestAccess()
+        print("Photos access:         \(photos.canRead ? "yes" : "no (\(photos.rawValue)) — only needed to read your screenshots")")
+        #endif
         #if !canImport(EventKit)
         print("EventKit is not available on this platform")
         #endif
         let fda = checkFullDiskAccess(config)
         print("Full Disk Access (chat.db readable): \(fda ? "yes" : "NO — add this binary in System Settings → Privacy & Security → Full Disk Access")")
+        let callsOK = (try? CallHistoryDatabase(path: CallHistoryDatabase.defaultURL.path)) != nil
+        print("Call history readable: \(callsOK ? "yes" : "no (needs Full Disk Access, and iPhone calls synced to this Mac)")")
         print("Binary: \(CommandLine.arguments[0])")
         return 0
     }
@@ -176,8 +182,13 @@ func runMain() async -> Int32 {
     #else
     let contacts: ContactsSource = NoContactsSource()
     #endif
+    #if canImport(Photos) && canImport(Vision)
+    let screenshots: ScreenshotSource = PhotosScreenshotSource()
+    #else
+    let screenshots: ScreenshotSource = NoScreenshotSource()
+    #endif
     let agent = Agent(config: config, client: BrainClient(baseURL: baseURL, token: token), store: store,
-                      organizer: organizer, contacts: contacts, backfill: opts.backfill)
+                      organizer: organizer, contacts: contacts, screenshots: screenshots, backfill: opts.backfill)
     if opts.once {
         await agent.runOnce()
         return 0

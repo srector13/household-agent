@@ -109,14 +109,57 @@ public struct RemoteAgentConfig: Codable, Equatable, Sendable {
         enum CodingKeys: String, CodingKey { case handles, chatIds }
     }
 
+    /// Screenshots on/off (+ how many days back to read once). nil = an older brain without it.
+    public struct Screenshots: Codable, Equatable, Sendable {
+        public var enabled: Bool
+        public var catchUpDays: Int
+
+        public init(enabled: Bool, catchUpDays: Int = 0) {
+            self.enabled = enabled
+            self.catchUpDays = catchUpDays
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+            catchUpDays = try c.decodeIfPresent(Int.self, forKey: .catchUpDays) ?? 0
+        }
+
+        enum CodingKeys: String, CodingKey { case enabled, catchUpDays }
+    }
+
+    /// Missed calls on/off (+ voicemail transcripts). nil = an older brain without it.
+    public struct Calls: Codable, Equatable, Sendable {
+        public var enabled: Bool
+        public var voicemail: Bool
+
+        public init(enabled: Bool, voicemail: Bool = true) {
+            self.enabled = enabled
+            self.voicemail = voicemail
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+            voicemail = try c.decodeIfPresent(Bool.self, forKey: .voicemail) ?? false
+        }
+
+        enum CodingKeys: String, CodingKey { case enabled, voicemail }
+    }
+
     public var settingsVersion: Int
     public var allow: Allow
     public var allowSelfNotes: Bool?
+    public var screenshots: Screenshots?
+    public var calls: Calls?
 
-    public init(settingsVersion: Int, allow: Allow, allowSelfNotes: Bool? = nil) {
+    public init(settingsVersion: Int, allow: Allow, allowSelfNotes: Bool? = nil, screenshots: Screenshots? = nil,
+                calls: Calls? = nil) {
         self.settingsVersion = settingsVersion
         self.allow = allow
         self.allowSelfNotes = allowSelfNotes
+        self.screenshots = screenshots
+        self.calls = calls
     }
 }
 

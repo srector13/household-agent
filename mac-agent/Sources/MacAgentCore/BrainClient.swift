@@ -184,4 +184,24 @@ public final class BrainClient: Sendable {
         }
         return try Wire.decoder().decode(RemoteAgentConfig.self, from: data)
     }
+
+    /// POST /api/agent/screenshots. Throws BrainError(status: 404) on a brain that predates it.
+    public func postScreenshots(_ items: [ScreenshotItem]) async throws {
+        let body = try Wire.encoder().encode(ScreenshotBatch(items: items))
+        let (data, status) = try await send(request("api/agent/screenshots", method: "POST", body: body, timeout: 120))
+        guard (200..<300).contains(status) else {
+            throw BrainError("screenshots: HTTP \(status): \(Self.snippet(data))", status: status)
+        }
+    }
+
+    /// POST /api/agent/calls. Throws BrainError(status: 404) on a brain that predates it.
+    @discardableResult
+    public func postCalls(_ calls: [CallReportEntry], voicemails: [VoicemailEntry]) async throws -> CallPostAck {
+        let body = try Wire.encoder().encode(CallBatch(calls: calls, voicemails: voicemails))
+        let (data, status) = try await send(request("api/agent/calls", method: "POST", body: body, timeout: 60))
+        guard (200..<300).contains(status) else {
+            throw BrainError("calls: HTTP \(status): \(Self.snippet(data))", status: status)
+        }
+        return (try? Wire.decoder().decode(CallPostAck.self, from: data)) ?? CallPostAck()
+    }
 }

@@ -6,7 +6,7 @@ import Glibc
 #endif
 
 public enum AgentInfo {
-    public static let version = "0.8.1"
+    public static let version = "0.9.0"
     public static let bundleIdentifier = "com.household.mac-agent"
 }
 
@@ -28,6 +28,10 @@ public enum AgentPaths {
     /// Last allowlist synced from the brain (GET /api/agent/config).
     public static var syncedConfig: URL { supportDir.appendingPathComponent("synced_config.json") }
     public static var avatarState: URL { supportDir.appendingPathComponent("avatars.json") }
+    /// How far the Screenshots album has been read (see Screenshots.swift).
+    public static var screenshotState: URL { supportDir.appendingPathComponent("screenshots_state.json") }
+    /// How far the call history has been read (see CallHistory.swift).
+    public static var callState: URL { supportDir.appendingPathComponent("calls_state.json") }
     public static var chatDB: URL { home.appendingPathComponent("Library/Messages/chat.db") }
 
     public static func ensureDirectory(_ url: URL) throws {

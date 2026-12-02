@@ -162,7 +162,9 @@ longer exists is reported as `done`.
   "allowlist_version": 7,
   "allowlist_size": 3,
   "reminderkit_ok": true,
-  "contacts_ok": true
+  "contacts_ok": true,
+  "photos": "granted",
+  "calls_ok": true
 }
 ```
 - `allowlist_version`: `settings_version` of the allowlist the agent is filtering with, or
@@ -172,6 +174,9 @@ longer exists is reported as `done`.
   available (title fallback in use), `null` = not probed yet.
 - `contacts_ok`: Contacts access granted (optional; only used for contact photos). Agents
   before 0.6.0 omit it.
+- `photos` (agent ≥ 0.9): Photos access for screenshots — `granted` | `limited` | `denied` |
+  `not_determined`; `null` while screenshots are off. `calls_ok`: the call history is readable
+  (`null` while calls are off). The System page shows both.
 
 Response `200 {"ok": true, "settings_version": 7}`. When `settings_version` differs from the
 agent's cached `allowlist_version`, the agent refetches `GET /api/agent/config`.
@@ -189,9 +194,14 @@ fallback, and caches it in `synced_config.json` so it keeps filtering while the 
     "handles": ["+17855550000", "someone@icloud.com"],
     "chat_ids": ["iMessage;+;chat123456"]
   },
-  "allow_self_notes": false
+  "allow_self_notes": false,
+  "screenshots": {"enabled": true, "catch_up_days": 0},
+  "calls": {"enabled": true, "voicemail": true}
 }
 ```
+
+- `screenshots` / `calls` (brain ≥ 0.19): the switches from Settings. Missing (older brain) = off.
+  `catch_up_days` (0–7): on first run, or when raised, the agent also reads that many days back, once.
 
 - Handles are normalized: emails lowercased; phone numbers `"+"` + digits, a 10-digit US number
   prefixed with `1`. The agent normalizes chat.db handles the same way before comparing.
@@ -303,6 +313,52 @@ included). Nothing else from Contacts is read or sent.
 
 Response `200 {"ok": true}`.
 
+## POST /api/agent/screenshots  (agent ≥ 0.9, brain ≥ 0.19)
+
+New screenshots from the Photos Screenshots album (synced from the iPhone by iCloud Photos), polled
+every 2 minutes. The agent recognizes the text on the Mac (Vision, `.accurate` + language correction)
+and drops — sends nothing about — anything under 12 characters or that looks like a password,
+one-time/verification code, PIN, card number (Luhn-valid 13–19 digits), routing + account number,
+or a bank/balance screen. Images never leave the Mac.
+
+```json
+{"items": [{"asset_id": "6F1C…/L0/001", "taken_at": "2026-12-02T09:14:03-06:00",
+            "text": "Emma's recital is Friday at 6pm in the school gym"}]}
+```
+
+Each item becomes an event `source: "screenshot"`, `event_id: "screenshot:<sha1(asset_id)[:16]>"`,
+sender "Me", subject "Screenshot", text capped at 4000, handled like a note to self (the prompt says
+it's text read from a screenshot and that screen chrome is noise). A screenshot that ends up with
+nothing to do keeps only a bare skipped row: its text, extraction and traces are deleted. Response
+`{"ok": true, "accepted": n, "items": [{"asset_id", "event_id", "status": "accepted"|"duplicate"}]}`;
+`{"ok": true, "accepted": 0, "disabled": true}` when screenshots are off.
+
+## POST /api/agent/calls  (agent ≥ 0.9, brain ≥ 0.19)
+
+New rows of `~/Library/Application Support/CallHistoryDB/CallHistory.storedata` (ZCALLRECORD; Core Data
+dates = seconds since 2001-01-01), checked every poll; the first run starts after the newest call.
+
+```json
+{"calls": [{"id": "ZUNIQUE_ID or pk-<Z_PK>", "handle": "+15552013000", "name": "Dr. Lee's office",
+            "in_contacts": true, "at": "2026-12-02T14:14:00-06:00", "answered": false, "outgoing": false,
+            "duration": 0}],
+ "voicemails": [{"id": "vm-4", "handle": "+15552013000", "at": "2026-12-02T14:15:10-06:00",
+                 "transcript": "Hi, this is Dr. Lee's office…"}]}
+```
+
+- `name`: the contact's name when the agent has Contacts access (`in_contacts: true`), else the call
+  log's cached name or null. `voicemails` is `[]` unless the Mac has a readable voicemail store.
+- The brain keeps call rows for 48 h. A missed incoming call (`answered` and `outgoing` false) from
+  someone known — in Contacts, a watched person, or a Contacts photo/name the agent sent — or from any
+  number with ≥ 2 missed calls in 24 h becomes, `watch.calls.wait_min` (10) minutes after the latest
+  one, an event `source: "call"` (`event_id: "call:<handle>:<date>"`, one per number per day) planned
+  like any other: a "Call back <name or number>" to-do due now, person = the name, notes "Missed at
+  2:14 PM · 2 calls" + the voicemail transcript. No model call. Skipped when, since the first missed
+  call, you called them, picked up a later call from them, or they texted. An outgoing call to the
+  number later ticks the open "Call back" off (`update_item` completed). Unknown one-off numbers:
+  nothing.
+- Response `{"ok": true, "stored": n, "completed": n, "reminded": n}` (the check also runs right away).
+
 ## Dashboard / debugging (no agent token; protect with Tailscale)
 
 - `GET /` live feed, `GET /events/{event_id}` trace, `GET /health`, `GET /stats`
@@ -370,6 +426,30 @@ Entry: `id` (`item:<item_id>` or `apple:<apple_id>`), `kind` (`event`|`reminder`
 - Only shown calendars and lists; Second Brain's own (the default calendar, the reminder and
   waiting lists, collection lists) are always shown. `banner` is the newest message waiting for review.
 - `week[].count` = items on that day (carried ones not counted).
+
+Brain ≥ 0.19: entries also have `weather` — for outdoor events only, a heads-up like
+`"70% rain at 5 PM"`, `"28° at 7 AM"`, `"97° at 2 PM"` (all-day: `"70% rain"`, `"High 97°"`), else null —
+and the response has `weather_suggestions` (see Weather; for today: the next 7 days', for another day:
+that day's). The widget's entries carry `weather` too.
+
+### Weather (brain ≥ 0.19)
+
+Forecast for `weather.home` from Open-Meteo (no key; °F; every 3 h, nothing without a home). The
+model tags titles as outdoor or not in the background (batch `outdoor`, cached by title); an item's
+own flag wins (`PATCH /api/v1/items/{id} {"outdoor": true|false|null}`; items carry `outdoor`).
+Outdoor reminders (yours or Second Brain's, not repeating) due in the next 7 days on a day — or at the
+due hour when timed — with rain ≥ `rain_pct` (60), a high ≤ `cold_f` (32) or ≥ `hot_f` (95) get a
+suggestion to move to the nearest clear day within ±3 days (earlier first, never the past).
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/weather` | `{enabled, home: {lat, lon, label}\|null, updated_at, days: [{date, high, low, rain_pct, code, summary}] (7, from today), suggestions: [Suggestion]}` |
+| `POST /api/v1/weather/suggestions/{id} {"action": "accept"\|"dismiss"}` | accept moves the reminder (Second Brain's via reschedule, yours via the Mac like `/apple/{id}/move`, keeping its time); dismiss hides it for good (and is a learning signal) → the GET shape; 404 when gone |
+| `PUT /api/v1/weather/home {"lat", "lon", "label"}` | sets home (settings `weather.home.*`) and fetches a forecast now → the GET shape; 400 on bad numbers |
+
+Suggestion: `{id, item_id|null, apple_id|null, title, due, due_time, reason: "Rain 70% Saturday",
+suggest_due: "YYYY-MM-DD", suggest_reason: "Friday — dry, 61°"}` (reasons say "today"/"tomorrow"
+when they apply; cold/heat read "Cold 28° Saturday" / "Hot 97° Saturday").
 
 ### Show on Today
 

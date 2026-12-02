@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -21,6 +22,7 @@ from fastapi.templating import Jinja2Templates
 from . import __version__, views
 from . import models as m
 from .backup import backup_if_due
+from .calls import CallReport, Calls
 from .commands import Bus, CommandQueue
 from .daily import Daily
 from .external import External, Snapshot
@@ -38,7 +40,7 @@ from .items import chat_key
 from .models import DB
 from .pipeline import ActionError, Pipeline
 from .planner import plan
-from .schemas import CommandResult, Event, Heartbeat, ItemStatusReport
+from .schemas import CommandResult, Event, Heartbeat, ItemStatusReport, ScreenshotReport
 from .settings import SettingsError, SettingsStore
 
 log = logging.getLogger("brain")
@@ -59,7 +61,7 @@ AGENT_PATHS = ("/api/agent/", "/api/events")
 
 def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alerter: Alerter | None = None,
                background: bool = True, base_raw: dict | None = None, push_sender=None,
-               apns_sender=None) -> FastAPI:
+               apns_sender=None, weather_fetcher=None) -> FastAPI:
     if cfg is None:
         base_raw = load_raw()
         cfg = Config.model_validate(base_raw)
@@ -86,6 +88,9 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     profiles = Profiles(cfg, db, people, llm)
     learning = Learning(cfg, db, pipeline.items, profiles, llm)
     pipeline.learning, pipeline.profiles, daily.learning = learning, profiles, learning
+    from .weather import Weather
+    calls = Calls(cfg, db, pipeline, people)
+    weather = Weather(cfg, db, pipeline.items, external, llm, fetcher=weather_fetcher, wake=queue.wake)
 
     def badge_count() -> int:
         """App-icon badge: things waiting on you (today's unfinished picks + review)."""
@@ -163,6 +168,8 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
                 asyncio.create_task(run_every(60, weekly.tick, name="weekly")),
                 asyncio.create_task(run_every(60, shorts.run, name="short-titles")),
                 asyncio.create_task(run_every(60, learning.tick, name="learning")),
+                asyncio.create_task(run_every(60, calls.tick, name="calls")),
+                asyncio.create_task(run_every(60, weather.tick, name="weather")),
             ]
             start_mail()
             focus.resume()
@@ -177,6 +184,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     app.state.health, app.state.settings, app.state.daily, app.state.push = health, settings, daily, push
     app.state.shorts = shorts
     app.state.learning, app.state.profiles = learning, profiles
+    app.state.calls, app.state.weather = calls, weather
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     env = templates.env
@@ -320,6 +328,30 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
         external.mark_done(apple_id)
         await queue.wake()
         return {"ok": True, "status": "completed"}
+
+    @app.post("/api/agent/screenshots", dependencies=[Depends(agent_auth)])
+    async def agent_screenshots(report: ScreenshotReport):
+        """Text the Mac read from new screenshots (already filtered for passwords, codes and bank screens)."""
+        if not cfg.watch.screenshots.enabled:
+            return {"ok": True, "accepted": 0, "disabled": True}
+        out = []
+        for it in report.items:
+            text = (it.text or "").strip()
+            if len(text) < 12:
+                continue
+            at = it.taken_at if it.taken_at.tzinfo else it.taken_at.replace(tzinfo=cfg.tz)
+            ev = Event(event_id="screenshot:" + hashlib.sha1(it.asset_id.encode()).hexdigest()[:16],
+                       source="screenshot", sender_handle="", sender_label="Me", is_from_me=True,
+                       received_at=at, text=text[:4000], subject="Screenshot")
+            res = await pipeline.ingest(ev)
+            out.append({"asset_id": it.asset_id, "event_id": ev.event_id, "status": res.get("status")})
+        return {"ok": True, "accepted": sum(1 for o in out if o["status"] == "accepted"), "items": out}
+
+    @app.post("/api/agent/calls", dependencies=[Depends(agent_auth)])
+    async def agent_calls(report: CallReport):
+        if not cfg.watch.calls.enabled:
+            return {"ok": True, "stored": 0, "completed": 0, "disabled": True}
+        return {"ok": True, **(await calls.report(report))}
 
     @app.get("/api/agent/config", dependencies=[Depends(agent_auth)])
     async def agent_config():
@@ -496,6 +528,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
             return JSONResponse({"ok": False, "error": str(e)}, status_code=422)
 
     quick = app.state.quick = Quick(daily)
+    weather.quick = quick
     focus = app.state.focus = Focus(cfg, db, pipeline.items, daily, push)
     weekly = app.state.weekly = Weekly(cfg, db, pipeline.items, daily, push)
 
@@ -509,7 +542,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
 
     app.include_router(build_router(
         cfg=cfg, db=db, pipeline=pipeline, daily=daily, health=health, queue=queue, external=external,
-        people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push, shorts=shorts, learning=learning, profiles=profiles,
+        people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push, shorts=shorts, learning=learning, profiles=profiles, weather=weather,
         dash_auth=dash_auth, badge_count=badge_count, wake=queue.wake, bus=bus))
 
     @app.post("/api/weekly/finish", dependencies=[Depends(dash_auth)])

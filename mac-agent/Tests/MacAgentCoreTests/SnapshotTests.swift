@@ -17,7 +17,7 @@ final class SnapshotTests: XCTestCase {
     }
 
     func testWireShapeExplicitNullsSortAndCap() throws {
-        var events = (0..<450).map { i in
+        var events = (0..<(CalendarSnapshot.maxItems + 50)).map { i in
             SnapshotEvent(id: "E\(i)", title: "Event \(i)", start: String(format: "2026-11-%02dT09:00:00-05:00", 1 + i % 28),
                           end: "2026-11-30T10:00:00-05:00", allDay: false, calendar: "Home")
         }
@@ -28,7 +28,7 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(snap.events?.first?.start, "2026-11-01T09:00:00-05:00", "sorted by start")
         let obj = try json(try Wire.encoder().encode(snap))
         XCTAssertEqual(obj["generated_at"] as? String, "2026-11-22T08:00:00-05:00")
-        XCTAssertEqual(obj["range_days"] as? Int, 7)
+        XCTAssertEqual(obj["range_days"] as? Int, CalendarSnapshot.defaultRangeDays)
         XCTAssertTrue(obj["reminders"] is NSNull, "unreadable kind → explicit null")
         let e = try XCTUnwrap((obj["events"] as? [[String: Any]])?.first { $0["id"] as? String == "E1" })
         XCTAssertEqual(e["all_day"] as? Bool, false)

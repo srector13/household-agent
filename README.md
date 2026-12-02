@@ -74,7 +74,19 @@ BRAIN_URL="http://<server>.<tailnet>.ts.net:8080" HA_AGENT_TOKEN="<same token>" 
 ```
 
 Then grant **Full Disk Access** to the installed binary and approve the Reminders and Calendars
-prompts. [mac-agent/README.md](mac-agent/README.md) covers each step, the logs and
+prompts.
+
+**Screenshots, calls (agent 0.9+):**
+
+- *Photos* (for screenshots): the agent asks on start. A background agent often gets no prompt, so
+  run `~/Library/Application\ Support/HouseholdAgent/bin/mac-agent --request-permissions` once from
+  Terminal and click **Allow**, or add the binary in System Settings → Privacy & Security → Photos.
+  iCloud Photos must be on (Photos → Settings → iCloud) so the phone's screenshots reach the Mac.
+  The System page shows "Photos (screenshots)" as OK once it works.
+- *Calls*: nothing new to grant: the call history is covered by Full Disk Access. On the iPhone,
+  Settings → Apps → Phone → Calls on Other Devices must allow this Mac, and the Mac must be signed in
+  to the same Apple Account (FaceTime → Settings → Calls from iPhone). Voicemail transcripts are only
+  added if the Mac has a readable voicemail store; usually it doesn't, and the log says so once. [mac-agent/README.md](mac-agent/README.md) covers each step, the logs and
 troubleshooting. For lid-closed, always-on operation (phase 6), run
 `./scripts/setup-mac-power.sh`.
 
@@ -286,6 +298,18 @@ put a few things in front of you.
 - **Faces:** with Contacts access, the Mac agent sends small contact photos for the people you watch.
   They appear on People, Home, Activity and Review. Photos stay on your server, keyed by a hash so
   phone numbers never appear in image URLs.
+- **Screenshots:** take a screenshot of an invite, a flyer or a text and it becomes a reminder or
+  event like a note to self. iCloud Photos brings it to the Mac, the agent reads the text on the Mac
+  (the image never leaves it), drops anything that looks like a password, a code, a card number or a
+  bank screen, and sends the rest. Screenshots with nothing to do keep no text on the server.
+- **Missed calls:** a missed call from someone in your contacts, or from any number that calls twice
+  in a day, becomes "Call back Dr. Lee's office" after 10 minutes, with the voicemail transcript when
+  the Mac has one. Calling back, picking up a later call, or a text from them first cancels it;
+  calling back later ticks it off.
+- **Weather:** set home in the app (Settings → Weather) and outdoor to-dos ("Mow the lawn") on a
+  rainy, freezing or very hot day get a "move to Friday — dry, 61°" suggestion. Outdoor events get a
+  heads-up on Today ("70% rain at 5 PM"). The model decides what's outdoors; you can override it on
+  any item.
 - **Completion sync:** the Mac agent reports every few minutes which reminders you completed,
   edited or deleted on your phone. An item is only marked deleted after two reports in a row,
   and a report where most items vanish at once is ignored.

@@ -7,7 +7,7 @@
   },
   "items": [
     {
-      "id": "itm_001a2349af5686ab9417f",
+      "id": "itm_001a2352a6a8dd5a0e3a7",
       "title": "Maybe paint the fence",
       "kind": "reminder",
       "category": "todo",
@@ -35,27 +35,28 @@
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
+      "outdoor": false,
       "origin_event_id": "imessage:3",
-      "created_at": "2026-12-02T02:35:00.328+00:00",
-      "updated_at": "2026-12-02T02:35:00.328+00:00",
+      "created_at": "2026-12-02T05:11:41.965+00:00",
+      "updated_at": "2026-12-02T05:11:41.965+00:00",
       "completed_at": null,
       "origin": {
         "text": "we should paint the fence sometime",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-12-01T20:35:00.320662-06:00"
+        "at": "2026-12-01T23:11:41.961862-06:00"
       },
       "log": [
         {
           "action": "proposed",
-          "at": "2026-12-02T02:35:00.329+00:00",
+          "at": "2026-12-02T05:11:41.966+00:00",
           "event_id": "imessage:3",
           "detail": null
         }
       ]
     },
     {
-      "id": "itm_001a2349af53eeec220de",
+      "id": "itm_001a2352a6a73148d1bb2",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -83,33 +84,34 @@
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
+      "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-02T02:35:00.286+00:00",
-      "updated_at": "2026-12-02T02:35:00.314+00:00",
+      "created_at": "2026-12-02T05:11:41.939+00:00",
+      "updated_at": "2026-12-02T05:11:41.958+00:00",
       "completed_at": null,
       "origin": {
         "text": "call the plumber at 3 today, and send me the photos",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-12-01T20:35:00.274900-06:00"
+        "at": "2026-12-01T23:11:41.933231-06:00"
       },
       "log": [
         {
           "action": "planned",
-          "at": "2026-12-02T02:35:00.286+00:00",
+          "at": "2026-12-02T05:11:41.939+00:00",
           "event_id": "imessage:1",
           "detail": null
         },
         {
           "action": "created",
-          "at": "2026-12-02T02:35:00.313+00:00",
+          "at": "2026-12-02T05:11:41.957+00:00",
           "event_id": "imessage:1",
           "detail": null
         }
       ]
     },
     {
-      "id": "itm_001a2349af53c4f26812d",
+      "id": "itm_001a2352a6a7243d78c81",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -137,26 +139,27 @@
       "my_notes": null,
       "short_title": null,
       "short_title_mine": false,
+      "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-02T02:35:00.284+00:00",
-      "updated_at": "2026-12-02T02:35:00.309+00:00",
+      "created_at": "2026-12-02T05:11:41.938+00:00",
+      "updated_at": "2026-12-02T05:11:41.954+00:00",
       "completed_at": null,
       "origin": {
         "text": "call the plumber at 3 today, and send me the photos",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-12-01T20:35:00.274900-06:00"
+        "at": "2026-12-01T23:11:41.933231-06:00"
       },
       "log": [
         {
           "action": "planned",
-          "at": "2026-12-02T02:35:00.285+00:00",
+          "at": "2026-12-02T05:11:41.938+00:00",
           "event_id": "imessage:1",
           "detail": null
         },
         {
           "action": "created",
-          "at": "2026-12-02T02:35:00.308+00:00",
+          "at": "2026-12-02T05:11:41.954+00:00",
           "event_id": "imessage:1",
           "detail": null
         }
@@ -173,7 +176,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2349af53c4f26812d",
+      "item_id": "itm_001a2352a6a7243d78c81",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -188,7 +191,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2349af53eeec220de",
+      "item_id": "itm_001a2352a6a73148d1bb2",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,

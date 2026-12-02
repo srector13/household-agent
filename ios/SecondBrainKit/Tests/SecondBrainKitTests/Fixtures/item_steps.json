@@ -1,5 +1,5 @@
 {
-  "id": "itm_001a2349b44a9f2318150",
+  "id": "itm_001a2352ab9a112fe0f26",
   "title": "Clean the garage",
   "kind": "reminder",
   "category": "todo",
@@ -32,14 +32,15 @@
   "my_notes": null,
   "short_title": null,
   "short_title_mine": false,
+  "outdoor": false,
   "origin_event_id": "imessage:r1",
-  "created_at": "2026-12-02T02:35:20.617+00:00",
-  "updated_at": "2026-12-02T02:35:20.652+00:00",
+  "created_at": "2026-12-02T05:12:02.209+00:00",
+  "updated_at": "2026-12-02T05:12:02.245+00:00",
   "completed_at": null,
   "origin": {
     "text": "stuff for imessage:r1",
     "sender": "Wife",
     "from_me": false,
-    "at": "2026-12-01T20:35:20.611712-06:00"
+    "at": "2026-12-01T23:12:02.202331-06:00"
   }
 }

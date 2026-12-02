@@ -117,4 +117,21 @@ final class LiveTests: XCTestCase {
             _ = try await api.setProfile(p.key, ["facts": .array((old?.facts ?? []).map(JSONValue.string))])
         }
     }
+
+    func testWeather() async throws {
+        let w = try await api.weather()
+        _ = try await api.timeline().weatherSuggestions
+        if let home = w.home {
+            // same place again: re-fetches (devhost's forecast is fake) without moving anything
+            let again = try await api.setHome(lat: home.lat, lon: home.lon, label: home.label)
+            XCTAssertEqual(again.home, home)
+            XCTAssertEqual(again.suggestions.map(\.id), w.suggestions.map(\.id))
+        }
+        do {
+            _ = try await api.weatherSuggestion("wx_not_a_real_one", accept: false)
+            XCTFail("unknown suggestion should be refused")
+        } catch let BrainError.server(status, _) {
+            XCTAssertEqual(status, 404)
+        }
+    }
 }

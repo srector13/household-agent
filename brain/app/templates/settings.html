@@ -44,6 +44,7 @@
     <a href="#collections"><span class="tile t-orange">{{ icon("bookmark") }}</span>Collections</a>
     <a href="#notifications"><span class="tile t-red">{{ icon("bell") }}</span>Notifications</a>
     <a href="#daily"><span class="tile t-yellow">{{ icon("sun") }}</span>Daily rhythm</a>
+    <a href="#sources"><span class="tile t-cyan">{{ icon("cloud") }}</span>Screenshots, calls & weather</a>
     <a href="#model"><span class="tile t-mint">{{ icon("sparkles") }}</span>Model</a>
     <a href="#alerts"><span class="tile t-red">{{ icon("bell") }}</span>Alerts & dashboard</a>
     <a href="#mail"><span class="tile t-blue">{{ icon("mail") }}</span>Mail</a>
@@ -156,6 +157,26 @@
         {{ text("daily.weekly_time", "Weekly reset at", "", "time") }}
       </div>
       {{ foot("daily") }}
+    </form>
+
+    <!-- SCREENSHOTS / CALLS / WEATHER -->
+    <form class="sec card" id="sources" data-section>
+      <div class="card-h"><div><h2>Screenshots, calls & weather</h2><p>More things that can turn into reminders, and the forecast for outdoor plans.</p></div></div>
+      <div class="card-b fields">
+        <div class="full">{{ toggle("watch.screenshots.enabled", "Read my screenshots", "New screenshots in Photos are read on the Mac (on-device text recognition). Passwords, codes and bank screens are dropped before anything is sent. Needs Photos access for the Mac agent.") }}</div>
+        {{ text("watch.screenshots.catch_up_days", "Catch up on the last", "Days of older screenshots to read once (0–7).", "number", 'min="0" max="7"') }}
+        <div class="full">{{ toggle("watch.calls.enabled", "Missed calls → “Call back”", "A missed call from someone in your contacts, or anyone who calls twice in a day, becomes a reminder — unless you call or hear back first.") }}</div>
+        {{ text("watch.calls.wait_min", "Wait before reminding", "Minutes, so a quick call back or text cancels it.", "number", 'min="0" max="240"') }}
+        <div class="full">{{ toggle("watch.calls.voicemail", "Add the voicemail transcript", "When the Mac can read it.") }}</div>
+        <div class="full">{{ toggle("weather.enabled", "Weather for outdoor plans", "Suggests moving outdoor to-dos off rainy, freezing or very hot days, and flags outdoor events.") }}</div>
+        {{ text("weather.home.label", "Home", "A name for the place, e.g. Home.") }}
+        {{ text("weather.home.lat", "Latitude", "", "number", 'step="any"') }}
+        {{ text("weather.home.lon", "Longitude", "", "number", 'step="any"') }}
+        {{ text("weather.rain_pct", "Rainy at", "% chance of rain.", "number", 'min="1" max="100"') }}
+        {{ text("weather.cold_f", "Too cold at or below", "°F", "number") }}
+        {{ text("weather.hot_f", "Too hot at or above", "°F", "number") }}
+      </div>
+      {{ foot("sources") }}
     </form>
 
     <!-- MODEL -->

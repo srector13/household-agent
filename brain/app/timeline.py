@@ -35,13 +35,14 @@ def _hhmm(s: str | None) -> time | None:
 
 
 class Timeline:
-    def __init__(self, cfg: Config, db: DB, items, external, people, shorts=None):
+    def __init__(self, cfg: Config, db: DB, items, external, people, shorts=None, weather=None):
         self.cfg = cfg
         self.db = db
         self.items = items
         self.external = external
         self.people = people
         self.shorts = shorts   # short.ShortTitles: one-line titles for the Lock Screen widgets
+        self.weather = weather  # weather.Weather: heads-up lines on outdoor events, move suggestions
 
     # ---- people ----------------------------------------------------------------------------------
     def _people_index(self) -> dict[str, dict[str, Any]]:
@@ -65,7 +66,7 @@ class Timeline:
                 "due_time": None, "all_day": False, "done": False, "late": False, "carried": False, "past": False,
                 "ours": False, "item_id": None, "apple_id": None, "color": None, "calendar": None,
                 "location": None, "category": None, "person": None, "origin_event_id": None, "source_at": None,
-                "short_title": None}
+                "short_title": None, "weather": None}
         base.update(kw)
         return base
 
@@ -98,7 +99,7 @@ class Timeline:
                           apple_id=it.get("apple_item_id"), location=st.get("location"),
                           category=it.get("category") or ("event" if it["kind"] == "event" else "todo"),
                           person=person, origin_event_id=it.get("origin_event_id"),
-                          short_title=st.get("short_title"))
+                          short_title=st.get("short_title"), _outdoor=st.get("outdoor"))
             done = it["status"] == "completed"
             if it["kind"] == "event":
                 s, e = _dt(st.get("start"), tz), _dt(st.get("end"), tz)
@@ -187,12 +188,28 @@ class Timeline:
                 r["short_title"] = r["short_title"] or self.shorts.for_item(r["title"], None, cache)
         for r in rows:
             r["source_at"] = times.get(r["origin_event_id"]) if r["origin_event_id"] else None
+        self._weather(rows)
         all_day = sorted((r for r in rows if r["kind"] == "event" and r["all_day"]), key=lambda r: r["title"].lower())
         entries = [r for r in rows if not (r["kind"] == "event" and r["all_day"])]
         # events before reminders at the same minute; carried items in the order they were due
         entries.sort(key=lambda r: (r["at"] or "", 0 if r["kind"] == "event" else 1,
                                     (r["due"] or "") + (r["due_time"] or ""), r["title"].lower()))
         return {"all_day": all_day, "entries": entries}
+
+    def _weather(self, rows: list[dict[str, Any]]) -> None:
+        """Outdoor events get a heads-up ("70% rain at 5 PM"); reminders get move suggestions instead."""
+        outdoor = [r.pop("_outdoor", None) for r in rows]
+        if self.weather is None:
+            return
+        fc = self.weather._fc()
+        if not fc:
+            return
+        cache = self.weather.cache()
+        for r, flag in zip(rows, outdoor):
+            if r["kind"] == "event" and not r["done"] and not r["past"]:
+                r["weather"] = self.weather.heads_up(r["title"], r["start"], r["end"], r["all_day"],
+                                                     {"outdoor": flag} if isinstance(flag, bool) else None,
+                                                     fc=fc, cache=cache)
 
     def build(self, day: date, now: datetime, today: date) -> dict[str, Any]:
         people = self._people_index()
@@ -208,8 +225,13 @@ class Timeline:
         added = self.db.one("""SELECT COUNT(*) n FROM items WHERE created_at >= ? AND
                                status IN ('proposed','planned','active','completed')""",
                             (start.astimezone(timezone.utc).isoformat(),))["n"]
+        suggestions = []
+        if self.weather is not None:
+            every = self.weather.suggestions(today)
+            suggestions = every if day == today else [s for s in every if s["due"][:10] == day.isoformat()]
         return {"date": day.isoformat(), "today": today.isoformat(), "now": now.isoformat(), "week": week,
-                "added_today": added, "all_day": got["all_day"], "entries": got["entries"]}
+                "added_today": added, "all_day": got["all_day"], "entries": got["entries"],
+                "weather_suggestions": suggestions}
 
     # ---- widget ------------------------------------------------------------------------------------
     def _undated(self, people: dict) -> list[dict[str, Any]]:

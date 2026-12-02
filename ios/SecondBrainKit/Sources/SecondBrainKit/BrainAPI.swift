@@ -324,6 +324,12 @@ public final class BrainAPI: @unchecked Sendable {
         return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: body, as: ItemReply.self).item
     }
 
+    /// Mark it as done outdoors (weather-sensitive) or not; nil = let the model decide.
+    public func setOutdoor(_ id: String, _ outdoor: Bool?) async throws -> Item {
+        let body: JSONValue = .object(["outdoor": outdoor.map { JSONValue.bool($0) } ?? .null])
+        return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: body, as: ItemReply.self).item
+    }
+
     public func setRepeat(_ id: String, _ rule: RepeatRule?) async throws -> Item {
         let r: JSONValue = rule.map { .object(["freq": .string($0.freq), "interval": .number(Double($0.interval))]) } ?? .null
         return try await send("PATCH", "/api/v1/items/" + Self.seg(id), json: .object(["repeat": r]), as: ItemReply.self).item
@@ -478,5 +484,25 @@ public final class BrainAPI: @unchecked Sendable {
     @discardableResult
     public func setProfile(_ key: String, _ fields: [String: JSONValue]) async throws -> PersonProfile {
         try await send("PUT", "/api/v1/people/\(Self.seg(key))/profile", json: .object(fields), as: ProfileEnvelope.self).profile
+    }
+
+    // MARK: weather
+
+    /// The forecast for home (°F), and outdoor reminders worth moving.
+    public func weather() async throws -> WeatherInfo { try await get("/api/v1/weather") }
+
+    /// Move the reminder to the suggested day (`accept`), or keep it where it is (dismissed for good).
+    @discardableResult
+    public func weatherSuggestion(_ id: String, accept: Bool) async throws -> WeatherInfo {
+        try await send("POST", "/api/v1/weather/suggestions/" + Self.seg(id),
+                       json: ["action": .string(accept ? "accept" : "dismiss")])
+    }
+
+    /// Where home is, for the forecast. The brain fetches a new forecast right away.
+    @discardableResult
+    public func setHome(lat: Double, lon: Double, label: String?) async throws -> WeatherInfo {
+        try await send("PUT", "/api/v1/weather/home",
+                       json: .object(["lat": .number(lat), "lon": .number(lon),
+                                      "label": label.map { JSONValue.string($0) } ?? .null]))
     }
 }

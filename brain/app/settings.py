@@ -27,6 +27,8 @@ EDITABLE: dict[str, Any] = {
         "imessage": {"allow": True, "allow_self_notes": True},
         "mail": {"enabled": True, "accounts": True, "read_all": True, "skip_marketing": True, "allow_senders": True,
                  "block_senders": True, "labels": True},
+        "screenshots": {"enabled": True, "catch_up_days": True},
+        "calls": {"enabled": True, "wait_min": True, "voicemail": True},
     },
     "rules": {"default_alert_time": True, "no_time_due_now": True, "review_gifts": True, "route_to_lists": True, "skip_duplicates": True, "review_threshold": True, "reminder_list": True,
               "create_missing_lists": True, "self_updates": True, "person_in_title": True, "open_item_days": True,
@@ -39,6 +41,8 @@ EDITABLE: dict[str, Any] = {
              "system": True, "discord_too": True, "quiet_start": True, "quiet_end": True,
              "apns_key": True, "apns_key_id": True, "apns_team_id": True},
     "learning": {"enabled": True, "time": True},
+    "weather": {"enabled": True, "home": {"lat": True, "lon": True, "label": True},
+                "rain_pct": True, "cold_f": True, "hot_f": True},
     "daily": {"enabled": True, "morning_time": True, "evening_time": True, "count": True, "today_view": True,
               "discord": True, "weekly_day": True, "weekly_time": True},
 }
@@ -266,6 +270,9 @@ class SettingsStore:
                 "chat_ids": sorted({a.chat_id for a in allow if a.chat_id}),
             },
             "allow_self_notes": self.cfg.watch.imessage.allow_self_notes,
+            "screenshots": {"enabled": self.cfg.watch.screenshots.enabled,
+                            "catch_up_days": self.cfg.watch.screenshots.catch_up_days},
+            "calls": {"enabled": self.cfg.watch.calls.enabled, "voicemail": self.cfg.watch.calls.voicemail},
         }
 
 

@@ -93,10 +93,17 @@ def build_messages(cfg: Config, tpl: PromptTemplate, ev: Event, now: datetime,
         "lists": ", ".join(f"“{n}”" for n in (lists or [])) or "(none — leave `list` null)",
         "collections": "\n".join(f"  - `{c.key}`: {c.description}" for c in cfg.collections if c.enabled)
                        or "  (none configured — do not use save_to_collection)",
-        "direction": ("New note I wrote to MYSELF (notes-to-self capture)" if is_self
+        "direction": ("Text read (OCR) from a SCREENSHOT I took on my phone" if ev.source == "screenshot"
+                      else "New note I wrote to MYSELF (notes-to-self capture)" if is_self
                       else f"New message from ME (the user) to {ev.sender_label or ev.sender_handle}" if ev.is_from_me
                       else f"New message from {ev.sender_label or ev.sender_handle or 'unknown'}"),
         "direction_rules": (
+            "- This is text recognized from a screenshot I took, so I probably want to remember or act on what it "
+            "shows (an invite, a ticket, an order, a flyer, an appointment, a conversation). Screen chrome is noise: "
+            "the status bar (time, battery, signal), app names, buttons, tab bars, keyboard rows and timestamps of "
+            "the screenshot itself. Make something only when it clearly shows a task, event, date or a thing worth "
+            "saving; a random screen with nothing to act on → no actions."
+            if ev.source == "screenshot" else
             "- This is my own notes-to-self thread: everything in it is something I want captured for me."
             if is_self else (
             "- This new message was written by ME (the user), not by the other person. \"I'll do it tomorrow\" "

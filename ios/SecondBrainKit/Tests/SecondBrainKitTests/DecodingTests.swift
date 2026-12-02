@@ -4,11 +4,15 @@ import XCTest
 
 /// Decodes real responses saved by the brain's tests (brain/tests/test_api_v1.py, WRITE_FIXTURES=1),
 /// so a change on either side that breaks the app fails here.
-final class DecodingTests: XCTestCase {
+extension XCTestCase {
+    /// A saved brain response (every test class can use them).
     func fixture<T: Decodable>(_ name: String, as: T.Type = T.self) throws -> T {
         let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
         return try BrainAPI.decoder.decode(T.self, from: Data(contentsOf: url))
     }
+}
+
+final class DecodingTests: XCTestCase {
 
     func testInfoAndHome() throws {
         let info: Info = try fixture("info")
@@ -117,6 +121,39 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(w.counts.todos, w.todos.count)
         let empty = try BrainAPI.decoder.decode(WidgetData.self, from: Data(#"{"date":"2026-11-28"}"#.utf8))
         XCTAssertTrue(empty.todos.isEmpty && empty.next == nil)
+    }
+
+    func testWeather() throws {
+        let w: WeatherInfo = try fixture("weather")
+        XCTAssertTrue(w.enabled)
+        XCTAssertEqual(w.home, WeatherHome(lat: 39.05, lon: -95.68, label: "Home"))
+        XCTAssertNotNil(w.updatedDate)
+        XCTAssertEqual(w.days.count, 7)
+        XCTAssertEqual(w.days[0].high, 61)
+        XCTAssertEqual(w.days[2].rainPct, 80)
+        XCTAssertEqual(w.days[2].summary, "Rain")
+        let s = try XCTUnwrap(w.suggestions.first)
+        XCTAssertEqual(s.title, "Mow the lawn")
+        XCTAssertEqual(s.appleId, "R-mow")
+        XCTAssertNil(s.itemId)
+        XCTAssertTrue(s.reason.hasPrefix("Rain 80% "))
+        XCTAssertEqual(s.suggestReason, "Tomorrow — dry, 61°")
+        XCTAssertEqual(s.id, s.id.trimmingCharacters(in: .whitespaces))
+        XCTAssertFalse(s.suggestDue.isEmpty)
+
+        let t: Timeline = try fixture("timeline_weather")
+        XCTAssertEqual(t.entries.first { $0.title == "Soccer practice" }?.weather, "80% rain at 5 PM")
+        XCTAssertNil(t.entries.first { $0.title == "Dentist" }?.weather)
+        XCTAssertEqual(t.weatherSuggestions.map(\.id), [s.id])
+
+        // older brains: no weather anywhere
+        let old: Timeline = try fixture("timeline")
+        XCTAssertTrue(old.weatherSuggestions.isEmpty || old.weatherSuggestions.allSatisfy { !$0.title.isEmpty })
+        XCTAssertTrue(old.entries.allSatisfy { $0.weather == nil })
+        let bare = try BrainAPI.decoder.decode(WeatherInfo.self, from: Data(#"{"home":null,"days":[{"date":"2026-12-02"}]}"#.utf8))
+        XCTAssertNil(bare.home)
+        XCTAssertEqual(bare.days.first?.rainPct, 0)
+        XCTAssertTrue(bare.suggestions.isEmpty)
     }
 
     func testTimelineIsLenient() throws {

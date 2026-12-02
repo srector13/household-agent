@@ -128,6 +128,14 @@ extension SQLiteDatabase.Value {
         default: return nil
         }
     }
+    /// REAL columns arrive as whole numbers (see `query`): plenty for Core Data dates in seconds.
+    var double: Double? {
+        switch self {
+        case .int(let v): return Double(v)
+        case .text(let s): return Double(s)
+        default: return nil
+        }
+    }
     var data: Data? {
         switch self {
         case .blob(let d): return d

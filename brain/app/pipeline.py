@@ -52,7 +52,35 @@ class Pipeline:
     # ---- helpers ---------------------------------------------------------------
     def _set(self, event_id: str, **fields: Any) -> None:
         self.db.update_event(event_id, **fields)
+        if fields.get("status") == m.SKIPPED and event_id.startswith("screenshot:"):
+            self._forget_screenshot(event_id, fields.get("reason"))
         self.bus.publish({"event_id": event_id, "status": fields.get("status")})
+
+    def _forget_screenshot(self, event_id: str, reason: str | None) -> None:
+        """A screenshot with nothing to do: keep a bare skipped row (so it isn't read twice), not its text."""
+        self.db.update_event(event_id, text="(screenshot — nothing to do; its text wasn't kept)",
+                             extraction=None, recent_context="[]")
+        self.db.execute("DELETE FROM trace WHERE event_id=?", (event_id,))
+        self.db.trace(event_id, "gate", {"decision": "skip", "reason": reason or "not actionable",
+                                         "text_dropped": True})
+
+    async def ingest_preset(self, ev: Event, ex: Extraction, note: dict[str, Any] | None = None) -> dict[str, Any]:
+        """An event the brain itself decided on (a missed call → "Call back …"): no model call, straight to the
+        planner, so it still shows in Activity, the timeline and undo like everything else."""
+        allowed, label = allowlist_label(self.cfg, ev)
+        if not allowed:
+            return {"status": "ignored", "event_id": ev.event_id}
+        ev = ev.model_copy(update={"sender_label": label})
+        if not self.db.insert_event(ev.model_dump(mode="json"), m.RECEIVED):
+            return {"status": "duplicate", "event_id": ev.event_id}
+        self.db.trace(ev.event_id, "ingest", {"source": ev.source, "chars": len(ev.text), **(note or {})})
+        self.db.update_event(ev.event_id, extraction=ex.model_dump(), confidence=ex.confidence,
+                             actionable=int(ex.actionable), attempts=1)
+        self.db.trace(ev.event_id, "edit", {"extraction": ex.model_dump(), "by": ev.source})
+        p = await self._apply_plan(ev, ex, force=True)
+        row = self.db.get_event(ev.event_id)
+        return {"status": "accepted", "event_id": ev.event_id, "result": row["status"], "reason": row["reason"],
+                "commands": len(p.commands)}
 
     @staticmethod
     def row_to_event(row: dict[str, Any]) -> Event:

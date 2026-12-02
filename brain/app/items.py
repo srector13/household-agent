@@ -25,7 +25,7 @@ def chat_key(ev: Event) -> str:
     """One key per conversation. 1:1 chats key on the person (iMessage and SMS threads merge)."""
     if ev.source == "mail":
         return "mail:" + normalize_handle(ev.sender_handle)
-    if ev.source == "capture":
+    if ev.source in ("capture", "screenshot"):
         return "capture"
     if ev.chat_id and ";+;" in ev.chat_id:  # group chat
         return ev.chat_id

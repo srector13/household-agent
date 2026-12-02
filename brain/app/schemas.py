@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 class Event(BaseModel):
     event_id: str = Field(min_length=1, max_length=300)
-    source: Literal["imessage", "mail", "manual", "capture"] = "imessage"
+    source: Literal["imessage", "mail", "manual", "capture", "screenshot", "call"] = "imessage"
     sender_handle: str = ""
     sender_label: str | None = None
     chat_id: str | None = None
@@ -103,6 +103,16 @@ EXTRACTION_JSON_SCHEMA: dict[str, Any] = {
 }
 
 
+class ScreenshotIn(BaseModel):
+    asset_id: str = Field(min_length=1, max_length=300)   # the Photos asset's local identifier
+    taken_at: datetime
+    text: str = Field("", max_length=20000)                 # on-device OCR, already filtered on the Mac
+
+
+class ScreenshotReport(BaseModel):
+    items: list[ScreenshotIn] = Field(default_factory=list, max_length=100)
+
+
 class Heartbeat(BaseModel):
     agent_version: str = "unknown"
     last_rowid: int | None = None
@@ -113,6 +123,8 @@ class Heartbeat(BaseModel):
     buffered_events: int = 0
     reminderkit_ok: bool | None = None  # sections + tags available on the Mac
     contacts_ok: bool | None = None     # Contacts access for photos
+    photos: str | None = None           # Photos access for screenshots: granted | limited | denied | not_determined
+    calls_ok: bool | None = None        # the call history database is readable (needs Full Disk Access)
     allowlist_version: int | None = None
     allowlist_size: int | None = None
 

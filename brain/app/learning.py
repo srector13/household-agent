@@ -53,7 +53,7 @@ PROMPT = (
     "write rules about who someone is or what a person is called — that is tracked elsewhere. If nothing is worth "
     "learning, return empty lists. Reply as JSON.")
 
-CORRECTIONS = ("edited", "rescheduled", "snoozed", "cancelled", "undone", "rejected", "deleted")
+CORRECTIONS = ("edited", "rescheduled", "snoozed", "cancelled", "undone", "rejected", "deleted", "weather_kept")
 
 
 def _short(s: Any, n: int = 80) -> str:
@@ -132,6 +132,9 @@ class Learning:
                 bits.append(f"typed a Lock Screen title for “{title}”: “{_short(ch['short_title'], 30)}”")
             if "repeat" in ch:
                 bits.append(f"made “{title}” repeat: {ch['repeat']}")
+            if "outdoor" in ch:
+                bits.append(f"marked “{title}” as {'an outdoor' if ch['outdoor'] else 'not an outdoor'} thing"
+                            if ch["outdoor"] is not None else f"let the model decide if “{title}” is outdoors")
             return ("; ".join(bits) + src) if bits else None
         if a in ("rescheduled", "snoozed"):
             ch, before = d.get("changes") or {}, d.get("before") or {}
@@ -149,6 +152,8 @@ class Learning:
             return f"deleted {what} “{title}”{src}"
         if a == "rejected":
             return f"skipped in review: {what} “{title}”{src}"
+        if a == "weather_kept":
+            return f"kept {what} “{title}” on {d.get('due') or 'its day'} despite the forecast ({d.get('reason')})"
         if a == "undone":
             return f"undid {what} “{title}”{src}"
         return None

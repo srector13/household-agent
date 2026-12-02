@@ -118,9 +118,24 @@ class MailWatch(BaseModel):
         return [a for a in self.accounts if a.enabled and a.password]
 
 
+class ScreenshotsWatch(BaseModel):
+    """Screenshots on the Mac's Photos library (iCloud-synced from the phone), read with on-device OCR."""
+    enabled: bool = True
+    catch_up_days: int = Field(0, ge=0, le=7)   # on first run, also read screenshots from the last N days
+
+
+class CallsWatch(BaseModel):
+    """Missed calls (the Mac's call history, synced from the iPhone) → "Call back …" reminders."""
+    enabled: bool = True
+    wait_min: int = Field(10, ge=0, le=240)     # give them time to call back / text first
+    voicemail: bool = True                       # add the voicemail transcript when the Mac can read it
+
+
 class WatchConfig(BaseModel):
     imessage: IMessageWatch = Field(default_factory=IMessageWatch)
     mail: MailWatch = Field(default_factory=MailWatch)
+    screenshots: ScreenshotsWatch = Field(default_factory=ScreenshotsWatch)
+    calls: CallsWatch = Field(default_factory=CallsWatch)
 
 
 class CalendarsConfig(BaseModel):
@@ -296,6 +311,25 @@ class LearningConfig(BaseModel):
         return f"{int(m.group(1)):02d}:{m.group(2)}"
 
 
+class WeatherHome(BaseModel):
+    lat: float | None = Field(None, ge=-90, le=90)
+    lon: float | None = Field(None, ge=-180, le=180)
+    label: str | None = None
+
+    @property
+    def is_set(self) -> bool:
+        return self.lat is not None and self.lon is not None
+
+
+class WeatherConfig(BaseModel):
+    """Forecast for home (Open-Meteo, no key): moves outdoor to-dos off bad days, flags outdoor events."""
+    enabled: bool = True
+    home: WeatherHome = Field(default_factory=WeatherHome)
+    rain_pct: int = Field(60, ge=1, le=100)     # rain chance that counts as a rainy day / hour
+    cold_f: int = Field(32, ge=-60, le=80)      # at or below: too cold
+    hot_f: int = Field(95, ge=50, le=140)       # at or above: too hot
+
+
 class Config(BaseModel):
     timezone: str = "America/Chicago"
     llm: LLMConfig = Field(default_factory=LLMConfig)
@@ -305,6 +339,7 @@ class Config(BaseModel):
     daily: DailyConfig = Field(default_factory=DailyConfig)
     push: PushConfig = Field(default_factory=PushConfig)
     learning: LearningConfig = Field(default_factory=LearningConfig)
+    weather: WeatherConfig = Field(default_factory=WeatherConfig)
     alerts: AlertsConfig = Field(default_factory=AlertsConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)

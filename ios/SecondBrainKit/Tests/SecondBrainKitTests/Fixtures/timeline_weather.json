@@ -1,0 +1,161 @@
+{
+  "date": "2026-12-03",
+  "today": "2026-12-01",
+  "now": "2026-12-01T23:12:03.316310-06:00",
+  "week": [
+    {
+      "date": "2026-11-29",
+      "count": 0
+    },
+    {
+      "date": "2026-11-30",
+      "count": 0
+    },
+    {
+      "date": "2026-12-01",
+      "count": 0
+    },
+    {
+      "date": "2026-12-02",
+      "count": 0
+    },
+    {
+      "date": "2026-12-03",
+      "count": 4
+    },
+    {
+      "date": "2026-12-04",
+      "count": 0
+    },
+    {
+      "date": "2026-12-05",
+      "count": 0
+    }
+  ],
+  "added_today": 0,
+  "all_day": [],
+  "entries": [
+    {
+      "id": "apple:E-dentist",
+      "kind": "event",
+      "title": "Dentist",
+      "at": "2026-12-03T09:00:00-06:00",
+      "start": "2026-12-03T09:00:00-06:00",
+      "end": "2026-12-03T10:00:00-06:00",
+      "due": null,
+      "due_time": null,
+      "all_day": false,
+      "done": false,
+      "late": false,
+      "carried": false,
+      "past": false,
+      "ours": false,
+      "item_id": null,
+      "apple_id": "E-dentist",
+      "color": null,
+      "calendar": "Family",
+      "location": null,
+      "category": "event",
+      "person": null,
+      "origin_event_id": null,
+      "source_at": null,
+      "short_title": null,
+      "weather": null
+    },
+    {
+      "id": "apple:E-soccer",
+      "kind": "event",
+      "title": "Soccer practice",
+      "at": "2026-12-03T17:00:00-06:00",
+      "start": "2026-12-03T17:00:00-06:00",
+      "end": "2026-12-03T18:30:00-06:00",
+      "due": null,
+      "due_time": null,
+      "all_day": false,
+      "done": false,
+      "late": false,
+      "carried": false,
+      "past": false,
+      "ours": false,
+      "item_id": null,
+      "apple_id": "E-soccer",
+      "color": "#FF9500",
+      "calendar": "Family",
+      "location": "Field 3",
+      "category": "event",
+      "person": null,
+      "origin_event_id": null,
+      "source_at": null,
+      "short_title": null,
+      "weather": "80% rain at 5 PM"
+    },
+    {
+      "id": "apple:R-mail",
+      "kind": "reminder",
+      "title": "Mail the card",
+      "at": "2026-12-03T23:59:00-06:00",
+      "start": null,
+      "end": null,
+      "due": "2026-12-03",
+      "due_time": null,
+      "all_day": true,
+      "done": false,
+      "late": false,
+      "carried": false,
+      "past": false,
+      "ours": false,
+      "item_id": null,
+      "apple_id": "R-mail",
+      "color": null,
+      "calendar": "Home",
+      "location": null,
+      "category": "todo",
+      "person": null,
+      "origin_event_id": null,
+      "source_at": null,
+      "short_title": null,
+      "weather": null
+    },
+    {
+      "id": "apple:R-mow",
+      "kind": "reminder",
+      "title": "Mow the lawn",
+      "at": "2026-12-03T23:59:00-06:00",
+      "start": null,
+      "end": null,
+      "due": "2026-12-03",
+      "due_time": null,
+      "all_day": true,
+      "done": false,
+      "late": false,
+      "carried": false,
+      "past": false,
+      "ours": false,
+      "item_id": null,
+      "apple_id": "R-mow",
+      "color": null,
+      "calendar": "Home",
+      "location": null,
+      "category": "todo",
+      "person": null,
+      "origin_event_id": null,
+      "source_at": null,
+      "short_title": null,
+      "weather": null
+    }
+  ],
+  "weather_suggestions": [
+    {
+      "id": "wx_ab28687df27e",
+      "item_id": null,
+      "apple_id": "R-mow",
+      "title": "Mow the lawn",
+      "due": "2026-12-03",
+      "due_time": null,
+      "reason": "Rain 80% Thursday",
+      "suggest_due": "2026-12-02",
+      "suggest_reason": "Tomorrow — dry, 61°"
+    }
+  ],
+  "banner": null
+}

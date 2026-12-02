@@ -112,7 +112,9 @@ class FakeModel(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
-    def do_GET(self):  # /v1/models
+    def do_GET(self):  # /v1/models, and the weather (HA_WEATHER_URL points here)
+        if self.path.startswith("/v1/forecast"):
+            return self._send(fake_forecast())
         self._send({"data": [{"id": "Qwen/Qwen3-32B"}]})
 
     def do_POST(self):
@@ -159,6 +161,11 @@ class FakeModel(BaseHTTPRequestHandler):
                 old["relationship"] = old.get("relationship") or "brother-in-law"
                 old["also_called"] = list(dict.fromkeys([*(old.get("also_called") or []), "Alex's brother"]))
             return self._send({"choices": [{"message": {"content": json.dumps(old)}}]})
+        if name == "outdoor":  # weather: which titles happen outdoors
+            lines = [l for l in body["messages"][-1]["content"].splitlines() if ". " in l]
+            outside = ("lawn", "soccer", "gutters", "car wash", "wash the car", "park", "hike")
+            out = [{"n": int(l.partition(". ")[0]), "outdoor": any(w in l.lower() for w in outside)} for l in lines]
+            return self._send({"choices": [{"message": {"content": json.dumps({"titles": out})}}]})
         if name == "breakdown":
             return self._send({"choices": [{"message": {"content": json.dumps({
                 "first_step": "Put the ladder by the garage", "steps": ["Get gloves and a bucket", "Start at the front"]})}}]})
@@ -174,6 +181,30 @@ class FakeModel(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+
+def fake_forecast() -> dict:
+    """Open-Meteo-shaped: mild and dry, showers this evening (Soccer practice) and rain all day in 2 days
+    (the day "Mow the lawn" is due), so the app shows a heads-up and a move suggestion."""
+    today = datetime.now(TZ).date()
+    hourly = {"time": [], "temperature_2m": [], "precipitation_probability": [], "weathercode": []}
+    daily = {"time": [], "weathercode": [], "temperature_2m_max": [], "temperature_2m_min": [],
+             "precipitation_probability_max": []}
+    for i in range(8):
+        d = today + timedelta(days=i)
+        highs = [58, 61, 54, 63, 66, 60, 57, 59]
+        for h in range(24):
+            wet = (i == 2) or (i == 0 and h >= 20)
+            hourly["time"].append(f"{d.isoformat()}T{h:02d}:00")
+            hourly["temperature_2m"].append(highs[i] - 12 + (12 if 12 <= h <= 16 else 6 if 9 <= h <= 19 else 0))
+            hourly["precipitation_probability"].append(70 if wet else 10)
+            hourly["weathercode"].append(63 if wet else 2)
+        daily["time"].append(d.isoformat())
+        daily["weathercode"].append(63 if i == 2 else 80 if i == 0 else 2)
+        daily["temperature_2m_max"].append(highs[i])
+        daily["temperature_2m_min"].append(highs[i] - 12)
+        daily["precipitation_probability_max"].append(70 if i in (0, 2) else 10)
+    return {"hourly": hourly, "daily": daily}
 
 
 # ---- seeding ---------------------------------------------------------------------------------------
@@ -301,8 +332,21 @@ def seed(db_path: str):
              "list_color": "#8E8E93"},
             {"id": "rem-4", "title": "Paper towels", "list": "Groceries", "list_color": "#FF9500"},
             {"id": "rem-5", "title": "Coffee beans", "list": "Groceries", "list_color": "#FF9500"},
-            {"id": "rem-6", "title": "Bananas", "list": "Groceries", "list_color": "#FF9500"}],
+            {"id": "rem-6", "title": "Bananas", "list": "Groceries", "list_color": "#FF9500"},
+            {"id": "rem-7", "title": "Mow the lawn", "list": "Household", "due": day(2), "list_color": "#0A7AFF"}],
         "calendars": CATALOG})
+    # weather: which titles are outdoors (what the background job would work out), then home → a forecast
+    con = sqlite3.connect(db_path)
+    con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)",
+                ("outdoor_titles", json.dumps({"mow the lawn": True, "soccer practice": True})))
+    con.commit()
+    con.close()
+    c.put("/api/v1/weather/home", json={"lat": 39.05, "lon": -95.68, "label": "Home"}).raise_for_status()
+    # a missed call from the dentist's office 20 minutes ago → "Call back Dr. Lee's office"
+    missed = (datetime.now(ZoneInfo("UTC")) - timedelta(minutes=20)).isoformat()
+    c.post("/api/agent/calls", headers=AUTH, json={"calls": [
+        {"id": "call-1", "handle": "+15552013000", "name": "Dr. Lee's office", "in_contacts": True, "at": missed,
+         "answered": False, "outgoing": False, "duration": 0}], "voicemails": []}).raise_for_status()
     c.post("/api/today/repick")
     run_mac(c)
     # one stale item for the weekly reset
@@ -349,7 +393,7 @@ dashboard: {{public_url: "http://127.0.0.1:{PORT}"}}
 push: {{quiet_start: "", quiet_end: ""}}
 """)
     threading.Thread(target=HTTPServer(("127.0.0.1", 8001), FakeModel).serve_forever, daemon=True).start()
-    env = {**os.environ, "HA_CONFIG": str(cfg)}
+    env = {**os.environ, "HA_CONFIG": str(cfg), "HA_WEATHER_URL": "http://127.0.0.1:8001/v1/forecast"}
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:factory", "--factory", "--host", "127.0.0.1",
                                "--port", str(PORT), "--log-level", "warning"], cwd=ROOT / "brain", env=env)
     for _ in range(60):

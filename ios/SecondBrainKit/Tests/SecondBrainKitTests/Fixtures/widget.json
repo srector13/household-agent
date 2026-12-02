@@ -1,8 +1,8 @@
 {
-  "now": "2026-12-01T20:35:26.308105-06:00",
+  "now": "2026-12-01T23:12:10.502059-06:00",
   "date": "2026-12-01",
   "next": {
-    "id": "item:itm_001a2349b5aac1d69596e",
+    "id": "item:itm_001a2352ad8e2b0b0a147",
     "kind": "reminder",
     "title": "Take out the trash",
     "at": "2026-12-01T23:59:00-06:00",
@@ -16,7 +16,7 @@
     "carried": false,
     "past": false,
     "ours": true,
-    "item_id": "itm_001a2349b5aac1d69596e",
+    "item_id": "itm_001a2352ad8e2b0b0a147",
     "apple_id": "A2",
     "color": "#0A7AFF",
     "calendar": "Household",
@@ -28,12 +28,13 @@
       "photo": null
     },
     "origin_event_id": "imessage:w1",
-    "source_at": "2026-12-01T20:35:26.238261-06:00",
-    "short_title": null
+    "source_at": "2026-12-01T23:12:10.201648-06:00",
+    "short_title": null,
+    "weather": null
   },
   "schedule": [
     {
-      "id": "item:itm_001a2349b5aac1d69596e",
+      "id": "item:itm_001a2352ad8e2b0b0a147",
       "kind": "reminder",
       "title": "Take out the trash",
       "at": "2026-12-01T23:59:00-06:00",
@@ -47,7 +48,7 @@
       "carried": false,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2349b5aac1d69596e",
+      "item_id": "itm_001a2352ad8e2b0b0a147",
       "apple_id": "A2",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -59,8 +60,9 @@
         "photo": null
       },
       "origin_event_id": "imessage:w1",
-      "source_at": "2026-12-01T20:35:26.238261-06:00",
-      "short_title": null
+      "source_at": "2026-12-01T23:12:10.201648-06:00",
+      "short_title": null,
+      "weather": null
     }
   ],
   "todos": [
@@ -68,7 +70,7 @@
       "id": "apple:R-late",
       "kind": "reminder",
       "title": "Return library books",
-      "at": "2026-12-01T20:35:26.308105-06:00",
+      "at": "2026-12-01T23:12:10.502059-06:00",
       "start": null,
       "end": null,
       "due": "2026-11-29",
@@ -88,13 +90,14 @@
       "person": null,
       "origin_event_id": null,
       "source_at": null,
-      "short_title": null
+      "short_title": null,
+      "weather": null
     },
     {
-      "id": "item:itm_001a2349b5aab46a27b7f",
+      "id": "item:itm_001a2352ad8e0d64c1e8b",
       "kind": "reminder",
       "title": "Order the cake",
-      "at": "2026-12-01T20:35:26.308105-06:00",
+      "at": "2026-12-01T23:12:10.502059-06:00",
       "start": null,
       "end": null,
       "due": "2026-12-01",
@@ -105,7 +108,7 @@
       "carried": true,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2349b5aab46a27b7f",
+      "item_id": "itm_001a2352ad8e0d64c1e8b",
       "apple_id": "A1",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -117,11 +120,12 @@
         "photo": null
       },
       "origin_event_id": "imessage:w1",
-      "source_at": "2026-12-01T20:35:26.238261-06:00",
-      "short_title": null
+      "source_at": "2026-12-01T23:12:10.201648-06:00",
+      "short_title": null,
+      "weather": null
     },
     {
-      "id": "item:itm_001a2349b5aa88f314cce",
+      "id": "item:itm_001a2352ad8df7b90d865",
       "kind": "reminder",
       "title": "Call the plumber",
       "at": null,
@@ -135,7 +139,7 @@
       "carried": false,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2349b5aa88f314cce",
+      "item_id": "itm_001a2352ad8df7b90d865",
       "apple_id": "A0",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -148,7 +152,8 @@
       },
       "origin_event_id": "imessage:w1",
       "source_at": null,
-      "short_title": null
+      "short_title": null,
+      "weather": null
     }
   ],
   "all_day": [],

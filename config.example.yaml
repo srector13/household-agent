@@ -48,6 +48,13 @@ watch:
     allow_senders: ["*@school.example.org"]   # always read, even if it looks like a newsletter
     labels:                               # optional: sender pattern -> label shown in prompt/notes
       "*@school.example.org": School
+  screenshots:                            # new screenshots in Photos (synced from the phone), read on the Mac
+    enabled: true                         # passwords, codes and bank screens are dropped before sending
+    catch_up_days: 0                      # 0–7: also read the last N days' screenshots once
+  calls:                                  # missed calls → "Call back …" (contacts, or anyone calling twice a day)
+    enabled: true
+    wait_min: 10                          # a call back or a text from them in the meantime cancels it
+    voicemail: true                       # add the transcript when the Mac can read one
 
 rules:
   default_alert_time: "16:00"
@@ -66,6 +73,13 @@ rules:
 learning:                                 # each night your own model learns from what you changed
   enabled: true                           # house rules from your corrections + people profiles (who's who,
   time: "03:00"                           # also-called names, gift likes)
+
+weather:                                  # forecast for home (Open-Meteo, no key) for outdoor plans
+  enabled: true                           # suggests moving outdoor to-dos off bad days, flags outdoor events
+  home: {lat: null, lon: null, label: null}   # e.g. {lat: 39.05, lon: -95.68, label: Home}; or set it in the app
+  rain_pct: 60                            # rain chance that counts as rainy
+  cold_f: 32                              # at or below: too cold (°F)
+  hot_f: 95                               # at or above: too hot (°F)
 
 daily:                                    # today's few things each morning, a recap each evening
   enabled: true
