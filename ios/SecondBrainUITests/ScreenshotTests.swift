@@ -156,9 +156,9 @@ final class ScreenshotTests: XCTestCase {
                 kate.tap()
                 sleep(2)
                 shot("33-add-person")
-                if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
-            } else if app.buttons["Cancel"].exists {
-                app.buttons["Cancel"].tap()
+                if app.buttons["Cancel"].firstMatch.exists { app.buttons["Cancel"].firstMatch.tap() }
+            } else if app.buttons["Cancel"].firstMatch.exists {
+                app.buttons["Cancel"].firstMatch.tap()
             }
             sleep(1)
         }
@@ -265,8 +265,10 @@ final class ScreenshotTests: XCTestCase {
 
         for (name, file) in [("People", "63-ipad-people"), ("Lists", "65-ipad-lists"), ("Review", "67-ipad-review"),
                              ("Settings", "68-ipad-settings")] {
-            let b = app.buttons[name].firstMatch
-            guard b.waitForExistence(timeout: 5) else { continue }
+            // Sidebar rows are cells (landscape) or buttons (the tab bar along the top).
+            let candidates = [app.cells[name].firstMatch, app.buttons[name].firstMatch,
+                              app.staticTexts[name].firstMatch]
+            guard let b = candidates.first(where: { $0.waitForExistence(timeout: 2) }) else { continue }
             b.tap()
             sleep(2)
             shot(file)
@@ -278,7 +280,7 @@ final class ScreenshotTests: XCTestCase {
         }
 
         // Hold ⌘: the menu bar's Item and Go menus.
-        if tap(app.buttons["Today"].firstMatch) { sleep(1) }
+        if app.cells["Today"].firstMatch.exists { app.cells["Today"].firstMatch.tap(); sleep(1) }
         if tap(app.buttons["sidebar-capture"]) { sleep(2); shot("69-ipad-capture"); app.swipeDown() }
     }
 

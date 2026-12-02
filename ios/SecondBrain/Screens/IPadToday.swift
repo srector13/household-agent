@@ -162,6 +162,8 @@ struct EntryInspector: View {
     }
 
     private var due: String {
+        // Overdue and carried items sit at the now line; show when they were actually due.
+        if e.late || e.carried { return BrainDate.due(e.due, e.dueTime) ?? "No date" }
         if let a = e.atDate, e.dueTime != nil || !e.allDay {
             return "\(BrainDate.niceDay(a)), \(BrainDate.time(a))"
         }
