@@ -1,21 +1,21 @@
-# Build unsigned .ipa (manual)
+# Build a release (manual): iPhone/iPad and Windows together
 #
-# The Feather route: builds the SecondBrain scheme for Release with code signing disabled, zips
-# Payload/SecondBrain.app into an unsigned .ipa for on-device re-signing with Feather, uploads it as
-# an artifact, and publishes it as a GitHub Release. It uses no secrets, keychain or provisioning
-# profiles.
+# One dispatch builds every client from the same commit with the same version and publishes ONE
+# GitHub Release tagged v1.0.N (N = highest existing v1.0.* tag + 1):
+#   SecondBrain-<tag>-unsigned.ipa         iPhone + iPad (and its widgets), for Feather
+#   SecondBrain-<tag>-windows-x64.exe      the Windows app (Rust + Slint), one file, lives in the tray
+#   SecondBrain-<tag>-windows-x64.zip      the same .exe, zipped (some browsers block bare .exe files)
 #
-# GitHub Release: every run publishes a release tagged v1.0.N (N = highest existing v1.0.* tag + 1,
-# starting at v1.0.1) on the built commit. Its asset:
-#   SecondBrain-<tag>-unsigned.ipa   the iPhone app, for Feather
+# Jobs: version (pick v1.0.N) → ipa (macOS, Xcode 27) and windows (windows-latest) in parallel →
+# publish (only when both built). If either build fails nothing is published.
 #
-# The app uses no entitlements that tie it to a team (no iCloud, App Groups or push certificate —
-# notifications are local), so Feather can re-sign it with any certificate and bundle ID.
+# The .ipa is unsigned (no secrets, keychain or provisioning profiles): Feather re-signs it with any
+# certificate and bundle ID. The .exe isn't code-signed either (SmartScreen: More info → Run anyway).
 #
-# ios.yml builds the identical Release command on every push, so this workflow's build step is
-# already proven before it is dispatched.
+# ios.yml and build-windows.yml run the same builds on every push, so both are already proven
+# before this is dispatched.
 
-name: Build unsigned IPA
+name: Build release (iPhone, iPad, Windows)
 
 on:
   workflow_dispatch:
@@ -28,23 +28,40 @@ env:
   APP_TARGET: SecondBrain
 
 jobs:
-  build-ipa-unsigned:
-    # Feather re-sign route: no secrets, no keychain, no provisioning profiles.
-    runs-on: xcode-27   # macOS 27 + Xcode 27 (iOS 27 SDK: the tall iPhone widget)
-    timeout-minutes: 60
-    # Creating the release (and its tag) needs write.
-    permissions:
-      contents: write
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      build: ${{ steps.tag.outputs.build }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Resolve run metadata
-        id: meta
+      - name: Compute release tag
+        id: tag
         shell: bash
         run: |
           set -euo pipefail
-          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          # The checkout is shallow and tagless; fetch every tag first.
+          git fetch --tags --force --quiet origin
+          LAST="$(git tag -l 'v1.0.*' | sed -n 's/^v1\.0\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)"
+          NUMBER="$(( ${LAST:-0} + 1 ))"
+          TAG="v1.0.${NUMBER}"
+          echo "Highest existing v1.0.* build: ${LAST:-none}; this build: ${TAG}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          # Every app carries its release: version 1.0.N, build N.
+          echo "version=1.0.${NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "build=${NUMBER}" >> "$GITHUB_OUTPUT"
+
+  ipa:
+    # iPhone + iPad, unsigned for Feather.
+    needs: version
+    runs-on: xcode-27   # macOS 27 + Xcode 27 (iOS 27 SDK: the tall iPhone widget)
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Select the newest Xcode
         shell: bash
@@ -66,27 +83,11 @@ jobs:
           brew install xcodegen
           cd ios && xcodegen generate
 
-      - name: Compute release tag
-        id: tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The checkout is shallow and tagless; fetch every tag first.
-          git fetch --tags --force --quiet origin
-          LAST="$(git tag -l 'v1.0.*' | sed -n 's/^v1\.0\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)"
-          NUMBER="$(( ${LAST:-0} + 1 ))"
-          TAG="v1.0.${NUMBER}"
-          echo "Highest existing v1.0.* build: ${LAST:-none}; this build: ${TAG}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          # The app carries its release: version 1.0.N, build N.
-          echo "version=1.0.${NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "build=${NUMBER}" >> "$GITHUB_OUTPUT"
-
       - name: Build (code signing disabled)
         shell: bash
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
-          BUILD: ${{ steps.tag.outputs.build }}
+          VERSION: ${{ needs.version.outputs.version }}
+          BUILD: ${{ needs.version.outputs.build }}
         run: |
           set -euo pipefail
           # -derivedDataPath pins the product to ./dd/Build/Products/Release-iphoneos/SecondBrain.app.
@@ -148,18 +149,112 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: secondbrain-ipa-unsigned-${{ github.run_number }}-${{ steps.meta.outputs.short_sha }}
+          name: release-ipa
           path: output/*.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ipa-logs
+          path: build.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  windows:
+    # The Windows app, stamped with the same version.
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            windows/target
+          key: windows-cargo-${{ hashFiles('windows/Cargo.lock') }}
+          restore-keys: windows-cargo-
+
+      - name: Stamp the version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: python ../scripts/stamp_windows_version.py "$VERSION"
+
+      - name: Unit tests
+        run: cargo test --locked
+
+      - name: Release build
+        run: cargo build --release --locked
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          EXE=target/release/SecondBrain.exe
+          test -f "$EXE" || { echo "::error::Build produced no $EXE"; exit 1; }
+          mkdir -p ../output
+          cp "$EXE" ../output/SecondBrain.exe
+          ls -la ../output
+
+      - name: Zip
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        run: Compress-Archive -Path output/SecondBrain.exe -DestinationPath output/SecondBrain-windows-x64.zip -Force
+
+      - name: Upload Windows app
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: output/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [version, ipa, windows]
+    runs-on: ubuntu-latest
+    # Creating the release (and its tag) needs write.
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download the iPhone/iPad app
+        uses: actions/download-artifact@v4
+        with:
+          name: release-ipa
+          path: dist/ipa
+
+      - name: Download the Windows app
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: dist/windows
 
       - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.tag.outputs.tag }}
-          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
           set -Eeuo pipefail
           REPO_API="repos/${GITHUB_REPOSITORY}"
           STEP="preparing ${TAG}"
@@ -167,17 +262,31 @@ jobs:
           # the same number adopts it below instead of tripping over it.
           trap 'echo "::error::Publishing ${TAG} failed while ${STEP} (exit $?). Any draft for ${TAG} is left in place and is adopted by the next run."' ERR
 
-          # An .ipa is already a zip of Payload/, so publish the packaged file
-          # as-is under the release name; no second zip.
+          # One release, every platform: the iPhone/iPad .ipa (already a zip of
+          # Payload/, published as-is) and the Windows app (.exe + the same in a zip).
           ASSET_DIR="${RUNNER_TEMP}/release"
           ASSET_NAME="SecondBrain-${TAG}-unsigned.ipa"
+          WIN_EXE="SecondBrain-${TAG}-windows-x64.exe"
+          WIN_ZIP="SecondBrain-${TAG}-windows-x64.zip"
           rm -rf "$ASSET_DIR" && mkdir -p "$ASSET_DIR"
-          cp output/SecondBrain-unsigned.ipa "${ASSET_DIR}/${ASSET_NAME}"
+          cp dist/ipa/SecondBrain-unsigned.ipa "${ASSET_DIR}/${ASSET_NAME}"
+          cp dist/windows/SecondBrain.exe "${ASSET_DIR}/${WIN_EXE}"
+          cp dist/windows/SecondBrain-windows-x64.zip "${ASSET_DIR}/${WIN_ZIP}"
           # No grep -q: exiting early would SIGPIPE unzip and trip pipefail.
           if ! unzip -Z1 "${ASSET_DIR}/${ASSET_NAME}" | grep "^Payload/${APP_TARGET}\.app/" > /dev/null; then
             echo "::error::${ASSET_NAME} does not hold Payload/${APP_TARGET}.app at its root"
             exit 1
           fi
+          if ! unzip -Z1 "${ASSET_DIR}/${WIN_ZIP}" | grep "^SecondBrain\.exe$" > /dev/null; then
+            echo "::error::${WIN_ZIP} does not hold SecondBrain.exe"
+            exit 1
+          fi
+          # A Windows executable starts with "MZ".
+          if [ "$(head -c 2 "${ASSET_DIR}/${WIN_EXE}")" != "MZ" ]; then
+            echo "::error::${WIN_EXE} is not a Windows executable"
+            exit 1
+          fi
+          ls -la "$ASSET_DIR"
 
           # Every release whose tag_name is TAG, drafts included, as
           # "<id> <draft>". A draft has no git tag until it is published, so
@@ -222,7 +331,10 @@ jobs:
           # tag_name, and do not PATCH a draft we just created at all (the
           # create already set every field).
           TITLE="Second Brain ${TAG} (sha ${SHORT_SHA})"
-          NOTES="Unsigned build of ${GITHUB_SHA} (run ${GITHUB_RUN_NUMBER}). iPhone: install SecondBrain-${TAG}-unsigned.ipa with Feather, open it, and enter your brain's address (the one you use for the web dashboard)."
+          NOTES="$(printf '%s\n\n%s\n\n%s' \
+            "Build of ${GITHUB_SHA} (run ${GITHUB_RUN_NUMBER}) for every device, same version everywhere." \
+            "iPhone and iPad: install SecondBrain-${TAG}-unsigned.ipa with Feather, open it, and enter your brain's address." \
+            "Windows: download SecondBrain-${TAG}-windows-x64.exe (or the zip), run it, and paste the connection code from the iPhone app (Settings → Notifications & Connection → Copy connection code). It isn't code-signed: on first launch choose More info → Run anyway. It keeps running in the tray; Win+Shift+Space captures from anywhere.")"
           ADOPTED=false
           RELEASE_ID="$(oldest_draft <<< "$RELEASES")"
           if [ -n "$RELEASE_ID" ]; then
@@ -341,13 +453,3 @@ jobs:
           fi
           trap - ERR
           echo "Published ${TAG}: ${PUB_URL}"
-
-      - name: Upload build logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-ipa-unsigned-logs-${{ github.run_number }}
-          path: |
-            build.log
-          if-no-files-found: warn
-          retention-days: 7

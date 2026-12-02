@@ -28,7 +28,7 @@ mac-agent (Swift, Mac)  ──HTTPS/Tailscale──▶  brain (FastAPI, Docker, 
 | `brain/tests/` | Unit tests (fake LLM) + `fixtures/messages.jsonl`, the 64-case golden set |
 | `mac-agent/` | Swift package: chat.db watcher, typedstream decoder, EventKit, outbox, launchd plist, install scripts. See [mac-agent/README.md](mac-agent/README.md) |
 | `ios/` | The native iPhone app (SwiftUI): `project.yml` (XcodeGen), `SecondBrain/` screens, `SecondBrainKit/` models + API client (tested on Linux), `ci/devhost.py` (a seeded brain for screenshots) |
-| `.github/workflows/` | `ios.yml` (tests + simulator screenshots on every push), `build-ipa.yml` (unsigned `.ipa` release for Feather) |
+| `.github/workflows/` | `ios.yml` (tests + iPhone/iPad simulator screenshots on every push), `build-windows.yml` (Windows tests + build on every push), `build-ipa.yml` (**Build release**: the iPhone/iPad `.ipa` and the Windows `.exe` in one `v1.0.N` release) |
 | `config.example.yaml` | Copy to `config.yaml` (gitignored) |
 
 ## Setup
@@ -112,9 +112,9 @@ there (`rules.route_to_lists`, `rules.skip_duplicates`).
 
 **Install with Feather (no Apple developer account needed):**
 
-1. On GitHub: **Actions → Build unsigned IPA → Run workflow** (the repository must be public for
-   the free macOS runner minutes). Each run publishes a release `v1.0.N` with
-   `SecondBrain-v1.0.N-unsigned.ipa`.
+1. On GitHub: **Actions → Build release (iPhone, iPad, Windows) → Run workflow** (the repository
+   must be public for the free macOS runner minutes). Each run publishes one release `v1.0.N` with
+   `SecondBrain-v1.0.N-unsigned.ipa` (iPhone and iPad) and the Windows app beside it.
 2. On the iPhone, open the release in Safari, share the `.ipa` to **Feather**, sign and install.
 3. Open **Second Brain**, enter the brain's address, e.g. `100.101.102.103:8080` or
    `https://brain.your-tailnet.ts.net` (plus the dashboard password if you set one), tap Connect,
@@ -183,8 +183,9 @@ same brain and the same `/api/v1` as the iPhone, so everything you do on one sho
 
 **Install:**
 
-1. On GitHub: **Actions → Windows app → Run workflow**. Each run publishes a release
-   `windows-v0.1.N` with `SecondBrain.exe` (and the same in a zip).
+1. From the latest `v1.0.N` release (**Actions → Build release (iPhone, iPad, Windows)** makes one;
+   the Windows app always ships with the same version as the iPhone/iPad app), download
+   `SecondBrain-v1.0.N-windows-x64.exe` (or the zip).
 2. Download and run it. It isn't code-signed, so Windows shows *Windows protected your PC* the first
    time: **More info → Run anyway**. No installer; put the .exe wherever you like.
 3. On your iPhone: Settings → Notifications & Connection → **Copy connection code**. Paste it into

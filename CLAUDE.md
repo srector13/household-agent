@@ -31,7 +31,8 @@ for iPhone, iPad and Windows before they're built.
 ## Builds
 
 - Brain: `cd brain && python -m pytest -q` (Linux).
-- iOS: built on GitHub Actions (`.github/workflows/ios.yml`, `build-ipa.yml`); there's no Xcode here.
-  Release an IPA by dispatching `build-ipa.yml` on the working branch.
-- Windows: `cd windows && cargo test` (Linux runs the non-Windows parts); `.github/workflows/build-windows.yml`
-  builds and releases the `.exe`.
+- iOS: built and screenshot-tested on GitHub Actions (`.github/workflows/ios.yml`); there's no Xcode here.
+- Windows: `cd windows && cargo test` (Linux runs the non-Windows parts); `build-windows.yml` checks every push.
+- **Releases: one pipeline for every client.** Dispatch `build-ipa.yml` ("Build release") on the working
+  branch: it builds the iPhone/iPad `.ipa` and the Windows `.exe` from the same commit, stamps both
+  `1.0.N`, and publishes them together in one `v1.0.N` release (nothing is published if either fails).
