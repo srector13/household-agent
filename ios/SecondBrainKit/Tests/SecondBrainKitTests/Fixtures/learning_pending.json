@@ -1,0 +1,56 @@
+{
+  "enabled": true,
+  "time": "03:00",
+  "last_run": "2026-12-05T16:15:14.270138+00:00",
+  "lessons": [],
+  "learned_last": {
+    "at": "2026-12-05T16:15:14.270138+00:00",
+    "lessons_added": [
+      {
+        "id": "LPcc4d51e2b0",
+        "text": "Untimed chores from Wife are for the evening."
+      }
+    ],
+    "lessons_revised": [],
+    "lessons_removed": [],
+    "profiles": [
+      {
+        "key": "h-3ef3ee7232dc6a96",
+        "label": "Wife",
+        "changes": [
+          "Wife is your wife"
+        ]
+      }
+    ],
+    "signals": 1,
+    "proposed": 2
+  },
+  "pending": [
+    {
+      "id": "LPcc4d51e2b0",
+      "at": "2026-12-05T16:15:14.270138+00:00",
+      "detail": "A new house rule, from what you changed lately",
+      "person": null,
+      "field": null,
+      "value": null,
+      "lesson_id": null,
+      "kind": "lesson",
+      "text": "Untimed chores from Wife are for the evening."
+    },
+    {
+      "id": "LPfa85cd51aa",
+      "at": "2026-12-05T16:15:14.270138+00:00",
+      "detail": null,
+      "person": {
+        "key": "h-3ef3ee7232dc6a96",
+        "label": "Wife",
+        "photo": null
+      },
+      "field": "relationship",
+      "value": "wife",
+      "lesson_id": null,
+      "kind": "person",
+      "text": "Wife is your wife"
+    }
+  ]
+}

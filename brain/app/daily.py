@@ -248,10 +248,11 @@ class Daily:
             if follow:
                 lines.append("⏳ Follow up: " + ", ".join(f"{f['person']} ({f['title']})" for f in follow[:3]))
             url = "/plan"
-            learned = self.learning.badge() if self.learning else None
-            if learned:
-                n = learned["count"]
-                lines.append(f"🧠 Learned {n} thing{'s' if n != 1 else ''} last night")
+            n = self.learning.new_last_night() if self.learning else 0
+            if n:
+                waiting = len(self.learning.pending())
+                more = f" ({waiting} waiting)" if waiting > n else ""
+                lines.append(f"🧠 Learned {n} thing{'s' if n != 1 else ''} last night — keep or ignore{more}")
                 if not plan["picks"]:
                     url = "/learned"
             await self.push.send("daily", "Plan your day" if plan["picks"] else "Good morning",

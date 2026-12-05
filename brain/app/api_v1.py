@@ -361,6 +361,12 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     async def people_list():
         return {"people": [person_dto(p) for p in people.roster()]}
 
+    @r.get("/people/removed")
+    async def people_removed():
+        return {"removed": [{"label": r["label"], "key": r.get("key"), "at": r.get("at"), "watched": r.get("watched", False),
+                             "untied": len(r.get("untied") or [])}
+                            for r in sorted(people.removed(), key=lambda r: r.get("at") or "", reverse=True)]}
+
     @r.get("/people/{key}")
     async def person(key: str):
         p = people.find(key)
@@ -693,6 +699,19 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             raise HTTPException(400, str(e)) from None
         return _plain(learning.view())
 
+    @r.post("/learning/pending/{proposal_id}")
+    async def learning_pending(proposal_id: str, body: dict = Body(...)):
+        """Keep (it's used from the next message on) or ignore (never suggested again) one learned thing."""
+        try:
+            ok = _learning().act(proposal_id, str(body.get("action") or ""))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        if not ok:
+            raise HTTPException(404, "already handled")
+        if bus:
+            bus.publish({"type": "status"})
+        return _plain(learning.view())
+
     @r.post("/learning/run")
     async def learning_run():
         got = await _learning().run()
@@ -918,19 +937,65 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                  "photo": people.avatar_url(body.handle), "contact_name": body.name}
         return {"person": person_dto(p)}
 
+    def _same_person(p: dict, a: dict) -> bool:
+        return bool((p.get("handle") and a.get("handle") and normalize_handle(a["handle"]) == normalize_handle(p["handle"]))
+                    or (p.get("chat_id") and a.get("chat_id") == p["chat_id"]))
+
     @r.delete("/people/{key}")
     async def remove_person(key: str):
+        """Removes anyone from People — someone you watch or a name the brain picked up. Nothing is deleted:
+        their open items stay (no longer tied to them), the profile is set aside, and new messages stop
+        tying things to them. POST /people/restore undoes it."""
         p = people.find(key)
-        if not p or not (p.get("handle") or p.get("chat_id")):
-            raise HTTPException(404, "not someone you watch")
-        rows = [a for a in _allow_rows()
-                if not ((p.get("handle") and a.get("handle") and normalize_handle(a["handle"]) == normalize_handle(p["handle"]))
-                        or (p.get("chat_id") and a.get("chat_id") == p["chat_id"]))]
-        try:
-            settings.update({"watch": {"imessage": {"allow": rows}}})
-        except SettingsError as e:
-            raise HTTPException(400, str(e)) from None
-        return {"ok": True, "status": "removed"}
+        if not p:
+            raise HTTPException(404, "unknown person")
+        label = p["label"]
+        rows = _allow_rows()
+        mine = [a for a in rows if _same_person(p, a)]
+        if mine:
+            try:
+                settings.update({"watch": {"imessage": {"allow": [a for a in rows if not _same_person(p, a)]}}})
+            except SettingsError as e:
+                raise HTTPException(400, str(e)) from None
+        untied = [r["item_id"] for r in db.all("SELECT item_id FROM items WHERE person=? AND status IN ('proposed','planned','active')",
+                                                (label,))]
+        for iid in untied:
+            db.execute("UPDATE items SET person=NULL, updated_at=? WHERE item_id=?", (m.utcnow(), iid))
+        prof = profiles.delete(label) if profiles is not None else None
+        if learning is not None:
+            learning.drop_person(label)
+        rec = {"label": label, "key": key, "at": m.utcnow(), "watched": bool(mine), "allow": mine,
+               "untied": untied, "profile": prof, "photo": p.get("photo")}
+        people.add_removed(rec)
+        if bus:
+            bus.publish({"type": "items"})
+        return {"ok": True, "status": "removed",
+                "removed": {"label": label, "key": key, "watched": bool(mine), "untied": len(untied)}}
+
+    @r.post("/people/restore")
+    async def person_restore(body: dict = Body(...)):
+        """Undo a removal: they're back in People, watched again if they were, with their items and profile."""
+        rec = people.pop_removed(str(body.get("label") or ""))
+        if not rec:
+            raise HTTPException(404, "not someone you removed")
+        if rec.get("allow"):
+            rows = _allow_rows()
+            for a in rec["allow"]:
+                if not any(_same_person({"handle": a.get("handle"), "chat_id": a.get("chat_id")}, b) for b in rows):
+                    rows.append(a)
+            try:
+                settings.update({"watch": {"imessage": {"allow": rows}}})
+            except SettingsError as e:
+                raise HTTPException(400, str(e)) from None
+        for iid in rec.get("untied") or []:
+            db.execute("UPDATE items SET person=?, updated_at=? WHERE item_id=? AND person IS NULL",
+                       (rec["label"], m.utcnow(), iid))
+        if rec.get("profile") and profiles is not None:
+            profiles.put(rec["label"], rec["profile"])
+        if bus:
+            bus.publish({"type": "items"})
+        p = next((x for x in people.roster() if x["label"].strip().lower() == rec["label"].strip().lower()), None)
+        return {"ok": True, "person": person_dto(p) if p else None}
 
     return r
 

@@ -243,6 +243,104 @@ class Learning:
         keep_ids = {l["id"] for l in mine} | {l["id"] for l in night[:max(0, MAX_LESSONS - len(mine))]}
         return [l for l in ls if l["id"] in keep_ids]
 
+    # ---- proposals: what the night learned waits for you (keep / ignore), one thing at a time ----
+    PENDING = "learned_pending"
+    DISMISSED = "learned_dismissed"
+
+    def pending(self) -> list[dict[str, Any]]:
+        return list(self.db.kv_get(self.PENDING, []) or [])
+
+    def _save_pending(self, ps: list[dict[str, Any]]) -> None:
+        self.db.kv_set(self.PENDING, ps)
+
+    @staticmethod
+    def fingerprint(p: dict[str, Any]) -> str:
+        who = ((p.get("person") or {}).get("label") or "").strip().lower()
+        what = " ".join(str(p.get("value") or p.get("text") or "").split()).lower()
+        return f"{p.get('kind')}|{who}|{p.get('field') or ''}|{p.get('lesson_id') or ''}|{what}"
+
+    def propose(self, proposals: list[dict[str, Any]], at: str) -> list[dict[str, Any]]:
+        """Queue new proposals. Skips ones already waiting or that you ignored before; a newer relationship
+        or summary for someone replaces the one still waiting (no pile of rewrites)."""
+        queue = self.pending()
+        dismissed = set(self.db.kv_get(self.DISMISSED, []) or [])
+        added = []
+        for p in proposals:
+            p = {"id": "LP" + uuid.uuid4().hex[:10], "at": at, "detail": None, "person": None, "field": None,
+                 "value": None, "lesson_id": None, **p}
+            fp = self.fingerprint(p)
+            if fp in dismissed or any(self.fingerprint(q) == fp for q in queue):
+                continue
+            if p["kind"] == "person" and p["field"] in ("relationship", "summary"):
+                who = (p["person"] or {}).get("label", "").lower()
+                queue = [q for q in queue if not (q["kind"] == "person" and q.get("field") == p["field"]
+                                                  and (q.get("person") or {}).get("label", "").lower() == who)]
+            queue.append(p)
+            added.append(p)
+        self._save_pending(queue)
+        return added
+
+    def act(self, proposal_id: str, action: str) -> bool:
+        """keep → it's applied (used from the next message on); ignore → dropped and never suggested again."""
+        if action not in ("keep", "ignore"):
+            raise ValueError("action must be keep or ignore")
+        queue = self.pending()
+        p = next((q for q in queue if q["id"] == proposal_id), None)
+        if not p:
+            return False
+        if action == "keep":
+            self._apply(p)
+        else:
+            dis = [*(self.db.kv_get(self.DISMISSED, []) or []), self.fingerprint(p)]
+            self.db.kv_set(self.DISMISSED, dis[-500:])
+        self._save_pending([q for q in queue if q["id"] != proposal_id])
+        return True
+
+    def _apply(self, p: dict[str, Any]) -> None:
+        kind = p["kind"]
+        if kind == "lesson":
+            self.add_lesson(p["text"], source="night")
+        elif kind == "lesson_change":
+            self.apply_ops({"revise": [{"id": p["lesson_id"], "text": p["value"]}]})
+        elif kind == "lesson_drop":
+            self.apply_ops({"remove": [p["lesson_id"]]})
+        elif kind == "person" and self.profiles:
+            self.profiles.accept(p)
+
+    def drop_person(self, label: str) -> None:
+        """Someone was removed: what was waiting about them goes too."""
+        low = label.strip().lower()
+        self._save_pending([q for q in self.pending()
+                            if (q.get("person") or {}).get("label", "").strip().lower() != low])
+
+    def propose_ops(self, ops: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+        """The model's lesson ops become proposals; only "seen again" (reinforce) applies on its own."""
+        now_s = (now or datetime.now(timezone.utc)).isoformat()
+        if ops.get("reinforce"):
+            self.apply_ops({"reinforce": ops["reinforce"]}, now)
+        by = {l["id"]: l for l in self.lessons()}
+        props = []
+        for ad in (ops.get("add") or [])[:MAX_ADDS]:
+            t = " ".join(str(ad.get("text") or "").split())[:240]
+            if t and t.lower() not in {l["text"].lower() for l in by.values()}:
+                props.append({"kind": "lesson", "text": t, "detail": "A new house rule, from what you changed lately"})
+        for rv in ops.get("revise") or []:
+            t = " ".join(str(rv.get("text") or "").split())[:240]
+            old = by.get(rv.get("id"))
+            if old and t and old.get("source") != "you" and t != old["text"]:
+                props.append({"kind": "lesson_change", "text": t, "value": t, "lesson_id": old["id"],
+                              "detail": f"Instead of: “{old['text']}”"})
+        for rid in ops.get("remove") or []:
+            old = by.get(rid)
+            if old and old.get("source") != "you":
+                props.append({"kind": "lesson_drop", "text": old["text"], "lesson_id": rid,
+                              "detail": "Stop using this rule — your changes don't back it up any more"})
+        added = self.propose(props, now_s)
+        return {"lessons_added": [{"id": p["id"], "text": p["text"]} for p in added if p["kind"] == "lesson"],
+                "lessons_revised": [{"id": p["lesson_id"], "text": p["text"]} for p in added if p["kind"] == "lesson_change"],
+                "lessons_removed": [p["text"] for p in added if p["kind"] == "lesson_drop"],
+                "proposed": len(added)}
+
     async def learn_lessons(self, signals: list[str], now: datetime) -> dict[str, Any]:
         current = "\n".join(f"[{l['id']}] {l['text']} (seen {l['seen']}×)" for l in self.lessons()) or "(none yet)"
         messages = [{"role": "system", "content": PROMPT},
@@ -250,7 +348,7 @@ class Learning:
                                                 + "\n".join(f"- {s}" for s in signals)}]
         raw = await self.llm.complete_json(messages, OPS_SCHEMA, "lessons")
         ops = json.loads(re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S))
-        return self.apply_ops(ops if isinstance(ops, dict) else {}, now)
+        return self.propose_ops(ops if isinstance(ops, dict) else {}, now)
 
     # ---- the prompt block ----------------------------------------------------------------------
     def memory_block(self) -> str:
@@ -271,7 +369,7 @@ class Learning:
         since = self.since()
         sigs = self.signals(since)
         out: dict[str, Any] = {"at": now.isoformat(), "lessons_added": [], "lessons_revised": [],
-                               "lessons_removed": [], "profiles": [], "signals": len(sigs)}
+                               "lessons_removed": [], "profiles": [], "signals": len(sigs), "proposed": 0}
         error = None
         if not hasattr(self.llm, "complete_json"):
             error = "the model client can't do this"
@@ -281,17 +379,20 @@ class Learning:
             except Exception as e:  # noqa: BLE001 — try again tomorrow with the same corrections
                 log.warning("learning: lessons failed: %r", e)
                 error = f"couldn't reach your model ({e})"
-        out["lessons_removed"] += self.decay(now)
+        self.decay(now)   # housekeeping, not something learned
         if self.profiles and not error:
-            for p in self.profiles.due_people(since):
+            waiting = {(q.get("person") or {}).get("label", "").lower() for q in self.pending()}
+            for p in self.profiles.due_people(since, skip_backfill=waiting):
                 try:
-                    changes = await self.profiles.update_person(p, since, sigs)
+                    props = await self.profiles.update_person(p, since, sigs)
                 except Exception as e:  # noqa: BLE001
                     log.warning("learning: profile %s failed: %r", p["label"], e)
                     error = f"couldn't reach your model ({e})"
                     break
-                if changes:
-                    out["profiles"].append({"key": p["key"], "label": p["label"], "changes": changes[:6]})
+                added = self.propose(props, now.isoformat())
+                out["proposed"] += len(added)
+                if added:
+                    out["profiles"].append({"key": p["key"], "label": p["label"], "changes": [a["text"] for a in added][:6]})
         self.db.kv_set("learning_last", now.astimezone(self.cfg.tz).date().isoformat())
         self.db.kv_set("learning_ran_at", now.isoformat())
         if not error:
@@ -321,25 +422,48 @@ class Learning:
         return self.db.kv_get("learned_last")
 
     def learned_count(self, last: dict | None = None) -> int:
+        """How many new things the last run proposed."""
         last = last if last is not None else self.last()
         if not last:
             return 0
+        if "proposed" in last:
+            return int(last["proposed"] or 0)
         return len(last.get("lessons_added") or []) + len(last.get("lessons_revised") or []) + \
             sum(len(p.get("changes") or []) for p in last.get("profiles") or [])
 
     def badge(self, now: datetime | None = None) -> dict[str, Any] | None:
-        """For the app's card: something new learned in the last run (within ~36 hours)."""
+        """For the app's card: everything learned that's still waiting for keep / ignore (they don't expire)."""
+        ps = self.pending()
+        if not ps:
+            return None
+        return {"count": len(ps), "at": max(p["at"] for p in ps)}
+
+    def new_last_night(self, now: datetime | None = None) -> int:
+        """For the morning notification: how many the last run added, if it ran in the last ~36 hours."""
         last = self.last()
-        n = self.learned_count(last)
-        if not n:
-            return None
-        at = datetime.fromisoformat(last["at"])
-        if (now or datetime.now(timezone.utc)) - at > timedelta(hours=36):
-            return None
-        return {"count": n, "at": last["at"]}
+        if not last or not last.get("at"):
+            return 0
+        if (now or datetime.now(timezone.utc)) - datetime.fromisoformat(last["at"]) > timedelta(hours=36):
+            return 0
+        return min(self.learned_count(last), len(self.pending()))
 
     def view(self) -> dict[str, Any]:
         return {"enabled": self.cfg.learning.enabled, "time": self.cfg.learning.time,
                 "last_run": self.db.kv_get("learning_ran_at"),
                 "lessons": sorted(self.lessons(), key=lambda l: (-l["seen"], l["first_seen"])),
-                "learned_last": self.last()}
+                "learned_last": self.last(),
+                "pending": self.pending_view()}
+
+    def pending_view(self) -> list[dict[str, Any]]:
+        """Oldest first, with each person's current photo and key (they may have been renamed since)."""
+        roster = {p["label"].lower(): p for p in self.profiles.people.roster()} if self.profiles and self.profiles.people else {}
+        out = []
+        for p in sorted(self.pending(), key=lambda q: q["at"]):
+            q = dict(p)
+            if q.get("person"):
+                hit = roster.get(q["person"].get("label", "").lower())
+                q["person"] = {"key": hit["key"] if hit else q["person"].get("key"),
+                               "label": hit["label"] if hit else q["person"].get("label"),
+                               "photo": hit.get("photo") if hit else None}
+            out.append(q)
+        return out

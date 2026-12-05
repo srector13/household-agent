@@ -163,9 +163,30 @@ class People:
         return None
 
     # ---- people ---------------------------------------------------------------------------------
+    # ---- people you removed (kept so you can undo, and so the brain stops tying things to them) ----
+    REMOVED = "people_removed"
+
+    def removed(self) -> list[dict[str, Any]]:
+        return list(self.db.kv_get(self.REMOVED, []) or [])
+
+    def removed_labels(self) -> set[str]:
+        return {r["label"].strip().lower() for r in self.removed()}
+
+    def add_removed(self, rec: dict[str, Any]) -> None:
+        low = rec["label"].strip().lower()
+        self.db.kv_set(self.REMOVED, [r for r in self.removed() if r["label"].strip().lower() != low] + [rec])
+
+    def pop_removed(self, label: str) -> dict[str, Any] | None:
+        low = label.strip().lower()
+        recs = self.removed()
+        hit = next((r for r in recs if r["label"].strip().lower() == low), None)
+        if hit:
+            self.db.kv_set(self.REMOVED, [r for r in recs if r is not hit])
+        return hit
+
     def roster(self) -> list[dict[str, Any]]:
         """Everyone you watch, plus people who only come up in items (e.g. "Mom" in a gift idea)."""
-        out, labels = [], set()
+        out, labels = [], set(self.removed_labels())
         for e in self.cfg.watch.imessage.allow:
             if e.is_me:
                 continue
@@ -178,7 +199,7 @@ class People:
                         "enabled": e.enabled})
         for r in self.db.all("""SELECT person, COUNT(*) n FROM items WHERE person IS NOT NULL AND person != 'Me'
                                 AND status IN ('planned','active','completed') GROUP BY person ORDER BY n DESC"""):
-            if r["person"] not in labels:
+            if r["person"] not in labels and r["person"].strip().lower() not in labels:
                 labels.add(r["person"])
                 out.append({"key": "p-" + slug(r["person"]), "label": r["person"], "handle": None, "chat_id": None,
                             "group": False, "photo": None, "contact_name": None, "enabled": True, "mentioned": True})

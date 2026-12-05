@@ -111,6 +111,12 @@ class Profiles:
                         (label.strip().lower(), json.dumps(clean), utcnow()))
         return self.get(label) or clean
 
+    def delete(self, label: str) -> dict[str, Any] | None:
+        """Removes someone's profile; returns it (so removing a person can be undone)."""
+        old = self.get(label)
+        self.db.execute("DELETE FROM person_profiles WHERE label=?", (label.strip().lower(),))
+        return old
+
     def all(self) -> dict[str, dict[str, Any]]:
         out = {}
         for r in self.db.all("SELECT label, data, updated_at FROM person_profiles"):
@@ -195,10 +201,12 @@ class Profiles:
             return person
         low = " ".join(person.split()).lower()
         snd = (sender or "").strip().lower()
+        removed = self.people.removed_labels() if self.people and hasattr(self.people, "removed_labels") else set()
         for name, by, canonical in self.aliases():
             if name == low and (by is None or by == snd):
-                return canonical
-        return person
+                return None if canonical.strip().lower() in removed else canonical
+        # someone you removed: the brain stops tying new things to them
+        return None if low in removed else person
 
     def apply_aliases(self, ex, sender: str | None):
         """Rewrite action.person values that are known aliases. Returns (extraction, [(from, to)])."""
@@ -270,7 +278,7 @@ class Profiles:
                 lines.append(f"Your correction: {s}")
         return "\n".join(lines[:80])
 
-    def due_people(self, since: str) -> list[dict]:
+    def due_people(self, since: str, skip_backfill: set[str] | None = None) -> list[dict]:
         """People with something new since the last run, then empty profiles with history (backfill)."""
         if not self.people:
             return []
@@ -283,7 +291,7 @@ class Profiles:
                 (p["label"], since, since))
             if new:
                 active.append(p)
-            elif self.is_empty(self.get(p["label"])) and self.db.one(
+            elif p["label"].lower() not in (skip_backfill or set()) and self.is_empty(self.get(p["label"])) and self.db.one(
                     "SELECT 1 FROM items WHERE person=? LIMIT 1", (p["label"],)):
                 backfill.append(p)
         return (active + backfill)[:NIGHTLY_MAX]
@@ -313,7 +321,50 @@ class Profiles:
             changes += [f"{label_k} “{x}”" for x in added[:3]]
         return out, changes
 
-    async def update_person(self, person: dict, since: str, signals: list[str]) -> list[str]:
+    def proposals(self, person: dict, old: dict | None, new: dict) -> list[dict[str, Any]]:
+        """What the night thinks is new about someone, one fact per proposal (pinned fields are left alone)."""
+        label = person["label"]
+        old = old or _empty()
+        pinned = old.get("pinned") or {}
+        who = {"key": person.get("key"), "label": label}
+        out: list[dict[str, Any]] = []
+        rel = " ".join(str(new.get("relationship") or "").split()) or None
+        if rel and not pinned.get("relationship") and rel.lower() != (old.get("relationship") or "").lower():
+            out.append({"kind": "person", "person": who, "field": "relationship", "value": rel,
+                        "text": f"{label} is your {rel}"})
+        summ = " ".join(str(new.get("summary") or "").split()) or None
+        if summ and not pinned.get("summary") and summ != old.get("summary"):
+            out.append({"kind": "person", "person": who, "field": "summary", "value": summ,
+                        "text": f"About {label}: {summ}"})
+        words = {"also_called": "{label} is also called “{x}”", "gift_likes": "{label} likes {x}",
+                 "facts": "About {label}: {x}"}
+        for k in LISTS:
+            if pinned.get(k):
+                continue
+            have = {split_alias(y)[0].lower() if k == "also_called" else y.lower() for y in old.get(k, [])}
+            for x in _dedupe([str(v) for v in (new.get(k) or [])]):
+                key = split_alias(x)[0].lower() if k == "also_called" else x.lower()
+                if key and key not in have and key != label.lower():
+                    out.append({"kind": "person", "person": who, "field": k, "value": x,
+                                "text": words[k].format(label=label, x=x)})
+        return out
+
+    def accept(self, p: dict[str, Any]) -> dict[str, Any]:
+        """You kept one learned fact: add it to the person's profile (not pinned; the night can refine it)."""
+        label = (p.get("person") or {}).get("label") or ""
+        if self.people:
+            hit = next((r for r in self.people.roster() if r["key"] == (p.get("person") or {}).get("key")), None)
+            label = hit["label"] if hit else label
+        prof = self.get(label) or _empty()
+        k, v = p.get("field"), p.get("value")
+        if k in LISTS:
+            prof[k] = _dedupe([*prof.get(k, []), str(v)])
+        elif k in ("relationship", "summary"):
+            prof[k] = v
+        return self.put(label, prof)
+
+    async def update_person(self, person: dict, since: str, signals: list[str]) -> list[dict[str, Any]]:
+        """Asks the model for this person's profile and returns what's new as proposals (nothing is saved)."""
         label = person["label"]
         old = self.get(label)
         ev = self.evidence(person, since, signals)
@@ -327,10 +378,7 @@ class Profiles:
         new = json.loads(re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S))
         if not isinstance(new, dict):
             return []
-        merged, changes = self.merge(label, old, new)
-        if changes or old is None:
-            self.put(label, merged)
-        return changes
+        return self.proposals(person, old, new)
 
 
 def iso(dt: datetime) -> str:

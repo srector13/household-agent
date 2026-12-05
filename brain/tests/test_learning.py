@@ -123,11 +123,29 @@ def test_nightly_run_learns_and_shows_in_the_prompt(client, llm):
     assert r.status_code == 200
     body = r.json()
     assert "moved reminder “Take out trash”" in asked["lessons"][1]["content"]
-    assert [l["text"] for l in body["lessons"]] == ["Untimed chores from Wife are for the evening."]
+    # nothing is used yet: each thing waits for keep / ignore
+    assert body["lessons"] == []
+    pend = body["pending"]
+    assert [(p["kind"], p["text"]) for p in pend] == [("lesson", "Untimed chores from Wife are for the evening."),
+                                                      ("person", "Wife is your wife")]
+    assert pend[1]["person"]["key"] == person_key(client, "Wife") and pend[1]["field"] == "relationship"
     last = body["learned_last"]
-    assert last["lessons_added"][0]["text"] == "Untimed chores from Wife are for the evening."
+    assert last["proposed"] == 2 and last["lessons_added"][0]["text"] == "Untimed chores from Wife are for the evening."
     assert last["profiles"] == [{"key": person_key(client, "Wife"), "label": "Wife", "changes": ["Wife is your wife"]}]
     assert body["enabled"] is True and body["time"] == "03:00" and body["last_run"]
+    info = client.get("/api/v1/info", headers=J).json()
+    assert info["learned"] == {"count": 2, "at": last["at"]}
+    llm.responder = lambda p: extraction(reminder("Feed the cat"))
+    post(client, event_id="imessage:8", text="feed the cat")
+    assert "What you've learned" not in system_prompt(llm)        # not kept yet → not used
+    save("learning_pending", client.get("/api/v1/learning", headers=J).json())
+    for p in pend:
+        k = client.post(f"/api/v1/learning/pending/{p['id']}", headers=J, json={"action": "keep"})
+        assert k.status_code == 200
+    assert client.post(f"/api/v1/learning/pending/{pend[0]['id']}", headers=J, json={"action": "keep"}).status_code == 404
+    body = client.get("/api/v1/learning", headers=J).json()
+    assert body["pending"] == [] and [l["text"] for l in body["lessons"]] == ["Untimed chores from Wife are for the evening."]
+    assert body["lessons"][0]["source"] == "night"
     client.post("/api/v1/learning/lessons", headers=J, json={"text": "Put school stuff on the Kids list."})
     save("learning", client.get("/api/v1/learning", headers=J).json())
     # used from the next message on
@@ -136,9 +154,8 @@ def test_nightly_run_learns_and_shows_in_the_prompt(client, llm):
     sp = system_prompt(llm)
     assert "## What you've learned about how I like things\n- Untimed chores from Wife are for the evening." in sp
     assert "## People\n- Wife — your wife" in sp
-    # the app's card + the morning line
-    info = client.get("/api/v1/info", headers=J).json()
-    assert info["learned"] == {"count": 2, "at": last["at"]}
+    # all handled: the card goes away
+    assert client.get("/api/v1/info", headers=J).json()["learned"] is None
 
 
 def test_no_memory_block_until_something_is_learned(client, llm):
@@ -191,7 +208,7 @@ def test_nightly_tick_fires_once_per_local_day(client, llm):
 
 def test_learning_api_lessons(client):
     g = client.get("/api/v1/learning", headers=J).json()
-    assert g == {"enabled": True, "time": "03:00", "last_run": None, "lessons": [], "learned_last": None}
+    assert g == {"enabled": True, "time": "03:00", "last_run": None, "lessons": [], "learned_last": None, "pending": []}
     r = client.post("/api/v1/learning/lessons", headers=J, json={"text": "  Put school stuff   on the Kids list. "})
     les = r.json()["lessons"]
     assert les[0]["text"] == "Put school stuff on the Kids list." and les[0]["source"] == "you" and les[0]["seen"] == 1
@@ -273,11 +290,15 @@ def test_profile_edits_are_pinned_and_the_night_keeps_them(client, llm):
     llm.json_responder = answer
     out = run(client)
     assert "Gift idea: Hydro Flask" in seen[0] and "I love this water bottle" in seen[0]
+    ch = next(x for x in out["profiles"] if x["label"] == "Wife")["changes"]
+    assert ch == ["Wife likes insulated water bottles", "About Wife: Allergic to cats"]   # pinned fields: nothing proposed
+    p = client.get(f"/api/v1/people/{key}", headers=J).json()["profile"]
+    assert p["gift_likes"] == [] and p["facts"] == []                                   # waiting for you
+    for q in client.get("/api/v1/learning", headers=J).json()["pending"]:
+        client.post(f"/api/v1/learning/pending/{q['id']}", headers=J, json={"action": "keep"})
     p = client.get(f"/api/v1/people/{key}", headers=J).json()["profile"]
     assert p["relationship"] == "wife" and p["also_called"] == ["Sarah"] and p["summary"] is None    # pinned
     assert p["gift_likes"] == ["insulated water bottles"] and p["facts"] == ["Allergic to cats"]
-    ch = next(x for x in out["profiles"] if x["label"] == "Wife")["changes"]
-    assert ch == ["likes “insulated water bottles”", "remember “Allergic to cats”"]
 
 
 def test_night_aliases_only_grow(client):
@@ -313,15 +334,109 @@ def test_morning_line_when_something_was_learned(client, llm):
         async def send(self, kind, title, body, **kw):
             sent.append({"title": title, "body": body, **kw})
     d.push = Push()
-    client.app_state.db.kv_set("learned_last", {"at": datetime.now(timezone.utc).isoformat(),
+    client.app_state.db.kv_set("learned_last", {"at": datetime.now(timezone.utc).isoformat(), "proposed": 3,
                                                 "lessons_added": [{"id": "L1", "text": "x"}], "lessons_revised": [],
                                                 "lessons_removed": [], "profiles": [{"key": "k", "label": "Nick",
                                                                                      "changes": ["a", "b"]}]})
+    client.app_state.learning.propose([{"kind": "lesson", "text": f"Rule {i}"} for i in range(5)],
+                                      datetime.now(timezone.utc).isoformat())
     llm.json_responder = lambda name, m: RuntimeError("scores")
     client.post("/api/today/repick", headers=J)
     m = sent[-1]
-    assert "🧠 Learned 3 things last night" in m["body"] and m["url"] == "/learned"   # nothing open → the card
+    assert "🧠 Learned 3 things last night — keep or ignore (5 waiting)" in m["body"] and m["url"] == "/learned"
     client.app_state.db.kv_set("learned_last", {"at": (datetime.now(timezone.utc) - timedelta(days=3)).isoformat(),
                                                 "lessons_added": [{"id": "L1", "text": "x"}]})
     client.post("/api/today/repick", headers=J)
     assert "Learned" not in sent[-1]["body"]
+
+
+
+# ---- keep / ignore, one at a time ----------------------------------------------------------------
+def test_ignored_things_are_never_suggested_again_and_waiting_ones_pile_up(client, llm):
+    L = client.app_state.learning
+    now = datetime.now(timezone.utc)
+    a = L.propose([{"kind": "lesson", "text": "Skip store receipts."},
+                   {"kind": "person", "person": {"key": "p-nick", "label": "Nick"}, "field": "gift_likes",
+                    "value": "Lego", "text": "Nick likes Lego"}], now.isoformat())
+    assert len(a) == 2
+    assert L.propose([{"kind": "lesson", "text": "skip store receipts."}], now.isoformat()) == []   # already waiting
+    r = client.post(f"/api/v1/learning/pending/{a[0]['id']}", headers=J, json={"action": "ignore"})
+    assert r.status_code == 200 and [p["text"] for p in r.json()["pending"]] == ["Nick likes Lego"]
+    assert L.lessons() == []
+    assert L.propose([{"kind": "lesson", "text": "Skip store receipts."}], now.isoformat()) == []   # you said no
+    # another night: they keep piling up until you decide
+    L.propose([{"kind": "lesson", "text": "Trash goes out in the evening."}], (now + timedelta(days=1)).isoformat())
+    assert [p["text"] for p in L.pending_view()] == ["Nick likes Lego", "Trash goes out in the evening."]
+    assert client.get("/api/v1/info", headers=J).json()["learned"]["count"] == 2
+    assert client.post(f"/api/v1/learning/pending/{a[1]['id']}", headers=J, json={"action": "maybe"}).status_code == 400
+
+
+def test_a_newer_relationship_replaces_the_one_still_waiting(client):
+    L = client.app_state.learning
+    who = {"key": "p-nick", "label": "Nick"}
+    L.propose([{"kind": "person", "person": who, "field": "relationship", "value": "brother", "text": "Nick is your brother"}], "2026-12-01T09:00:00+00:00")
+    L.propose([{"kind": "person", "person": who, "field": "relationship", "value": "brother-in-law",
+                "text": "Nick is your brother-in-law"}], "2026-12-02T09:00:00+00:00")
+    assert [p["text"] for p in L.pending()] == ["Nick is your brother-in-law"]
+
+
+def test_lesson_changes_and_drops_are_proposals_too(client):
+    L = client.app_state.learning
+    L.apply_ops({"add": [{"text": "Chores are for the evening."}]})
+    lid = L.lessons()[0]["id"]
+    out = L.propose_ops({"add": [], "reinforce": [lid], "revise": [{"id": lid, "text": "Chores are for after 6."}],
+                         "remove": []})
+    assert out["proposed"] == 1 and L.lessons()[0]["seen"] == 2              # reinforce applies on its own
+    p = L.pending()[0]
+    assert p["kind"] == "lesson_change" and p["detail"] == "Instead of: “Chores are for the evening.”"
+    L.act(p["id"], "keep")
+    assert L.lessons()[0]["text"] == "Chores are for after 6."
+    L.propose_ops({"remove": [lid]})
+    L.act(L.pending()[0]["id"], "keep")
+    assert L.lessons() == []
+
+
+# ---- removing people -----------------------------------------------------------------------------
+def test_remove_a_mentioned_person_and_undo(client, llm):
+    llm.responder = lambda p: extraction(gift("Lego set", person="Nick"), {**reminder("Return Nick's drill"), "person": "Nick"})
+    post(client, text="lego for nick, return his drill")
+    run_mac(client)
+    key = person_key(client, "Nick")
+    client.app_state.profiles.set_fields("Nick", {"relationship": "brother-in-law"})
+    client.app_state.learning.propose([{"kind": "person", "person": {"key": key, "label": "Nick"}, "field": "facts",
+                                        "value": "Has a dog", "text": "About Nick: Has a dog"}],
+                                      datetime.now(timezone.utc).isoformat())
+    tied = sum(1 for i in items(client) if i["person"] == "Nick")
+    assert tied >= 1
+    r = client.delete(f"/api/v1/people/{key}", headers=J)
+    assert r.status_code == 200 and r.json()["removed"]["untied"] == tied and not r.json()["removed"]["watched"]
+    assert all(p["label"] != "Nick" for p in client.get("/api/v1/people", headers=J).json()["people"])
+    assert not any(i["person"] == "Nick" for i in items(client))
+    assert client.app_state.profiles.get("Nick") is None and client.app_state.learning.pending() == []
+    removed = client.get("/api/v1/people/removed", headers=J).json()["removed"]
+    assert [(x["label"], x["untied"]) for x in removed] == [("Nick", tied)]
+    # new messages don't tie things to Nick any more
+    llm.responder = lambda p: extraction({**reminder("Call Nick back"), "person": "Nick"})
+    post(client, event_id="imessage:77", text="call nick back")
+    run_mac(client)
+    assert next(i for i in items(client) if i["title"].startswith("Call Nick back"))["person"] != "Nick"
+    # undo
+    u = client.post("/api/v1/people/restore", headers=J, json={"label": "Nick"})
+    assert u.status_code == 200 and u.json()["person"]["label"] == "Nick"
+    assert client.app_state.profiles.get("Nick")["relationship"] == "brother-in-law"
+    assert sum(1 for i in items(client) if i["person"] == "Nick") == tied
+    assert client.get("/api/v1/people/removed", headers=J).json()["removed"] == []
+    assert client.post("/api/v1/people/restore", headers=J, json={"label": "Nick"}).status_code == 404
+    assert client.delete("/api/v1/people/p-nobody", headers=J).status_code == 404
+
+
+def test_remove_a_watched_person_stops_reading_them_and_undo_restores(client):
+    key = person_key(client, "Wife")
+    before = [a.model_dump() for a in client.app_state.cfg.watch.imessage.allow]
+    r = client.delete(f"/api/v1/people/{key}", headers=J)
+    assert r.status_code == 200 and r.json()["removed"]["watched"] is True
+    assert not any(a.label == "Wife" for a in client.app_state.cfg.watch.imessage.allow)
+    assert all(p["label"] != "Wife" for p in client.get("/api/v1/people", headers=J).json()["people"])
+    client.post("/api/v1/people/restore", headers=J, json={"label": "Wife"})
+    after = [a.model_dump() for a in client.app_state.cfg.watch.imessage.allow]
+    assert sorted(map(str, after)) == sorted(map(str, before))

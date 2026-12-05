@@ -1,30 +1,30 @@
 {
   "enabled": true,
   "time": "03:00",
-  "last_run": "2026-12-02T05:11:49.415035+00:00",
+  "last_run": "2026-12-05T16:15:14.270138+00:00",
   "lessons": [
     {
-      "id": "L9a3d5f43",
+      "id": "L86138305",
       "text": "Untimed chores from Wife are for the evening.",
       "seen": 1,
-      "first_seen": "2026-12-02T05:11:49.415035+00:00",
-      "last_seen": "2026-12-02T05:11:49.415035+00:00",
+      "first_seen": "2026-12-05T16:15:14.289042+00:00",
+      "last_seen": "2026-12-05T16:15:14.289042+00:00",
       "source": "night"
     },
     {
-      "id": "Ldc485b56",
+      "id": "L9228bcad",
       "text": "Put school stuff on the Kids list.",
       "seen": 1,
-      "first_seen": "2026-12-02T05:11:49.423734+00:00",
-      "last_seen": "2026-12-02T05:11:49.423734+00:00",
+      "first_seen": "2026-12-05T16:15:14.296567+00:00",
+      "last_seen": "2026-12-05T16:15:14.296567+00:00",
       "source": "you"
     }
   ],
   "learned_last": {
-    "at": "2026-12-02T05:11:49.415035+00:00",
+    "at": "2026-12-05T16:15:14.270138+00:00",
     "lessons_added": [
       {
-        "id": "L9a3d5f43",
+        "id": "LPcc4d51e2b0",
         "text": "Untimed chores from Wife are for the evening."
       }
     ],
@@ -39,6 +39,8 @@
         ]
       }
     ],
-    "signals": 1
-  }
+    "signals": 1,
+    "proposed": 2
+  },
+  "pending": []
 }
