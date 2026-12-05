@@ -13,150 +13,220 @@ enum PlanKind: String, Identifiable {
     static var now: PlanKind { Calendar.current.component(.hour, from: Date()) < 14 ? .plan : .wrapup }
 }
 
-// MARK: - Plan today
+// MARK: - Plan today: every loose to-do as a card
 
+/// Swipe right: today, at the suggested free time. Swipe left: leave it as it is (it won't be offered
+/// again today). On the card: Break it down, and pick a different day / time.
 struct PlanTodaySheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var today: Today?
-    @State private var placed: [String: String] = [:]   // item id → "3:00 PM" / "Not today"
-    @State private var picking: Item?
+    @State private var cards: [PlanSuggestion]?
+    @State private var handled = 0
+    @State private var planned: [(title: String, when: String)] = []
+    @State private var steps: [String: [String]] = [:]
+    @State private var breaking: String?
+    @State private var picking: PlanSuggestion?
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Text("Give a few things a time and they go on today's timeline. Skip the rest — they'll keep.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                }
-                if let t = today {
-                    let list = t.candidates.filter { $0.isReminder }
-                    if list.isEmpty {
-                        ContentUnavailableView("Nothing to plan", systemImage: "checkmark.circle",
-                                               description: Text("No loose to-dos right now. Enjoy it."))
-                    }
-                    Section {
-                        ForEach(list) { it in
-                            PlanRow(item: it, placed: placed[it.id]) { slot in await place(it, slot) }
-                                .accessibilityIdentifier("plan-\(it.title)")
+            Group {
+                if let cards {
+                    if cards.isEmpty {
+                        summary
+                    } else {
+                        SwipeDeck(items: cards, handled: handled,
+                                  hint: "Right: today at that time. Left: leave it.",
+                                  yesLabel: "Today", yesSymbol: "sun.max", noLabel: "Leave it", noSymbol: "arrow.uturn.left",
+                                  yesStamp: "TODAY", noStamp: "LEAVE", noTint: .gray, cardHeight: 380) { c in
+                            PlanSuggestionCard(c: c, steps: steps[c.entry.itemId ?? ""], breaking: breaking == c.entry.itemId) {
+                                Task { await breakDown(c) }
+                            } pick: {
+                                picking = c
+                            }
+                        } row: { c in
+                            HStack(spacing: 10) {
+                                Image(systemName: c.entry.late ? "exclamationmark.circle" : "circle")
+                                    .foregroundStyle(c.entry.late ? Color.red : Color.secondary)
+                                Text(c.entry.title).font(.subheadline).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(c.suggestLabel.components(separatedBy: " · ").first ?? "")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } decide: { c, today in
+                            today ? await schedule(c, at: c.suggestDate) : leave(c)
                         }
-                    } header: {
-                        if !list.isEmpty { Text("Suggestions") }
                     }
                 } else if let error {
                     ContentUnavailableView("Couldn't load", systemImage: "wifi.exclamationmark", description: Text(error))
                 } else {
-                    ProgressView().frame(maxWidth: .infinity)
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .listStyle(.insetGrouped)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Plan Today")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { app.markPlanned(.plan); dismiss() }.bold()
+                    Button("Done") { app.markPlanned(.plan); app.changed(); dismiss() }.bold()
                 }
             }
-            .sheet(item: $picking) { it in
-                TimePickSheet(title: it.title) { date in await place(it, .at(date)) }
-                    .presentationDetents([.medium])
+            .sheet(item: $picking) { c in
+                TimePickSheet(title: c.entry.title, initial: c.suggestDate) { date in
+                    _ = await schedule(c, at: date)
+                }
+                .presentationDetents([.medium, .large])
             }
         }
-        .task {
-            guard let api = app.api else { return }
-            do { today = try await api.today() } catch { self.error = error.localizedDescription }
+        .task { await load() }
+    }
+
+    /// The end: what went on today's timeline.
+    private var summary: some View {
+        VStack(spacing: 16) {
+            Image(systemName: planned.isEmpty ? "checkmark.circle" : "sun.max.fill")
+                .font(.system(size: 44)).foregroundStyle(planned.isEmpty ? Color.secondary : Color.orange)
+            Text(planned.isEmpty ? "Nothing more to plan" : "Your day: \(planned.count) thing\(planned.count == 1 ? "" : "s")")
+                .font(.title2.bold())
+            if !planned.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(planned.enumerated()), id: \.offset) { _, p in
+                        HStack {
+                            Text(p.when).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.tint)
+                                .frame(width: 84, alignment: .leading)
+                            Text(p.title).lineLimit(1)
+                        }
+                    }
+                }
+                .padding()
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+            }
+            Button("Done") { app.markPlanned(.plan); app.changed(); dismiss() }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private static var skippedKey: String { "plan.left." + BrainDate.dayString(Date()) }
+
+    private func load() async {
+        guard let api = app.api else { return }
+        do {
+            let left = Set(UserDefaults.standard.stringArray(forKey: Self.skippedKey) ?? [])
+            cards = try await api.plan().cards.filter { !left.contains($0.id) }
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 
-    enum Slot {
-        case now, hour(Int), at(Date), pick, notToday
+    /// Left: no change, and not offered again today.
+    private func leave(_ c: PlanSuggestion) -> Bool {
+        var left = UserDefaults.standard.stringArray(forKey: Self.skippedKey) ?? []
+        left.append(c.id)
+        UserDefaults.standard.set(left, forKey: Self.skippedKey)
+        drop(c)
+        return true
     }
 
-    private func place(_ it: Item, _ slot: Slot) async {
-        let cal = Calendar.current
-        let date: Date
-        switch slot {
-        case .pick:
-            picking = it
-            return
-        case .notToday:
-            placed[it.id] = "Not today"
-            return
-        case .now:
-            let m = cal.component(.minute, from: Date())
-            date = cal.date(byAdding: .minute, value: (15 - m % 15) % 15, to: Date()) ?? Date()
-        case .hour(let h):
-            date = cal.date(bySettingHour: h, minute: 0, second: 0, of: Date()) ?? Date()
-        case .at(let d):
-            date = d
+    /// Right (or a picked time): put it there. No time → today, anytime.
+    private func schedule(_ c: PlanSuggestion, at date: Date?) async -> Bool {
+        let day = BrainDate.dayString(date ?? Date())
+        let time = date.map { String(BrainDate.timeString($0).prefix(5)) }
+        let ok: Bool
+        if let id = c.entry.itemId {
+            ok = await app.run(nil) { try await $0.reschedule(id, due: day, dueTime: time) }
+        } else if let apple = c.entry.appleId {
+            ok = await app.run(nil) { try await $0.appleMove(apple, due: day, dueTime: time) }
+        } else {
+            ok = false
         }
-        let day = BrainDate.dayString(date)
-        let time = String(BrainDate.timeString(date).prefix(5))
-        let id = it.id
-        if await app.run(nil, { try await $0.reschedule(id, due: day, dueTime: time) }) {
-            withAnimation { placed[id] = BrainDate.time(date) }
+        guard ok else { return false }
+        let when: String
+        if let date {
+            when = Calendar.current.isDateInToday(date) ? BrainDate.time(date) : BrainDate.niceDay(date)
+        } else {
+            when = "Anytime"
         }
+        planned.append((c.entry.title, when))
+        drop(c)
+        return true
+    }
+
+    private func drop(_ c: PlanSuggestion) {
+        cards?.removeAll { $0.id == c.id }
+        handled += 1
+    }
+
+    private func breakDown(_ c: PlanSuggestion) async {
+        guard let id = c.entry.itemId, let api = app.api else { return }
+        breaking = id
+        do {
+            let b = try await api.breakdown(id)
+            withAnimation { steps[id] = [b.firstStep] + b.steps.filter { $0 != b.firstStep } }
+        } catch {
+            app.show(error.localizedDescription, error: true)
+        }
+        breaking = nil
     }
 }
 
-private struct PlanRow: View {
-    let item: Item
-    let placed: String?
-    var place: (PlanTodaySheet.Slot) async -> Void
+/// One to-do to plan: why now, who it's for, the suggested time, and its steps once broken down.
+private struct PlanSuggestionCard: View {
+    let c: PlanSuggestion
+    let steps: [String]?
+    let breaking: Bool
+    var breakDown: () -> Void
+    var pick: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(.body.weight(.medium))
-                    if let why = item.why ?? item.firstStep.map({ "Start: \($0)" }) {
-                        Text(why.prefix(1).uppercased() + why.dropFirst()).font(.subheadline).foregroundStyle(.secondary)
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                if let p = c.entry.person {
+                    AvatarView(name: p.label, photo: p.photo, size: 26)
+                }
+                if let why = c.why {
+                    Text(why.prefix(1).uppercased() + why.dropFirst())
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(c.entry.late ? Color.red : c.entry.category == "promise" ? Color.teal : Color.secondary)
+                        .lineLimit(1)
                 }
                 Spacer()
-                if let placed {
-                    Label(placed, systemImage: placed == "Not today" ? "moon.zzz" : "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(placed == "Not today" ? Color.secondary : Color.green)
-                        .labelStyle(.titleAndIcon)
-                }
             }
-            if placed == nil {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        chip("Now") { await place(.now) }
-                        ForEach(hours, id: \.self) { h in chip(label(h)) { await place(.hour(h)) } }
-                        chip("Pick…") { await place(.pick) }
-                        chip("Not today", quiet: true) { await place(.notToday) }
+            Text(c.entry.title).font(.title2.bold()).lineLimit(3)
+            Label(c.suggestLabel, systemImage: "clock")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Color.accentColor.opacity(0.12), in: .capsule)
+            if let steps, !steps.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(steps.prefix(5).enumerated()), id: \.offset) { i, s in
+                        Label(s, systemImage: i == 0 ? "1.circle.fill" : "circle")
+                            .font(i == 0 ? .subheadline.weight(.semibold) : .subheadline)
+                            .foregroundStyle(i == 0 ? Color.primary : Color.secondary)
+                            .lineLimit(2)
                     }
                 }
+            } else if let first = c.firstStep {
+                Text("Start: " + first).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
+            Spacer(minLength: 0)
+            HStack(spacing: 10) {
+                if c.entry.itemId != nil {
+                    Button(action: breakDown) {
+                        Label(breaking ? "Breaking it down…" : (steps == nil ? "Break it down" : "Again"),
+                              systemImage: "wand.and.stars")
+                    }
+                    .disabled(breaking)
+                    .accessibilityIdentifier("plan-breakdown")
+                }
+                Button(action: pick) { Label("Day & time", systemImage: "calendar.badge.clock") }
+                    .accessibilityIdentifier("plan-pick-time")
+            }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
         }
-        .padding(.vertical, 4)
-    }
-
-    /// The next few useful hours: noon, 3 PM, 7 PM — whichever are still ahead.
-    private var hours: [Int] {
-        let now = Calendar.current.component(.hour, from: Date())
-        return [12, 15, 19].filter { $0 > now }
-    }
-
-    private func label(_ h: Int) -> String {
-        let d = Calendar.current.date(bySettingHour: h, minute: 0, second: 0, of: Date()) ?? Date()
-        return d.formatted(.dateTime.hour())
-    }
-
-    private func chip(_ title: String, quiet: Bool = false, _ action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: {
-            Text(title).font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(quiet ? Color(.tertiarySystemFill) : Color.accentColor.opacity(0.14), in: .capsule)
-                .foregroundStyle(quiet ? Color.secondary : Color.accentColor)
-        }
-        .buttonStyle(.plain)
+        .padding(20)
     }
 }
 
@@ -164,7 +234,13 @@ struct TimePickSheet: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     var done: (Date) async -> Void
-    @State private var date = Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date()
+    @State private var date: Date
+
+    init(title: String, initial: Date? = nil, done: @escaping (Date) async -> Void) {
+        self.title = title
+        self.done = done
+        _date = State(initialValue: initial ?? Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date())
+    }
 
     var body: some View {
         NavigationStack {
@@ -187,45 +263,59 @@ struct TimePickSheet: View {
 // MARK: - Wrap up
 
 /// What's still open from today (and anything overdue): Done, Tomorrow, Next week, No date, or Delete.
+// MARK: - Wrap up: what's left from today, one card at a time
+
+/// Swipe right: done. Swipe left: tomorrow. On the card: next week, no date, delete.
 struct WrapUpSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var left: [TimelineEntry]?
-    @State private var handled: [String: String] = [:]
+    @State private var handled = 0
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
-            List {
+            Group {
                 if let left {
                     if left.isEmpty {
-                        ContentUnavailableView("All wrapped up", systemImage: "moon.stars",
-                                               description: Text("Nothing left over from today."))
-                    } else {
-                        Section {
-                            Text("Decide where each of these goes, so tomorrow starts clean.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .listRowBackground(Color.clear)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                        ContentUnavailableView {
+                            Label("All wrapped up", systemImage: "moon.stars")
+                        } description: {
+                            Text(handled > 0 ? "Tomorrow starts clean." : "Nothing left over from today.")
+                        } actions: {
+                            Button("Done") { app.markPlanned(.wrapup); app.changed(); dismiss() }
+                                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                         }
-                        Section("Left from today · \(left.count - handled.count)") {
-                            ForEach(left) { e in
-                                WrapRow(e: e, handled: handled[e.id]) { what in await act(e, what) }
+                    } else {
+                        SwipeDeck(items: left, handled: handled,
+                                  hint: "Right: done. Left: tomorrow.",
+                                  yesLabel: "Done", yesSymbol: "checkmark", noLabel: "Tomorrow", noSymbol: "sunrise",
+                                  yesStamp: "DONE", noStamp: "TOMORROW", noTint: .blue, cardHeight: 300) { e in
+                            WrapCard(e: e) { what in Task { if await act(e, what) { drop(e) } } }
+                        } row: { e in
+                            HStack {
+                                Text(e.title).font(.subheadline).lineLimit(1)
+                                Spacer()
+                                if e.late { Text("late").font(.caption).foregroundStyle(.red) }
                             }
+                        } decide: { e, done in
+                            let ok = await act(e, done ? .done : .tomorrow)
+                            if ok { drop(e) }
+                            return ok
                         }
                     }
                 } else if let error {
                     ContentUnavailableView("Couldn't load", systemImage: "wifi.exclamationmark", description: Text(error))
                 } else {
-                    ProgressView().frame(maxWidth: .infinity)
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .listStyle(.insetGrouped)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Wrap Up")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { app.markPlanned(.wrapup); dismiss() }.bold()
+                    Button("Done") { app.markPlanned(.wrapup); app.changed(); dismiss() }.bold()
                 }
             }
         }
@@ -242,62 +332,59 @@ struct WrapUpSheet: View {
         }
     }
 
+    private func drop(_ e: TimelineEntry) {
+        left?.removeAll { $0.id == e.id }
+        handled += 1
+    }
+
     enum What: String {
         case done = "Done", tomorrow = "Tomorrow", nextWeek = "Next week", noDate = "No date", delete = "Deleted"
     }
 
-    private func act(_ e: TimelineEntry, _ what: What) async {
+    private func act(_ e: TimelineEntry, _ what: What) async -> Bool {
         let cal = Calendar.current
         func day(_ n: Int) -> String { BrainDate.dayString(cal.date(byAdding: .day, value: n, to: Date()) ?? Date()) }
         let time = e.dueTime
-        let ok: Bool
         switch (what, e.itemId, e.appleId) {
-        case (.done, let id?, _): ok = await app.run(nil) { try await $0.setDone(id, true) }
-        case (.done, nil, let a?): ok = await app.run(nil) { try await $0.appleDone(a, done: true) }
-        case (.tomorrow, let id?, _): ok = await app.run(nil) { try await $0.reschedule(id, due: day(1), dueTime: time ?? "09:00") }
-        case (.tomorrow, nil, let a?): ok = await app.run(nil) { try await $0.appleMove(a, due: day(1), dueTime: time ?? "09:00") }
-        case (.nextWeek, let id?, _): ok = await app.run(nil) { try await $0.reschedule(id, due: day(7), dueTime: time ?? "09:00") }
-        case (.nextWeek, nil, let a?): ok = await app.run(nil) { try await $0.appleMove(a, due: day(7), dueTime: time ?? "09:00") }
-        case (.noDate, let id?, _): ok = await app.run(nil) { try await $0.reschedule(id, due: nil) }
-        case (.delete, let id?, _): ok = await app.run(nil) { try await $0.delete(id) }
-        default: ok = false
+        case (.done, let id?, _): return await app.run(nil) { try await $0.setDone(id, true) }
+        case (.done, nil, let a?): return await app.run(nil) { try await $0.appleDone(a, done: true) }
+        case (.tomorrow, let id?, _): return await app.run(nil) { try await $0.reschedule(id, due: day(1), dueTime: time ?? "09:00") }
+        case (.tomorrow, nil, let a?): return await app.run(nil) { try await $0.appleMove(a, due: day(1), dueTime: time ?? "09:00") }
+        case (.nextWeek, let id?, _): return await app.run(nil) { try await $0.reschedule(id, due: day(7), dueTime: time ?? "09:00") }
+        case (.nextWeek, nil, let a?): return await app.run(nil) { try await $0.appleMove(a, due: day(7), dueTime: time ?? "09:00") }
+        case (.noDate, let id?, _): return await app.run(nil) { try await $0.reschedule(id, due: nil) }
+        case (.delete, let id?, _): return await app.run("Deleted") { try await $0.delete(id) }
+        default: return false
         }
-        if ok { withAnimation { handled[e.id] = what.rawValue } }
     }
 }
 
-private struct WrapRow: View {
+private struct WrapCard: View {
     let e: TimelineEntry
-    let handled: String?
-    var act: (WrapUpSheet.What) async -> Void
+    var other: (WrapUpSheet.What) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(e.title).font(.body.weight(.medium)).strikethrough(handled == "Done" || handled == "Deleted")
-                    if let sub = subtitle { Text(sub).font(.subheadline).foregroundStyle(e.late ? Color.red : .secondary) }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                if let p = e.person { AvatarView(name: p.label, photo: p.photo, size: 26) }
+                if let sub = subtitle {
+                    Text(sub).font(.subheadline.weight(.semibold)).foregroundStyle(e.late ? Color.red : .secondary)
                 }
                 Spacer()
-                if let handled {
-                    Text(handled).font(.subheadline.weight(.semibold)).foregroundStyle(.green)
+            }
+            Text(e.title).font(.title2.bold()).lineLimit(3)
+            Spacer(minLength: 0)
+            HStack(spacing: 10) {
+                Button { other(.nextWeek) } label: { Label("Next week", systemImage: "calendar") }
+                if e.itemId != nil {
+                    Button { other(.noDate) } label: { Label("No date", systemImage: "tray") }
+                    Button(role: .destructive) { other(.delete) } label: { Label("Delete", systemImage: "trash") }
                 }
             }
-            if handled == nil {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        chip("Done", "checkmark", .green) { await act(.done) }
-                        chip("Tomorrow", "sunrise", .accentColor) { await act(.tomorrow) }
-                        chip("Next week", "calendar", .accentColor) { await act(.nextWeek) }
-                        if e.itemId != nil {
-                            chip("No date", "tray", .secondary) { await act(.noDate) }
-                            chip("Delete", "trash", .red) { await act(.delete) }
-                        }
-                    }
-                }
-            }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
         }
-        .padding(.vertical, 4)
+        .padding(20)
     }
 
     private var subtitle: String? {
@@ -306,21 +393,8 @@ private struct WrapRow: View {
         if let p = e.person?.label { parts.append(p) } else if let c = e.calendar { parts.append(c) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
-
-    private func chip(_ title: String, _ symbol: String, _ color: Color, _ action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: {
-            Label(title, systemImage: symbol).font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(color.opacity(0.14), in: .capsule)
-                .foregroundStyle(color)
-        }
-        .buttonStyle(.plain)
-    }
 }
 
-// MARK: - The card on Today
-
-/// "Plan your day" in the morning, "Wrap up" in the evening — once a day each, dismissible.
 struct PlanCard: View {
     @Environment(AppModel.self) private var app
     let kind: PlanKind

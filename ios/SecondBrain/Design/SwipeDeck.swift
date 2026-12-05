@@ -14,6 +14,8 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
     var noSymbol = "xmark"
     var yesStamp = "KEEP"
     var noStamp = "IGNORE"
+    var yesTint: Color = .green
+    var noTint: Color = .red
     var cardHeight: CGFloat = 290
     var upNextTitle = "Coming up"
     @ViewBuilder var card: (Item) -> Card
@@ -44,10 +46,10 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
                         .shadow(color: .black.opacity(i == 0 ? 0.1 : 0.05), radius: 14, y: 6)
                         .overlay(alignment: .topTrailing) {
-                            if i == 0 { DeckStamp(text: yesStamp, color: .green, amount: (offset.width - 30) / 80, tilt: 12) }
+                            if i == 0 { DeckStamp(text: yesStamp, color: yesTint, amount: (offset.width - 30) / 80, tilt: 12) }
                         }
                         .overlay(alignment: .topLeading) {
-                            if i == 0 { DeckStamp(text: noStamp, color: .red, amount: (-offset.width - 30) / 80, tilt: -12) }
+                            if i == 0 { DeckStamp(text: noStamp, color: noTint, amount: (-offset.width - 30) / 80, tilt: -12) }
                         }
                         .scaleEffect(1 - CGFloat(i) * 0.04)
                         .offset(y: CGFloat(i) * 10)
@@ -68,12 +70,12 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                     Button { go(top, false) } label: {
                         Label(noLabel, systemImage: noSymbol).font(.headline).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered).tint(.red)
+                    .buttonStyle(.bordered).tint(noTint)
                     .accessibilityIdentifier("deck-no")
                     Button { go(top, true) } label: {
                         Label(yesLabel, systemImage: yesSymbol).font(.headline).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).tint(.green)
+                    .buttonStyle(.borderedProminent).tint(yesTint)
                     .accessibilityIdentifier("deck-yes")
                 }
                 .controlSize(.large)

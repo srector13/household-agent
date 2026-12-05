@@ -191,6 +191,15 @@ final class ScreenshotTests: XCTestCase {
         tab(app, "Settings")
         sleep(1)
         shot("15-settings")
+        // Waiting for You: the same swipe cards for approvals and learned things.
+        for (id, name) in [("settings-review", "14b-review-cards"), ("settings-learned", "37-learned-cards")] {
+            guard tap(app.buttons[id].firstMatch) else { continue }
+            sleep(2)
+            shot(name)
+            if app.buttons["Close"].exists { app.buttons["Close"].tap() }
+            else if app.buttons["Done"].exists { app.buttons["Done"].tap() } else { app.swipeDown() }
+            sleep(1)
+        }
         for (label, name) in [("Activity", "16-activity"), ("Plan & Wrap Up", "18-plan"), ("Weekly Reset", "19-weekly"),
                               ("Widgets & Share", "34-widget-setup"),
                               ("Status", "20-status"), ("Messages", "21-settings"), ("Connection", "23-server")] {
@@ -207,6 +216,12 @@ final class ScreenshotTests: XCTestCase {
                 shot("18b-plan-today")
                 if app.buttons["Done"].exists { app.buttons["Done"].tap() }
                 sleep(1)
+                if tap(app.buttons["Wrap Up"].firstMatch) {
+                    sleep(2)
+                    shot("18c-wrap-up")
+                    if app.buttons["Done"].exists { app.buttons["Done"].firstMatch.tap() }
+                    sleep(1)
+                }
             }
 
             back(app)

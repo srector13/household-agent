@@ -1712,3 +1712,56 @@ public struct RemovedPerson: Codable, Hashable, Identifiable, Sendable {
 struct RemovedPeople: Codable, Sendable {
     var removed: [RemovedPerson]
 }
+
+/// GET /api/v1/plan — Plan my day: every loose to-do as a card, with a suggested free time today.
+public struct PlanCards: Codable, Hashable, Sendable {
+    public var date: String
+    public var now: String
+    public var cards: [PlanSuggestion]
+
+    public init(date: String, now: String, cards: [PlanSuggestion]) {
+        self.date = date; self.now = now; self.cards = cards
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.lenient(.date, "")
+        now = try c.lenient(.now, "")
+        cards = try c.lenient(.cards, [])
+    }
+
+    enum CodingKeys: String, CodingKey { case date, now, cards }
+}
+
+public struct PlanSuggestion: Codable, Hashable, Identifiable, Sendable {
+    public var entry: TimelineEntry
+    /// "due today", "you promised Sarah, 3 days late" …
+    public var why: String?
+    public var firstStep: String?
+    /// A free half hour today (nil = "Anytime today").
+    public var suggestAt: String?
+    /// "10:00 AM · before Lunch with Nick"
+    public var suggestLabel: String
+    public var id: String { entry.id }
+
+    enum CodingKeys: String, CodingKey {
+        case entry, why, firstStep = "first_step", suggestAt = "suggest_at", suggestLabel = "suggest_label"
+    }
+
+    public init(entry: TimelineEntry, why: String? = nil, firstStep: String? = nil, suggestAt: String? = nil,
+                suggestLabel: String = "Anytime today") {
+        self.entry = entry; self.why = why; self.firstStep = firstStep; self.suggestAt = suggestAt
+        self.suggestLabel = suggestLabel
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entry = try c.decode(TimelineEntry.self, forKey: .entry)
+        why = try c.decodeIfPresent(String.self, forKey: .why)
+        firstStep = try c.decodeIfPresent(String.self, forKey: .firstStep)
+        suggestAt = try c.decodeIfPresent(String.self, forKey: .suggestAt)
+        suggestLabel = try c.lenient(.suggestLabel, "Anytime today")
+    }
+
+    public var suggestDate: Date? { BrainDate.parse(suggestAt) }
+}

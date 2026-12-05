@@ -112,6 +112,13 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(old.shortTitle)
     }
 
+    func testPlanCards() throws {
+        let p: PlanCards = try fixture("plan")
+        XCTAssertFalse(p.cards.isEmpty)
+        XCTAssertTrue(p.cards.contains { $0.entry.title.hasPrefix("Call the plumber") })
+        XCTAssertTrue(p.cards.allSatisfy { !$0.suggestLabel.isEmpty })
+    }
+
     func testLearningPending() throws {
         let l: Learning = try fixture("learning_pending")
         XCTAssertEqual(l.pending.count, 2)

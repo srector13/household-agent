@@ -174,6 +174,8 @@ public final class BrainAPI: @unchecked Sendable {
     public func info() async throws -> Info { try await get("/api/v1/info") }
     public func home() async throws -> Home { try await get("/api/v1/home") }
     public func today() async throws -> Today { try await get("/api/v1/today") }
+    /// Plan my day as cards (brain 0.23+).
+    public func plan() async throws -> PlanCards { try await get("/api/v1/plan") }
     public func weekly() async throws -> Weekly { try await get("/api/v1/weekly") }
     public func people() async throws -> [Person] { try await get("/api/v1/people", as: PeopleList.self).people }
     public func person(_ key: String) async throws -> PersonDetail { try await get("/api/v1/people/" + Self.seg(key)) }
