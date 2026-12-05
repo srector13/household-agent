@@ -120,8 +120,13 @@ impl Api {
     pub fn items_path(tab: &str) -> String {
         format!("/api/v1/items{}", query(&[("tab", Some(tab))]))
     }
+    #[allow(dead_code)] // the old list-style plan; Plan today uses /plan (cards) now
     pub async fn today_plan(&self) -> Result<TodayPlan> {
         self.get("/api/v1/today").await
+    }
+    /// Plan my day as cards (brain 0.23+).
+    pub async fn plan(&self) -> Result<PlanCards> {
+        self.get("/api/v1/plan").await
     }
     pub async fn notifications(&self, after: i64) -> Result<NotificationFeed> {
         self.get(&format!("/api/v1/notifications?after={after}")).await
@@ -186,8 +191,12 @@ impl Api {
         self.post(&format!("/api/items/{}/delete", seg(item_id)), json!({})).await
     }
     pub async fn breakdown(&self, item_id: &str) -> Result<()> {
-        let _: Value = self.send(Method::POST, &format!("/api/items/{}/breakdown", seg(item_id)), json!({})).await?;
+        let _: Breakdown = self.breakdown_steps(item_id).await?;
         Ok(())
+    }
+    /// The same call, keeping the steps (Plan today shows them on the card).
+    pub async fn breakdown_steps(&self, item_id: &str) -> Result<Breakdown> {
+        self.send(Method::POST, &format!("/api/items/{}/breakdown", seg(item_id)), json!({})).await
     }
     /// Change title / person / notes (None = unchanged; `clear_person` unties it).
     pub async fn edit_item(&self, id: &str, title: Option<&str>, person: Option<&str>, clear_person: bool, notes: Option<&str>) -> Result<Item> {

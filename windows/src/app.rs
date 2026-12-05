@@ -21,9 +21,8 @@ use crate::platform::{self, Platform, Signal, Toast};
 use crate::present;
 use crate::store::{self, Settings};
 use crate::{
-    CapturePalette, Chip, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanRow, RemovedRow, ReviewCard, ReviewNext,
-    ReviewProp, SnoozeOpt, Step, Todo,
-    TrayFlyout,
+    CapturePalette, Chip, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanCardView, PlanNext, RemovedRow, ReviewCard,
+    ReviewNext, ReviewProp, SnoozeOpt, Step, Todo, TrayFlyout, WrapCardView,
 };
 
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -98,8 +97,19 @@ struct State {
     item_done: HashMap<String, bool>,
     detail: Option<Detail>,
     selected_entry: String,
-    plan: Vec<Item>,
-    placed: HashMap<String, String>,
+    /// Plan today: the cards still to decide (best first), how many were handled, what went on today,
+    /// steps from "Break it down" (item id → steps), and the card the Day & time picker is for.
+    plan: Vec<PlanSuggestion>,
+    plan_handled: usize,
+    plan_summary: Vec<(String, String)>,
+    plan_steps: HashMap<String, Vec<String>>,
+    plan_picking: Option<String>,
+    plan_busy: bool,
+    plan_breaking: bool,
+    /// Wrap up: today's leftovers still to decide, and how many were handled.
+    wrap: Vec<TimelineEntry>,
+    wrap_handled: usize,
+    wrap_busy: bool,
     fired: HashSet<String>,
     online: bool,
     last_sync: Option<chrono::DateTime<Local>>,
@@ -1701,10 +1711,29 @@ fn wire_main(ctx: &Rc<Ctx>) {
     m.on_plan_close(|| {
         with_ctx(|ctx| {
             ctx.main.set_plan_open(false);
+            ctx.main.set_plan_pick_open(false);
             refresh_all(ctx);
         })
     });
-    m.on_plan_place(|id, time| with_ctx(|ctx| plan_place(ctx, id.to_string(), time.to_string())));
+    m.on_plan_keep(|id| with_ctx(|ctx| plan_keep(ctx, &id)));
+    m.on_plan_leave(|id| with_ctx(|ctx| plan_leave(ctx, &id)));
+    m.on_plan_break(|id| with_ctx(|ctx| plan_break(ctx, &id)));
+    m.on_plan_pick(|id| with_ctx(|ctx| plan_pick(ctx, &id)));
+    m.on_plan_pick_set(|| with_ctx(plan_pick_set));
+    m.on_plan_pick_cancel(|| {
+        with_ctx(|ctx| {
+            ctx.st.borrow_mut().plan_picking = None;
+            ctx.main.set_plan_pick_open(false);
+        })
+    });
+    m.on_wrap_up(|| with_ctx(open_wrap));
+    m.on_wrap_close(|| {
+        with_ctx(|ctx| {
+            ctx.main.set_wrap_open(false);
+            refresh_all(ctx);
+        })
+    });
+    m.on_wrap_act(|id, what| with_ctx(|ctx| wrap_act(ctx, &id, &what)));
     m.on_tip_accept(|id| {
         with_ctx(|ctx| {
             let Some(api) = api(ctx) else { return };
@@ -1988,64 +2017,315 @@ fn shift_day(ctx: &Rc<Ctx>, days: i64) {
     set_day(ctx, if next == today { None } else { Some(next) });
 }
 
+// =====================================================================================================
+// Plan today and Wrap up: one card at a time, like the iPhone and iPad
+// =====================================================================================================
+
+/// Every loose to-do as a card (GET /api/v1/plan), minus the ones you left alone today.
 fn open_plan(ctx: &Rc<Ctx>) {
     let Some(api) = api(ctx) else { return };
-    ctx.main.set_plan_rows(model(vec![]));
-    ctx.main.set_plan_open(true);
-    ctx.st.borrow_mut().placed.clear();
-    run(async move { api.today_plan().await }, |ctx, r| match r {
-        Ok(p) => {
-            ctx.st.borrow_mut().plan = p.candidates.into_iter().filter(|i| i.is_reminder()).collect();
-            show_plan(ctx);
-        }
-        Err(e) => {
-            ctx.main.set_plan_open(false);
-            show_error(ctx, &e.to_string());
+    {
+        let mut st = ctx.st.borrow_mut();
+        st.plan.clear();
+        st.plan_handled = 0;
+        st.plan_summary.clear();
+        st.plan_steps.clear();
+        st.plan_picking = None;
+        st.plan_busy = false;
+        st.plan_breaking = false;
+    }
+    let m = &ctx.main;
+    m.set_plan_pick_open(false);
+    m.set_plan_breaking(false);
+    m.set_plan_has(false);
+    m.set_plan_summary(model(vec![]));
+    m.set_plan_next(model(vec![]));
+    m.set_plan_loading(true);
+    m.set_plan_open(true);
+    run(async move { api.plan().await }, |ctx, r| {
+        ctx.main.set_plan_loading(false);
+        match r {
+            Ok(p) => {
+                {
+                    let mut st = ctx.st.borrow_mut();
+                    let today = today_str(&st);
+                    let left: Vec<String> = st.settings.left_on(&today).to_vec();
+                    st.plan = p.cards.into_iter().filter(|c| !left.contains(&c.entry.id)).collect();
+                }
+                show_plan(ctx);
+            }
+            Err(e) => {
+                ctx.main.set_plan_open(false);
+                show_error(ctx, &e.to_string());
+            }
         }
     });
 }
 
 fn show_plan(ctx: &Rc<Ctx>) {
     let st = ctx.st.borrow();
-    let today = today_str(&st);
-    let rows = st
+    let m = &ctx.main;
+    m.set_plan_has(!st.plan.is_empty());
+    if let Some(c) = st.plan.first() {
+        let e = &c.entry;
+        let who = e.person.as_ref().map(|p| p.label.clone());
+        let steps = e.item_id.as_ref().and_then(|i| st.plan_steps.get(i)).cloned().unwrap_or_default();
+        m.set_plan_top(PlanCardView {
+            id: ss(e.id.clone()),
+            why: ss(present::sentence(c.why.as_deref().unwrap_or(""))),
+            why_red: e.late,
+            has_person: who.is_some(),
+            initial: ss(who.as_deref().map(present::initial).unwrap_or_default()),
+            tint: who.as_deref().map(present::tint).unwrap_or_default(),
+            title: ss(e.title.clone()),
+            chip: ss(if c.suggest_label.is_empty() { "Anytime today".to_string() } else { c.suggest_label.clone() }),
+            steps: model(steps.into_iter().map(ss).collect()),
+            first_step: ss(c.first_step.clone().unwrap_or_default()),
+            can_break: e.item_id.is_some(),
+        });
+        m.set_plan_position(ss(format!("{} of {}", st.plan_handled + 1, st.plan_handled + st.plan.len())));
+    }
+    let next = st
         .plan
         .iter()
-        .map(|i| PlanRow {
-            id: ss(i.id.clone()),
-            title: ss(i.title.clone()),
-            sub: ss([i.person.clone().unwrap_or_default(), present::due_label(i.due.as_deref(), i.due_time.as_deref(), &today)]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ")),
-            placed: ss(st.placed.get(&i.id).cloned().unwrap_or_default()),
+        .skip(1)
+        .take(8)
+        .map(|c| PlanNext {
+            title: ss(c.entry.title.clone()),
+            time: ss(c.suggest_label.split(" · ").next().unwrap_or("").to_string()),
         })
         .collect();
-    drop(st);
-    ctx.main.set_plan_rows(model(rows));
+    m.set_plan_next(model(next));
+    m.set_plan_summary(model(st.plan_summary.iter().map(|(t, w)| PlanNext { title: ss(t.clone()), time: ss(w.clone()) }).collect()));
 }
 
-fn plan_place(ctx: &Rc<Ctx>, id: String, time: String) {
-    if time.is_empty() {
-        ctx.st.borrow_mut().placed.insert(id, "Not today".into());
-        show_plan(ctx);
-        return;
-    }
-    let Some(api) = api(ctx) else { return };
+/// Today → : at the suggested time (no slot left today → today, anytime).
+fn plan_keep(ctx: &Rc<Ctx>, id: &str) {
+    let Some(c) = ctx.st.borrow().plan.iter().find(|c| c.entry.id == id).cloned() else { return };
     let today = today_str(&ctx.st.borrow());
-    let label = present::hhmm_label(&time);
+    let (day, time) = match c.suggest_at.as_deref().and_then(present::naive) {
+        Some(d) => (d.format("%Y-%m-%d").to_string(), Some(d.format("%H:%M").to_string())),
+        None => (today, None),
+    };
+    plan_schedule(ctx, c, day, time);
+}
+
+/// ← Leave it: no change, and not offered again today (remembered across restarts).
+fn plan_leave(ctx: &Rc<Ctx>, id: &str) {
+    {
+        let mut st = ctx.st.borrow_mut();
+        let today = today_str(&st);
+        st.settings.leave(&today, id);
+        st.plan.retain(|c| c.entry.id != id);
+        st.plan_handled += 1;
+        st.plan_picking = None;
+        store::save(&st.settings);
+    }
+    ctx.main.set_plan_pick_open(false);
+    show_plan(ctx);
+}
+
+/// Puts a card's to-do on `day` (at `time`, or anytime), then moves to the next card.
+fn plan_schedule(ctx: &Rc<Ctx>, c: PlanSuggestion, day: String, time: Option<String>) {
+    let Some(api) = api(ctx) else { return };
+    {
+        let mut st = ctx.st.borrow_mut();
+        if st.plan_busy {
+            return;
+        }
+        st.plan_busy = true;
+    }
+    let e = c.entry.clone();
+    let (d2, t2) = (day.clone(), time.clone());
     run(
-        {
-            let id = id.clone();
-            async move { api.reschedule(&id, Some(&today), Some(&time)).await }
+        async move {
+            match (&e.item_id, &e.apple_id) {
+                (Some(i), _) => api.reschedule(i, Some(&d2), t2.as_deref()).await.map(|_| ()),
+                (None, Some(a)) => api.apple_move(a, &d2, t2.as_deref()).await.map(|_| ()),
+                _ => Err(anyhow::anyhow!("This one can't be moved from here.")),
+            }
         },
-        move |ctx, r| match r {
-            Ok(_) => {
-                ctx.st.borrow_mut().placed.insert(id, label);
+        move |ctx, r| {
+            ctx.st.borrow_mut().plan_busy = false;
+            match r {
+                Ok(()) => {
+                    {
+                        let mut st = ctx.st.borrow_mut();
+                        let today = today_str(&st);
+                        let when = present::plan_when(&day, time.as_deref(), &today);
+                        st.plan_summary.push((c.entry.title.clone(), when));
+                        st.plan.retain(|x| x.entry.id != c.entry.id);
+                        st.plan_handled += 1;
+                        st.plan_picking = None;
+                    }
+                    ctx.main.set_plan_pick_open(false);
+                    show_plan(ctx);
+                }
+                Err(e) => show_error(ctx, &e.to_string()),
+            }
+        },
+    );
+}
+
+/// Break it down: your model's steps, shown on the card (Second Brain's to-dos only).
+fn plan_break(ctx: &Rc<Ctx>, id: &str) {
+    let Some(api) = api(ctx) else { return };
+    let Some(item) = ctx.st.borrow().plan.iter().find(|c| c.entry.id == id).and_then(|c| c.entry.item_id.clone()) else {
+        return;
+    };
+    {
+        let mut st = ctx.st.borrow_mut();
+        if st.plan_breaking {
+            return;
+        }
+        st.plan_breaking = true;
+    }
+    ctx.main.set_plan_breaking(true);
+    let key = item.clone();
+    run(async move { api.breakdown_steps(&item).await }, move |ctx, r| {
+        ctx.st.borrow_mut().plan_breaking = false;
+        ctx.main.set_plan_breaking(false);
+        match r {
+            Ok(b) => {
+                let mut steps = vec![b.first_step.clone()];
+                steps.extend(b.steps.into_iter().filter(|s| *s != b.first_step));
+                steps.retain(|s| !s.trim().is_empty());
+                ctx.st.borrow_mut().plan_steps.insert(key, steps);
                 show_plan(ctx);
             }
             Err(e) => show_error(ctx, &e.to_string()),
+        }
+    });
+}
+
+/// Day & time: the picker, preset to the suggested slot.
+fn plan_pick(ctx: &Rc<Ctx>, id: &str) {
+    let (d, t) = {
+        let st = ctx.st.borrow();
+        let Some(c) = st.plan.iter().find(|c| c.entry.id == id) else { return };
+        present::pick_start(c.suggest_at.as_deref(), &today_str(&st))
+    };
+    ctx.st.borrow_mut().plan_picking = Some(id.to_string());
+    let m = &ctx.main;
+    m.set_plan_pick_day(ss(d));
+    m.set_plan_pick_time(ss(t));
+    m.set_plan_pick_error(ss(""));
+    m.set_plan_pick_open(true);
+}
+
+fn plan_pick_set(ctx: &Rc<Ctx>) {
+    let Some(id) = ctx.st.borrow().plan_picking.clone() else { return };
+    let (d, t) = (ctx.main.get_plan_pick_day().to_string(), ctx.main.get_plan_pick_time().to_string());
+    let Some((day, time)) = present::parse_pick(&d, &t) else {
+        ctx.main.set_plan_pick_error(ss("Use a day like 2026-12-08 and a time like 2:30 PM (or leave the time empty)."));
+        return;
+    };
+    let Some(c) = ctx.st.borrow().plan.iter().find(|c| c.entry.id == id).cloned() else { return };
+    plan_schedule(ctx, c, day, time);
+}
+
+/// What's left from today (same filter as the iPhone's Wrap Up).
+fn open_wrap(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    {
+        let mut st = ctx.st.borrow_mut();
+        st.wrap.clear();
+        st.wrap_handled = 0;
+        st.wrap_busy = false;
+    }
+    let m = &ctx.main;
+    m.set_wrap_has(false);
+    m.set_wrap_handled(0);
+    m.set_wrap_next(model(vec![]));
+    m.set_wrap_loading(true);
+    m.set_wrap_open(true);
+    run(fetch::<Timeline>(api, Api::timeline_path(None), "timeline-today".into()), |ctx, r| {
+        ctx.main.set_wrap_loading(false);
+        match r {
+            Ok((t, _)) => {
+                ctx.st.borrow_mut().wrap = present::wrap_left(&t);
+                show_wrap(ctx);
+            }
+            Err(e) => {
+                ctx.main.set_wrap_open(false);
+                show_error(ctx, &e.to_string());
+            }
+        }
+    });
+}
+
+fn show_wrap(ctx: &Rc<Ctx>) {
+    let st = ctx.st.borrow();
+    let m = &ctx.main;
+    m.set_wrap_has(!st.wrap.is_empty());
+    m.set_wrap_handled(st.wrap_handled as i32);
+    if let Some(e) = st.wrap.first() {
+        let who = e.person.as_ref().map(|p| p.label.clone());
+        m.set_wrap_top(WrapCardView {
+            id: ss(e.id.clone()),
+            title: ss(e.title.clone()),
+            sub: ss(present::wrap_sub(e)),
+            sub_red: e.late,
+            has_person: who.is_some(),
+            initial: ss(who.as_deref().map(present::initial).unwrap_or_default()),
+            tint: who.as_deref().map(present::tint).unwrap_or_default(),
+            is_item: e.item_id.is_some(),
+        });
+        m.set_wrap_position(ss(format!("{} of {}", st.wrap_handled + 1, st.wrap_handled + st.wrap.len())));
+    }
+    let next = st
+        .wrap
+        .iter()
+        .skip(1)
+        .take(8)
+        .map(|e| PlanNext { title: ss(e.title.clone()), time: ss(if e.late { "late" } else { "" }) })
+        .collect();
+    m.set_wrap_next(model(next));
+}
+
+/// Done → / ← Tomorrow (keeps its time, else 9 AM) / Next week / No date / Delete.
+fn wrap_act(ctx: &Rc<Ctx>, id: &str, what: &str) {
+    let Some(api) = api(ctx) else { return };
+    let Some(e) = ctx.st.borrow().wrap.iter().find(|e| e.id == id).cloned() else { return };
+    {
+        let mut st = ctx.st.borrow_mut();
+        if st.wrap_busy {
+            return;
+        }
+        st.wrap_busy = true;
+    }
+    let today = today_str(&ctx.st.borrow());
+    let time = e.due_time.clone().unwrap_or_else(|| "09:00".into());
+    let (d1, d7) = (present::day_after(&today, 1), present::day_after(&today, 7));
+    let what = what.to_string();
+    let e2 = e.clone();
+    run(
+        async move {
+            match (what.as_str(), e2.item_id.as_deref(), e2.apple_id.as_deref()) {
+                ("done", Some(i), _) => api.set_done(i, true).await.map(|_| ()),
+                ("done", None, Some(a)) => api.apple_done(a, true).await.map(|_| ()),
+                ("tomorrow", Some(i), _) => api.reschedule(i, Some(&d1), Some(&time)).await.map(|_| ()),
+                ("tomorrow", None, Some(a)) => api.apple_move(a, &d1, Some(&time)).await.map(|_| ()),
+                ("nextweek", Some(i), _) => api.reschedule(i, Some(&d7), Some(&time)).await.map(|_| ()),
+                ("nextweek", None, Some(a)) => api.apple_move(a, &d7, Some(&time)).await.map(|_| ()),
+                ("nodate", Some(i), _) => api.reschedule(i, None, None).await.map(|_| ()),
+                ("delete", Some(i), _) => api.delete(i).await.map(|_| ()),
+                _ => Err(anyhow::anyhow!("That doesn't work for this one.")),
+            }
+        },
+        move |ctx, r| {
+            ctx.st.borrow_mut().wrap_busy = false;
+            match r {
+                Ok(()) => {
+                    {
+                        let mut st = ctx.st.borrow_mut();
+                        st.wrap.retain(|x| x.id != e.id);
+                        st.wrap_handled += 1;
+                    }
+                    show_wrap(ctx);
+                }
+                Err(err) => show_error(ctx, &err.to_string()),
+            }
         },
     );
 }

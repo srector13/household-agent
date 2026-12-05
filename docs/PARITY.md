@@ -15,7 +15,7 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Capture (type, dictate, share) | ✅ floating + (hold to talk) + share sheet | ✅ sidebar / floating + in portrait, drag & drop | ✅ controls | ✅ Win+Shift+Space |
 | Ask your brain | ✅ | ✅ ⌘K | ✅ control | ✅ Ctrl+K |
 | Review queue (approvals) — swipe cards like Learned | ✅ cards (Today card, Settings → Waiting for You) | ✅ sidebar page, cards | ✅ chip | ✅ Review → Messages: one card at a time (Add → / ← Skip, edit title, "For" picker) |
-| Plan Today / Wrap Up | ✅ | ✅ ⌘⇧P / ⌘⇧W | ➖ | ✅ |
+| Plan Today / Wrap Up — card decks like Learned | ✅ | ✅ ⌘⇧P / ⌘⇧W | ➖ | ✅ Today → Plan today / Wrap up: one card at a time (Today → / ← Leave it, Break it down, Day & time; Done → / ← Tomorrow, Next week, No date, Delete), "Your day" summary |
 | People (profiles, About, gift ideas) | ✅ | ✅ split view | ➖ | ✅ |
 | Lists (smart lists, saved collections) | ✅ | ✅ split view | To-Dos | ✅ |
 | Weather (heads-ups, move suggestions, forecast) | ✅ | ✅ + forecast column | ✅ event heads-up, Week | ✅ |

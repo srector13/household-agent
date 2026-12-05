@@ -351,6 +351,42 @@ pub struct TodayPlan {
     pub candidates: Vec<Item>,
 }
 
+/// GET /api/v1/plan — Plan my day: every loose to-do as a card with a suggested free time today.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanCards {
+    #[serde(deserialize_with = "nn")]
+    pub date: String,
+    #[serde(deserialize_with = "nn")]
+    pub now: String,
+    #[serde(deserialize_with = "nn")]
+    pub cards: Vec<PlanSuggestion>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanSuggestion {
+    #[serde(deserialize_with = "nn")]
+    pub entry: TimelineEntry,
+    /// "due today", "you promised Sarah, 3 days late" …
+    pub why: Option<String>,
+    pub first_step: Option<String>,
+    /// Local ISO of a free half hour today; None = "Anytime today".
+    pub suggest_at: Option<String>,
+    #[serde(deserialize_with = "nn")]
+    pub suggest_label: String,
+}
+
+/// POST /api/items/{id}/breakdown → the tiny first step and the rest.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Breakdown {
+    #[serde(deserialize_with = "nn")]
+    pub first_step: String,
+    #[serde(deserialize_with = "nn")]
+    pub steps: Vec<String>,
+}
+
 // ---- People ---------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -681,6 +717,11 @@ mod tests {
         let _ = w.days.len();
         let today: TodayPlan = fixture("today");
         assert!(!today.candidates.is_empty());
+        let plan: PlanCards = fixture("plan");
+        assert!(!plan.cards.is_empty());
+        assert!(plan.cards.iter().any(|c| c.entry.title.starts_with("Call the plumber")));
+        assert!(plan.cards.iter().all(|c| !c.suggest_label.is_empty()));
+        assert!(plan.cards.iter().all(|c| c.entry.item_id.is_some() || c.entry.apple_id.is_some()));
         let it: Item = fixture("item_repeat");
         assert!(it.repeat_rule.is_some());
     }

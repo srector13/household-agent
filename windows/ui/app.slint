@@ -83,11 +83,37 @@ export struct SnoozeOpt {
     sub: string,
 }
 
-export struct PlanRow {
+/// Plan today: one loose to-do, with the suggested free time and (once broken down) its steps.
+export struct PlanCardView {
+    id: string,
+    why: string,
+    why-red: bool,
+    has-person: bool,
+    initial: string,
+    tint: color,
+    title: string,
+    chip: string,
+    steps: [string],
+    first-step: string,
+    can-break: bool,
+}
+
+/// A line in NEXT (title + time) and in the end-of-plan summary (time + title).
+export struct PlanNext {
+    title: string,
+    time: string,
+}
+
+/// Wrap up: one thing left over from today.
+export struct WrapCardView {
     id: string,
     title: string,
     sub: string,
-    placed: string,
+    sub-red: bool,
+    has-person: bool,
+    initial: string,
+    tint: color,
+    is-item: bool,
 }
 
 component NavItem inherits Rectangle {
@@ -460,11 +486,38 @@ export component MainWindow inherits Window {
     callback step-toggle(int);
     callback step-add(string);
 
-    // Plan today
+    // Plan today: every loose to-do, one card at a time (Today → / ← Leave it), like the iPhone
     in property <bool> plan-open;
-    in property <[PlanRow]> plan-rows;
-    callback plan-place(string, string);
+    in property <bool> plan-loading;
+    in property <bool> plan-has;
+    in property <PlanCardView> plan-top;
+    in property <string> plan-position;
+    in property <[PlanNext]> plan-next;
+    in property <[PlanNext]> plan-summary;
+    in property <bool> plan-breaking;
+    in property <bool> plan-pick-open;
+    in-out property <string> plan-pick-day;
+    in-out property <string> plan-pick-time;
+    in property <string> plan-pick-error;
     callback plan-close();
+    callback plan-keep(string);
+    callback plan-leave(string);
+    callback plan-break(string);
+    callback plan-pick(string);
+    callback plan-pick-set();
+    callback plan-pick-cancel();
+
+    // Wrap up: what's left from today, one card at a time (Done → / ← Tomorrow)
+    in property <bool> wrap-open;
+    in property <bool> wrap-loading;
+    in property <bool> wrap-has;
+    in property <WrapCardView> wrap-top;
+    in property <string> wrap-position;
+    in property <[PlanNext]> wrap-next;
+    in property <int> wrap-handled;
+    callback wrap-up();
+    callback wrap-close();
+    callback wrap-act(string, string);   // id, done | tomorrow | nextweek | nodate | delete
 
     // People
     in property <[PersonRow]> people;
@@ -601,9 +654,39 @@ export component MainWindow inherits Window {
                 root.detail-close();
                 return accept;
             }
+            if (e.text == Key.Escape && root.plan-pick-open) {
+                root.plan-pick-cancel();
+                return accept;
+            }
             if (e.text == Key.Escape && root.plan-open) {
                 root.plan-close();
                 return accept;
+            }
+            if (e.text == Key.Escape && root.wrap-open) {
+                root.wrap-close();
+                return accept;
+            }
+            // Plan today: → today at the suggested time, ← leave it
+            if (root.plan-open && root.plan-has && !root.plan-pick-open && !search-field.has-focus) {
+                if (e.text == Key.RightArrow) {
+                    root.plan-keep(root.plan-top.id);
+                    return accept;
+                }
+                if (e.text == Key.LeftArrow) {
+                    root.plan-leave(root.plan-top.id);
+                    return accept;
+                }
+            }
+            // Wrap up: → done, ← tomorrow
+            if (root.wrap-open && root.wrap-has && !search-field.has-focus) {
+                if (e.text == Key.RightArrow) {
+                    root.wrap-act(root.wrap-top.id, "done");
+                    return accept;
+                }
+                if (e.text == Key.LeftArrow) {
+                    root.wrap-act(root.wrap-top.id, "tomorrow");
+                    return accept;
+                }
             }
             reject
         }
@@ -802,6 +885,11 @@ export component MainWindow inherits Window {
                                             glyph: Glyph.sparkle;
                                             text: "Plan today";
                                             clicked => { root.plan-today(); }
+                                        }
+                                        FButton {
+                                            glyph: Glyph.check;
+                                            text: "Wrap up";
+                                            clicked => { root.wrap-up(); }
                                         }
                                         FButton {
                                             glyph: Glyph.add;
@@ -2279,7 +2367,7 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // ---- Plan today (dialog) -------------------------------------------------------------
+                    // ---- Plan today (dialog): one card at a time — Today → / ← Leave it -----------------
                     if root.plan-open: Rectangle {
                         background: #00000030;
                         TouchArea {
@@ -2301,93 +2389,236 @@ export component MainWindow inherits Window {
                         VerticalLayout {
                             padding: 24px;
                             spacing: 12px;
-                            Text {
-                                text: "Plan today";
-                                font-size: 20px;
-                                font-weight: 600;
-                                color: Theme.text;
+                            HorizontalLayout {
+                                Text {
+                                    text: "Plan today";
+                                    font-size: 20px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    horizontal-stretch: 1;
+                                }
+                                if root.plan-has: Caption {
+                                    text: root.plan-position;
+                                    vertical-alignment: center;
+                                }
                             }
-                            Text {
-                                text: "Give a few things a time and they go on today's timeline. Skip the rest — they'll keep.";
+                            if root.plan-has: Text {
+                                text: "Today → puts it on today's timeline at the suggested time. ← Leave it changes nothing (it won't come up again today).";
                                 color: Theme.sub;
                                 wrap: word-wrap;
                             }
-                            if root.plan-rows.length == 0: Text {
-                                text: "Nothing to plan. No loose to-dos right now — enjoy it.";
+                            if root.plan-loading: Text {
+                                text: "Loading…";
                                 color: Theme.sub;
                                 vertical-stretch: 1;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
-                            if root.plan-rows.length > 0: sv10 := ScrollView {
-                                vertical-stretch: 1;
+                            // the card
+                            if root.plan-has: Card {
+                                Rectangle {
+                                    x: 0;
+                                    width: 3px;
+                                    background: root.plan-top.why-red ? Theme.red : Theme.accent;
+                                    border-top-left-radius: 8px;
+                                    border-bottom-left-radius: 8px;
+                                }
                                 VerticalLayout {
-                                    width: sv10.visible-width;
+                                    padding: 18px;
+                                    padding-left: 20px;
                                     spacing: 8px;
-                                    alignment: start;
-                                    padding-right: 12px;
-                                    for p in root.plan-rows: Card {
-                                        VerticalLayout {
-                                            padding: 12px;
-                                            spacing: 8px;
-                                            HorizontalLayout {
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1;
-                                                    Text {
-                                                        text: p.title;
-                                                        font-weight: 600;
-                                                        color: Theme.text;
-                                                        overflow: elide;
-                                                    }
-                                                    if p.sub != "": Text {
-                                                        text: p.sub;
-                                                        font-size: 12px;
-                                                        color: Theme.sub;
-                                                    }
-                                                }
-                                                if p.placed != "": Text {
-                                                    text: p.placed;
-                                                    font-weight: 600;
-                                                    color: Theme.green;
-                                                    vertical-alignment: center;
-                                                }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        if root.plan-top.has-person: VerticalLayout {
+                                            alignment: center;
+                                            Avatar {
+                                                initial: root.plan-top.initial;
+                                                tint: root.plan-top.tint;
+                                                size: 22px;
                                             }
-                                            if p.placed == "": HorizontalLayout {
+                                        }
+                                        Text {
+                                            text: root.plan-top.why;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: root.plan-top.why-red ? Theme.red : Theme.sub;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                    Text {
+                                        text: root.plan-top.title;
+                                        font-size: 18px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        Rectangle {
+                                            border-radius: 12px;
+                                            background: Theme.sel;
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                padding-right: 10px;
+                                                padding-top: 4px;
+                                                padding-bottom: 4px;
                                                 spacing: 6px;
-                                                alignment: start;
-                                                FButton {
-                                                    text: "9 AM";
-                                                    height: 28px;
-                                                    clicked => { root.plan-place(p.id, "09:00"); }
+                                                Icon {
+                                                    glyph: Glyph.clock;
+                                                    color: Theme.accent;
+                                                    size: 13px;
                                                 }
-                                                FButton {
-                                                    text: "Noon";
-                                                    height: 28px;
-                                                    clicked => { root.plan-place(p.id, "12:00"); }
-                                                }
-                                                FButton {
-                                                    text: "3 PM";
-                                                    height: 28px;
-                                                    clicked => { root.plan-place(p.id, "15:00"); }
-                                                }
-                                                FButton {
-                                                    text: "6 PM";
-                                                    height: 28px;
-                                                    clicked => { root.plan-place(p.id, "18:00"); }
-                                                }
-                                                FButton {
-                                                    text: "8 PM";
-                                                    height: 28px;
-                                                    clicked => { root.plan-place(p.id, "20:00"); }
-                                                }
-                                                FButton {
-                                                    kind: "subtle";
-                                                    text: "Not today";
-                                                    height: 28px;
-                                                    clicked => { root.plan-place(p.id, ""); }
+                                                Text {
+                                                    text: root.plan-top.chip;
+                                                    font-size: 13px;
+                                                    font-weight: 600;
+                                                    color: Theme.accent;
                                                 }
                                             }
                                         }
+                                    }
+                                    for step[i] in root.plan-top.steps: Text {
+                                        text: (i == 0 ? "1.  " : "•  ") + step;
+                                        font-size: 13px;
+                                        font-weight: i == 0 ? 600 : 400;
+                                        color: i == 0 ? Theme.text : Theme.sub;
+                                        wrap: word-wrap;
+                                    }
+                                    if root.plan-top.steps.length == 0 && root.plan-top.first-step != "": Text {
+                                        text: "Start: " + root.plan-top.first-step;
+                                        font-size: 13px;
+                                        color: Theme.sub;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        padding-top: 6px;
+                                        FButton {
+                                            kind: "accent";
+                                            text: "Today  →";
+                                            clicked => { root.plan-keep(root.plan-top.id); }
+                                        }
+                                        FButton {
+                                            text: "←  Leave it";
+                                            clicked => { root.plan-leave(root.plan-top.id); }
+                                        }
+                                        Rectangle { width: 8px; }
+                                        if root.plan-top.can-break: FButton {
+                                            kind: "subtle";
+                                            glyph: Glyph.sparkle;
+                                            enabled: !root.plan-breaking;
+                                            text: root.plan-breaking ? "Breaking it down…" : (root.plan-top.steps.length > 0 ? "Again" : "Break it down");
+                                            clicked => { root.plan-break(root.plan-top.id); }
+                                        }
+                                        FButton {
+                                            kind: "subtle";
+                                            glyph: Glyph.calendar;
+                                            text: "Day & time";
+                                            clicked => { root.plan-pick(root.plan-top.id); }
+                                        }
+                                    }
+                                }
+                            }
+                            // Day & time: preset to the suggested slot
+                            if root.plan-has && root.plan-pick-open: Card {
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 8px;
+                                    Caption { text: "PICK A DAY AND TIME"; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Field {
+                                            width: 140px;
+                                            placeholder: "YYYY-MM-DD";
+                                            text <=> root.plan-pick-day;
+                                            accepted => { root.plan-pick-set(); }
+                                        }
+                                        Field {
+                                            width: 120px;
+                                            placeholder: "2:30 PM";
+                                            text <=> root.plan-pick-time;
+                                            accepted => { root.plan-pick-set(); }
+                                        }
+                                        FButton {
+                                            kind: "accent";
+                                            text: "Set";
+                                            clicked => { root.plan-pick-set(); }
+                                        }
+                                        FButton {
+                                            text: "Cancel";
+                                            clicked => { root.plan-pick-cancel(); }
+                                        }
+                                    }
+                                    Text {
+                                        text: root.plan-pick-error != "" ? root.plan-pick-error : "Leave the time empty for \"anytime\" that day.";
+                                        font-size: 12px;
+                                        color: root.plan-pick-error != "" ? Theme.red : Theme.faint;
+                                    }
+                                }
+                            }
+                            if root.plan-has && root.plan-next.length > 0: Caption {
+                                text: "NEXT";
+                                height: 24px;
+                                vertical-alignment: bottom;
+                            }
+                            if root.plan-has: sv10 := ScrollView {
+                                vertical-stretch: 1;
+                                VerticalLayout {
+                                    width: sv10.visible-width;
+                                    padding-right: 12px;
+                                    alignment: start;
+                                    for r in root.plan-next: VerticalLayout {
+                                        HorizontalLayout {
+                                            height: 34px;
+                                            spacing: 12px;
+                                            Text {
+                                                text: r.title;
+                                                color: Theme.text;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                            }
+                                            Caption {
+                                                text: r.time;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Rectangle {
+                                            height: 1px;
+                                            background: Theme.line;
+                                        }
+                                    }
+                                }
+                            }
+                            // the end: what went on today's timeline
+                            if !root.plan-has && !root.plan-loading: VerticalLayout {
+                                vertical-stretch: 1;
+                                spacing: 10px;
+                                alignment: center;
+                                Text {
+                                    text: root.plan-summary.length == 0 ? "Nothing more to plan" : "Your day: " + root.plan-summary.length + (root.plan-summary.length == 1 ? " thing" : " things");
+                                    font-size: 18px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    horizontal-alignment: center;
+                                }
+                                for p in root.plan-summary: HorizontalLayout {
+                                    alignment: center;
+                                    spacing: 12px;
+                                    Text {
+                                        text: p.time;
+                                        width: 90px;
+                                        font-weight: 600;
+                                        color: Theme.accent;
+                                    }
+                                    Text {
+                                        text: p.title;
+                                        width: 300px;
+                                        color: Theme.text;
+                                        overflow: elide;
                                     }
                                 }
                             }
@@ -2398,6 +2629,189 @@ export component MainWindow inherits Window {
                                     text: "Done";
                                     width: 100px;
                                     clicked => { root.plan-close(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- Wrap up (dialog): what's left from today — Done → / ← Tomorrow -------------------
+                    if root.wrap-open: Rectangle {
+                        background: #00000030;
+                        TouchArea {
+                            clicked => { root.wrap-close(); }
+                        }
+                    }
+                    if root.wrap-open: Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: 40px;
+                        width: min(620px, parent.width - 40px);
+                        height: parent.height - 80px;
+                        border-radius: 8px;
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        drop-shadow-blur: 32px;
+                        drop-shadow-color: #00000040;
+                        TouchArea { }
+                        VerticalLayout {
+                            padding: 24px;
+                            spacing: 12px;
+                            HorizontalLayout {
+                                Text {
+                                    text: "Wrap up";
+                                    font-size: 20px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    horizontal-stretch: 1;
+                                }
+                                if root.wrap-has: Caption {
+                                    text: root.wrap-position;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if root.wrap-has: Text {
+                                text: "Decide where each of these goes, so tomorrow starts clean. Done →, ← Tomorrow.";
+                                color: Theme.sub;
+                                wrap: word-wrap;
+                            }
+                            if root.wrap-loading: Text {
+                                text: "Loading…";
+                                color: Theme.sub;
+                                vertical-stretch: 1;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            if root.wrap-has: Card {
+                                Rectangle {
+                                    x: 0;
+                                    width: 3px;
+                                    background: root.wrap-top.sub-red ? Theme.red : Theme.green;
+                                    border-top-left-radius: 8px;
+                                    border-bottom-left-radius: 8px;
+                                }
+                                VerticalLayout {
+                                    padding: 18px;
+                                    padding-left: 20px;
+                                    spacing: 8px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        if root.wrap-top.has-person: VerticalLayout {
+                                            alignment: center;
+                                            Avatar {
+                                                initial: root.wrap-top.initial;
+                                                tint: root.wrap-top.tint;
+                                                size: 22px;
+                                            }
+                                        }
+                                        Text {
+                                            text: root.wrap-top.sub;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: root.wrap-top.sub-red ? Theme.red : Theme.sub;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                    Text {
+                                        text: root.wrap-top.title;
+                                        font-size: 18px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        padding-top: 6px;
+                                        FButton {
+                                            kind: "accent";
+                                            text: "Done  →";
+                                            clicked => { root.wrap-act(root.wrap-top.id, "done"); }
+                                        }
+                                        FButton {
+                                            text: "←  Tomorrow";
+                                            clicked => { root.wrap-act(root.wrap-top.id, "tomorrow"); }
+                                        }
+                                        Rectangle { width: 8px; }
+                                        FButton {
+                                            kind: "subtle";
+                                            glyph: Glyph.calendar;
+                                            text: "Next week";
+                                            clicked => { root.wrap-act(root.wrap-top.id, "nextweek"); }
+                                        }
+                                        if root.wrap-top.is-item: FButton {
+                                            kind: "subtle";
+                                            text: "No date";
+                                            clicked => { root.wrap-act(root.wrap-top.id, "nodate"); }
+                                        }
+                                        if root.wrap-top.is-item: FButton {
+                                            kind: "subtle";
+                                            glyph: Glyph.delete;
+                                            text: "Delete";
+                                            clicked => { root.wrap-act(root.wrap-top.id, "delete"); }
+                                        }
+                                    }
+                                }
+                            }
+                            if root.wrap-has && root.wrap-next.length > 0: Caption {
+                                text: "NEXT";
+                                height: 24px;
+                                vertical-alignment: bottom;
+                            }
+                            if root.wrap-has: sv11 := ScrollView {
+                                vertical-stretch: 1;
+                                VerticalLayout {
+                                    width: sv11.visible-width;
+                                    padding-right: 12px;
+                                    alignment: start;
+                                    for r in root.wrap-next: VerticalLayout {
+                                        HorizontalLayout {
+                                            height: 34px;
+                                            spacing: 12px;
+                                            Text {
+                                                text: r.title;
+                                                color: Theme.text;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                            }
+                                            Caption {
+                                                text: r.time;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Rectangle {
+                                            height: 1px;
+                                            background: Theme.line;
+                                        }
+                                    }
+                                }
+                            }
+                            if !root.wrap-has && !root.wrap-loading: VerticalLayout {
+                                vertical-stretch: 1;
+                                alignment: center;
+                                spacing: 6px;
+                                Text {
+                                    text: "All wrapped up";
+                                    font-size: 18px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    horizontal-alignment: center;
+                                }
+                                Text {
+                                    text: root.wrap-handled > 0 ? "Tomorrow starts clean." : "Nothing left over from today.";
+                                    color: Theme.sub;
+                                    horizontal-alignment: center;
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                FButton {
+                                    kind: "accent";
+                                    text: "Done";
+                                    width: 100px;
+                                    clicked => { root.wrap-close(); }
                                 }
                             }
                         }

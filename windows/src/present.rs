@@ -404,9 +404,107 @@ pub fn repeat_rule(i: i32) -> Option<(&'static str, i64)> {
     }
 }
 
+// ---- Plan today / Wrap up (cards) ------------------------------------------------------------------
+
+/// "you promised Sarah, 3 days late" → "You promised Sarah, 3 days late".
+pub fn sentence(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+/// The suggested slot as the picker's starting values: ("2026-12-07", "10:30"); no slot → today, empty time.
+pub fn pick_start(suggest_at: Option<&str>, today: &str) -> (String, String) {
+    match suggest_at.and_then(naive) {
+        Some(d) => (d.format("%Y-%m-%d").to_string(), d.format("%H:%M").to_string()),
+        None => (today.get(..10).unwrap_or(today).to_string(), String::new()),
+    }
+}
+
+/// What you typed in "Day & time": a YYYY-MM-DD day and an optional time ("14:30", "2:30 PM", "2pm").
+pub fn parse_pick(day_s: &str, time_s: &str) -> Option<(String, Option<String>)> {
+    let d = NaiveDate::parse_from_str(day_s.trim(), "%Y-%m-%d").ok()?;
+    let t = time_s.trim().to_ascii_uppercase().replace('.', "");
+    if t.is_empty() {
+        return Some((d.format("%Y-%m-%d").to_string(), None));
+    }
+    let squeezed = t.replace(' ', "");
+    let parsed = NaiveTime::parse_from_str(&t, "%H:%M")
+        .or_else(|_| NaiveTime::parse_from_str(&squeezed, "%I:%M%p"))
+        .or_else(|_| NaiveTime::parse_from_str(&format!("{}:00{}", squeezed.trim_end_matches(['A', 'P', 'M']), &squeezed[squeezed.len().saturating_sub(2)..]), "%I:%M%p"))
+        .ok()?;
+    Some((d.format("%Y-%m-%d").to_string(), Some(parsed.format("%H:%M").to_string())))
+}
+
+/// How a planned thing reads in the summary: "10:30 AM" today, "Tomorrow", "Fri", or "Anytime".
+pub fn plan_when(day_s: &str, time: Option<&str>, today: &str) -> String {
+    if day_s == today {
+        return time.map(hhmm_label).filter(|s| !s.is_empty()).unwrap_or_else(|| "Anytime".into());
+    }
+    due_label(Some(day_s), None, today)
+}
+
+/// Wrap up: what's left from today — not events, not done, and carried, late or due today.
+pub fn wrap_left(t: &Timeline) -> Vec<TimelineEntry> {
+    t.entries
+        .iter()
+        .filter(|e| !e.is_event() && !e.done && (e.carried || e.late || e.due.as_deref() == Some(t.today.as_str())))
+        .cloned()
+        .collect()
+}
+
+/// "Due Tue · Sarah" under a wrap-up card's title.
+pub fn wrap_sub(e: &TimelineEntry) -> String {
+    let mut parts = vec![];
+    if e.late
+        && let Some(d) = e.due.as_deref().and_then(day)
+    {
+        parts.push(format!("Due {}", d.format("%a, %b %-d")));
+    }
+    if let Some(p) = &e.person {
+        parts.push(p.label.clone());
+    } else if let Some(c) = &e.calendar {
+        parts.push(c.clone());
+    }
+    parts.join(" · ")
+}
+
+/// A day `n` days after `today` (YYYY-MM-DD).
+pub fn day_after(today: &str, n: i64) -> String {
+    day(today)
+        .map(|d| (d + chrono::Duration::days(n)).format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plan_and_wrap_helpers() {
+        assert_eq!(sentence("you promised Sarah"), "You promised Sarah");
+        assert_eq!(sentence(""), "");
+        assert_eq!(pick_start(Some("2026-12-07T10:30:00-06:00"), "2026-12-07"), ("2026-12-07".into(), "10:30".into()));
+        assert_eq!(pick_start(None, "2026-12-07"), ("2026-12-07".into(), String::new()));
+        assert_eq!(parse_pick("2026-12-08", "14:30"), Some(("2026-12-08".into(), Some("14:30".into()))));
+        assert_eq!(parse_pick("2026-12-08", "2:30 pm"), Some(("2026-12-08".into(), Some("14:30".into()))));
+        assert_eq!(parse_pick("2026-12-08", "9am"), Some(("2026-12-08".into(), Some("09:00".into()))));
+        assert_eq!(parse_pick("2026-12-08", ""), Some(("2026-12-08".into(), None)));
+        assert_eq!(parse_pick("Dec 8", "9:00"), None);
+        assert_eq!(parse_pick("2026-12-08", "25:00"), None);
+        assert_eq!(plan_when("2026-12-07", Some("10:30"), "2026-12-07"), "10:30 AM");
+        assert_eq!(plan_when("2026-12-07", None, "2026-12-07"), "Anytime");
+        assert_eq!(plan_when("2026-12-08", Some("09:00"), "2026-12-07"), "Tomorrow");
+        assert_eq!(day_after("2026-12-31", 1), "2027-01-01");
+        let t = fixture();
+        let left = wrap_left(&t);
+        assert!(left.iter().all(|e| !e.is_event() && !e.done));
+        assert!(left.iter().any(|e| e.title == "Return library books"), "late things are left over");
+        let lib = left.iter().find(|e| e.title == "Return library books").unwrap();
+        assert!(wrap_sub(lib).starts_with("Due "));
+    }
 
     fn fixture() -> Timeline {
         let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../ios/SecondBrainKit/Tests/SecondBrainKitTests/Fixtures/timeline.json");

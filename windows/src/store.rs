@@ -21,6 +21,9 @@ pub struct Settings {
     pub mica: bool,
     /// The last notification-feed id already handled; None = never polled (first run shows nothing old).
     pub last_notification_id: Option<i64>,
+    /// Plan today: the day `plan_left` is for, and the cards you left alone that day (not offered again).
+    pub plan_left_day: String,
+    pub plan_left: Vec<String>,
 }
 
 impl Default for Settings {
@@ -33,11 +36,29 @@ impl Default for Settings {
             theme: "system".into(),
             mica: false,
             last_notification_id: None,
+            plan_left_day: String::new(),
+            plan_left: Vec::new(),
         }
     }
 }
 
 impl Settings {
+    /// Cards left alone in Plan today on `day` (another day's list doesn't count).
+    pub fn left_on(&self, day: &str) -> &[String] {
+        if self.plan_left_day == day { &self.plan_left } else { &[] }
+    }
+
+    /// "Leave it": no change to the to-do, and it isn't offered again today.
+    pub fn leave(&mut self, day: &str, id: &str) {
+        if self.plan_left_day != day {
+            self.plan_left_day = day.to_string();
+            self.plan_left.clear();
+        }
+        if !self.plan_left.iter().any(|x| x == id) {
+            self.plan_left.push(id.to_string());
+        }
+    }
+
     pub fn server(&self) -> Option<ServerConfig> {
         let url = self.base_url.as_ref()?;
         let pw = self.password_protected.as_deref().and_then(unprotect);
@@ -152,5 +173,23 @@ mod tests {
         assert_eq!(back, s);
         let old: Settings = serde_json::from_str(r#"{"base_url":"http://x:1","theme":null}"#).unwrap_or_default();
         let _ = old;
+    }
+
+    #[test]
+    fn leave_it_is_remembered_for_today_only() {
+        let mut s = Settings::default();
+        assert!(s.left_on("2026-12-07").is_empty());
+        s.leave("2026-12-07", "item:a");
+        s.leave("2026-12-07", "item:a");   // twice: once
+        s.leave("2026-12-07", "apple:b");
+        assert_eq!(s.left_on("2026-12-07"), ["item:a".to_string(), "apple:b".to_string()]);
+        assert!(s.left_on("2026-12-08").is_empty(), "a new day offers them again");
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.left_on("2026-12-07").len(), 2, "kept across a restart");
+        s.leave("2026-12-08", "item:c");
+        assert_eq!(s.left_on("2026-12-08"), ["item:c".to_string()]);
+        assert!(s.left_on("2026-12-07").is_empty(), "yesterday's list is dropped");
+        let older: Settings = serde_json::from_str(r#"{"base_url":"http://x:1"}"#).unwrap();
+        assert!(older.plan_left.is_empty(), "settings saved before this still load");
     }
 }
