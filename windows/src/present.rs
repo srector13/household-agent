@@ -221,6 +221,93 @@ pub fn learned_kind(p: &LearnedProposal) -> String {
     }
 }
 
+/// The icon on a review proposal: event | gift | saved | todo.
+pub fn review_kind(p: &Proposal) -> &'static str {
+    if p.op == "create_event" {
+        "event"
+    } else if p.collection_key.as_deref() == Some("gift_ideas") {
+        "gift"
+    } else if p.collection_key.is_some() {
+        "saved"
+    } else {
+        "todo"
+    }
+}
+
+/// Saved things (gift ideas, places …) ask who they're for.
+pub fn review_saved(p: &Proposal) -> bool {
+    p.collection_key.is_some()
+}
+
+/// "Sat, Dec 5, 4:00 PM · Groceries" under a proposal.
+pub fn review_sub(p: &Proposal, today: &str) -> String {
+    let when = match p.start.as_deref().and_then(naive) {
+        Some(s) if p.all_day => s.format("%a, %b %-d").to_string(),
+        Some(s) => s.format("%a, %b %-d, %-I:%M %p").to_string(),
+        None => due_label(p.due.as_deref(), p.due_time.as_deref(), today),
+    };
+    let place = p.collection.clone().or_else(|| p.list.clone()).unwrap_or_default();
+    [when, place].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")
+}
+
+/// Why it's asking, in a sentence (gift ideas ask on purpose, so say that instead of the raw reason).
+pub fn review_why(e: &ReviewEntry) -> String {
+    let gift = e.reasons.iter().any(|r| r.contains("check who this gift is for"));
+    let rest: Vec<String> = e
+        .reasons
+        .iter()
+        .filter(|r| !r.contains("check who this gift is for"))
+        .map(|r| sure(r).unwrap_or_else(|| r.clone()))
+        .collect();
+    let mut parts = vec![];
+    if !rest.is_empty() {
+        let mut why = rest.join("; ");
+        if let Some(c) = why.get(..1) {
+            why = c.to_lowercase() + &why[1..];
+        }
+        parts.push(format!("Asking because {why}."));
+    }
+    if gift {
+        parts.push("Gift ideas always ask who they're for — change it if it's for someone else.".to_string());
+    }
+    parts.join(" ")
+}
+
+/// "confidence 0.55 < 0.75" → "it was only 55% sure".
+fn sure(reason: &str) -> Option<String> {
+    let rest = reason.trim().strip_prefix("confidence ")?;
+    let v: f64 = rest.split_whitespace().next()?.parse().ok()?;
+    Some(format!("it was only {}% sure", (v * 100.0).round() as i64))
+}
+
+/// Who a saved thing can be for: whoever it says now, your people, then "Me" (no repeats).
+pub fn review_people(e: &ReviewEntry, people: &[Person], edited: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let names = e
+        .proposals
+        .iter()
+        .filter_map(|p| p.person.clone())
+        .chain(edited.iter().cloned())
+        .chain(people.iter().filter(|p| !p.group).map(|p| p.label.clone()))
+        .chain(std::iter::once("Me".to_string()));
+    for n in names {
+        if !n.trim().is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(&n)) {
+            out.push(n);
+        }
+    }
+    out
+}
+
+/// The NEXT list under the review card: the message's first line.
+pub fn first_line(text: &str, max: usize) -> String {
+    let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+    if line.chars().count() > max {
+        line.chars().take(max).collect::<String>() + "…"
+    } else {
+        line.to_string()
+    }
+}
+
 /// "Tue night": the run is in the small hours, so it's named for the evening before.
 pub fn learned_night_in<Tz: chrono::TimeZone>(at: &str, tz: &Tz) -> String
 where
@@ -339,6 +426,40 @@ mod tests {
         assert_eq!(due_label(Some("2026-12-05"), None, "2026-12-02"), "Sat");
         assert_eq!(due_label(Some("2027-01-15"), None, "2026-12-02"), "Jan 15");
         assert_eq!(initial("  émma"), "É");
+    }
+
+    #[test]
+    fn review_card_pieces_from_the_fixture() {
+        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../ios/SecondBrainKit/Tests/SecondBrainKitTests/Fixtures/review.json");
+        let r: ReviewList = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let plain = &r.items[0];
+        assert_eq!(review_kind(&plain.proposals[0]), "todo");
+        assert!(!review_saved(&plain.proposals[0]));
+        assert!(review_why(plain).starts_with("Asking because maybe paint the fence"), "{}", review_why(plain));
+        let gift = Proposal {
+            command_id: "c1".into(),
+            op: "save_to_collection".into(),
+            title: "Kindle".into(),
+            collection_key: Some("gift_ideas".into()),
+            person: Some("Sarah".into()),
+            ..Default::default()
+        };
+        let e = ReviewEntry { proposals: vec![gift.clone()], reasons: vec!["Kindle: check who this gift is for".into()], ..Default::default() };
+        assert_eq!(review_kind(&gift), "gift");
+        assert!(review_saved(&gift));
+        assert_eq!(review_why(&e), "Gift ideas always ask who they're for — change it if it's for someone else.");
+        let people = vec![Person { key: "h-1".into(), label: "Wife".into(), ..Default::default() }];
+        let names = review_people(&e, &people, &["Nick".to_string()]);
+        assert_eq!(names[0], "Sarah");
+        let unsure = ReviewEntry { reasons: vec!["confidence 0.55 < 0.75".into()], ..Default::default() };
+        assert_eq!(review_why(&unsure), "Asking because it was only 55% sure.");
+        assert_eq!(names.last().map(String::as_str), Some("Me"));
+        assert!(names.iter().any(|n| n == "Nick") && names.iter().any(|n| n == "Wife"));
+        assert_eq!(names.iter().filter(|n| n.eq_ignore_ascii_case("me")).count(), 1);
+        assert_eq!(first_line("\n  hello there\nsecond", 5), "hello…");
+        let ev = Proposal { op: "create_event".into(), start: Some("2026-12-05T16:00:00-06:00".into()), ..Default::default() };
+        assert_eq!(review_kind(&ev), "event");
+        assert_eq!(review_sub(&ev, "2026-12-05"), "Sat, Dec 5, 4:00 PM");
     }
 
     #[test]

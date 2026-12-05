@@ -219,15 +219,9 @@ impl Api {
         let v: Value = self.send(Method::POST, &format!("/api/v1/items/{}/steps", seg(id)), json!({"add": text})).await?;
         item_from(v)
     }
-    /// Approve what's waiting for review; `edits` maps command id → new title.
-    pub async fn approve(&self, event_id: &str, edits: &[(String, String)]) -> Result<ActionReply> {
-        let mut e = serde_json::Map::new();
-        for (id, title) in edits {
-            if !title.trim().is_empty() {
-                e.insert(id.clone(), json!({"title": title}));
-            }
-        }
-        self.post("/api/v1/review/approve", json!({"event_id": event_id, "edits": Value::Object(e)})).await
+    /// Add what's waiting for review, with the card's changes (new titles, who a saved thing is for).
+    pub async fn approve(&self, event_id: &str, edits: &[ReviewEdit]) -> Result<ActionReply> {
+        self.post("/api/v1/review/approve", json!({"event_id": event_id, "edits": edits_json(edits)})).await
     }
     /// approve | reject | undo | retry on a message.
     pub async fn event_action(&self, action: &str, event_id: &str) -> Result<ActionReply> {
@@ -242,6 +236,32 @@ impl Api {
             .await?;
         Ok(())
     }
+}
+
+/// One proposal's changes on the review card.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReviewEdit {
+    pub command_id: String,
+    pub title: Option<String>,
+    pub person: Option<String>,
+}
+
+/// `{command_id: {title?, person?}}` — empty changes are left out.
+pub fn edits_json(edits: &[ReviewEdit]) -> Value {
+    let mut e = serde_json::Map::new();
+    for ed in edits {
+        let mut o = serde_json::Map::new();
+        if let Some(t) = ed.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            o.insert("title".into(), json!(t));
+        }
+        if let Some(p) = ed.person.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+            o.insert("person".into(), json!(p));
+        }
+        if !o.is_empty() {
+            e.insert(ed.command_id.clone(), Value::Object(o));
+        }
+    }
+    Value::Object(e)
 }
 
 fn item_from(v: Value) -> Result<Item> {
@@ -301,5 +321,15 @@ mod tests {
         assert_eq!(it.id, "i1");
         let it = item_from(json!({"id": "i2", "title": "U"})).unwrap();
         assert_eq!(it.title, "U");
+    }
+
+    #[test]
+    fn review_edits_leave_out_empty_changes() {
+        let v = edits_json(&[
+            ReviewEdit { command_id: "c1".into(), title: Some(" Lego set ".into()), person: None },
+            ReviewEdit { command_id: "c2".into(), title: Some("  ".into()), person: Some("Nick".into()) },
+            ReviewEdit { command_id: "c3".into(), title: None, person: None },
+        ]);
+        assert_eq!(v, json!({"c1": {"title": "Lego set"}, "c2": {"person": "Nick"}}));
     }
 }

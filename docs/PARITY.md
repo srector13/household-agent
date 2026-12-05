@@ -14,7 +14,7 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Break It Down (steps) | ✅ | ✅ | ➖ | ✅ |
 | Capture (type, dictate, share) | ✅ floating + (hold to talk) + share sheet | ✅ sidebar / floating + in portrait, drag & drop | ✅ controls | ✅ Win+Shift+Space |
 | Ask your brain | ✅ | ✅ ⌘K | ✅ control | ✅ Ctrl+K |
-| Review queue (approvals) — swipe cards like Learned | ✅ cards (Today card, Settings → Waiting for You) | ✅ sidebar page, cards | ✅ chip | ✅ Review → Messages cards |
+| Review queue (approvals) — swipe cards like Learned | ✅ cards (Today card, Settings → Waiting for You) | ✅ sidebar page, cards | ✅ chip | ✅ Review → Messages: one card at a time (Add → / ← Skip, edit title, "For" picker) |
 | Plan Today / Wrap Up | ✅ | ✅ ⌘⇧P / ⌘⇧W | ➖ | ✅ |
 | People (profiles, About, gift ideas) | ✅ | ✅ split view | ➖ | ✅ |
 | Lists (smart lists, saved collections) | ✅ | ✅ split view | To-Dos | ✅ |

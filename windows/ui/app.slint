@@ -21,6 +21,23 @@ export struct ListRow {
     count: int,
 }
 
+/// One proposal on the Review → Messages card ("Add this?").
+export struct ReviewProp {
+    command-id: string,
+    kind: string, // event | gift | saved | todo
+    title: string,
+    sub: string,
+    saved: bool,
+    person: string,
+    person-index: int,
+}
+
+/// The NEXT list under the review card.
+export struct ReviewNext {
+    who: string,
+    line: string,
+}
+
 export struct ReviewCard {
     event-id: string,
     command-id: string,
@@ -268,6 +285,94 @@ component ItemLine inherits Rectangle {
     }
 }
 
+/// One proposal on the review card: icon, title (pencil to edit), when/list, and "For" for saved things.
+component ReviewPropRow inherits VerticalLayout {
+    in property <ReviewProp> p;
+    in property <[string]> people;
+    in property <bool> divider;
+    callback edit-title(string, string);
+    callback edit-person(string, string);
+    property <bool> editing;
+    if root.divider: Rectangle {
+        height: 1px;
+        background: Theme.line;
+    }
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        Icon {
+            glyph: root.p.kind == "event" ? Glyph.calendar : root.p.kind == "gift" ? Glyph.gift : root.p.kind == "saved" ? Glyph.list : Glyph.check;
+            color: root.p.kind == "event" ? Theme.green : root.p.kind == "todo" ? Theme.sub : Theme.orange;
+            size: 16px;
+            width: 22px;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+            if !root.editing: Text {
+                text: root.p.title;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            title-field := Field {
+                visible: root.editing;
+                height: root.editing ? 32px : 0px;
+                text: root.p.title;
+                placeholder: "Title";
+                accepted(t) => {
+                    root.edit-title(root.p.command-id, t);
+                    root.editing = false;
+                }
+            }
+            if root.p.sub != "": Text {
+                text: root.p.sub;
+                font-size: 12px;
+                color: Theme.sub;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            FButton {
+                kind: "subtle";
+                glyph: root.editing ? Glyph.check : Glyph.edit;
+                width: 32px;
+                clicked => {
+                    if (root.editing) {
+                        // ✓ saves what's typed, like Enter
+                        root.edit-title(root.p.command-id, title-field.text);
+                        root.editing = false;
+                    } else {
+                        title-field.text = root.p.title;
+                        root.editing = true;
+                        title-field.focus();
+                    }
+                }
+            }
+        }
+    }
+    if root.p.saved: HorizontalLayout {
+        padding-left: 34px;
+        padding-bottom: 10px;
+        spacing: 10px;
+        Text {
+            text: "For";
+            color: Theme.sub;
+            vertical-alignment: center;
+        }
+        ComboBox {
+            width: 200px;
+            model: root.people;
+            current-index: root.p.person-index;
+            selected(v) => { root.edit-person(root.p.command-id, v); }
+        }
+    }
+}
+
 // =====================================================================================================
 // Main window
 // =====================================================================================================
@@ -395,6 +500,17 @@ export component MainWindow inherits Window {
     in property <[ReviewCard]> reviews;
     callback open-review();
     in-out property <string> review-tab: "messages";
+    // Messages: one card at a time, like Learned (Add → / ← Skip)
+    in property <bool> review-has;
+    in property <ReviewCard> review-current;
+    in property <[ReviewProp]> review-props;
+    in property <[string]> review-people;
+    in property <string> review-why;
+    in property <string> review-position;
+    in property <[ReviewNext]> review-next;
+    callback review-add(string);
+    callback review-edit-title(string, string);
+    callback review-edit-person(string, string);
     in property <int> learned-count;
     in property <bool> learned-has;
     in property <LearnedCard> learned-top;
@@ -456,6 +572,18 @@ export component MainWindow inherits Window {
             if (e.text == Key.Escape && root.remove-open) {
                 root.remove-open = false;
                 return accept;
+            }
+            // Review → Messages: → adds, ← skips (not while typing)
+            if (root.page == "review" && root.review-tab == "messages" && root.review-has && !root.detail-open
+                && !root.remove-open && !search-field.has-focus) {
+                if (e.text == Key.RightArrow) {
+                    root.review-add(root.review-current.event-id);
+                    return accept;
+                }
+                if (e.text == Key.LeftArrow) {
+                    root.review-skip(root.review-current.event-id);
+                    return accept;
+                }
             }
             // Review → Learned: → keeps, ← ignores (not while typing in the search box)
             if (root.page == "review" && root.review-tab == "learned" && root.learned-has && !root.detail-open
@@ -1276,69 +1404,134 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            if root.review-tab == "messages": sv7 := ScrollView {
+                            if root.review-tab == "messages" && !root.review-has: VerticalLayout {
+                                vertical-stretch: 1;
+                                alignment: start;
+                                Text {
+                                    text: "All caught up. When your brain isn't sure about a message, it waits here for you to add or skip.";
+                                    color: Theme.sub;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            // One message at a time, like Learned: Add → / ← Skip
+                            if root.review-tab == "messages" && root.review-has: sv7 := ScrollView {
                                 vertical-stretch: 1;
                                 VerticalLayout {
                                     width: sv7.visible-width;
                                     spacing: 12px;
                                     alignment: start;
                                     padding-right: 12px;
-                                    for r in root.reviews: Card {
-                                        HorizontalLayout {
-                                            padding: 16px;
-                                            spacing: 14px;
-                                            VerticalLayout {
-                                                alignment: start;
-                                                Avatar {
-                                                    initial: r.initial;
-                                                    tint: r.tint;
-                                                    size: 36px;
-                                                }
-                                            }
-                                            VerticalLayout {
-                                                horizontal-stretch: 1;
-                                                spacing: 8px;
-                                                HorizontalLayout {
-                                                    Text {
-                                                        text: r.who;
-                                                        font-size: 14px;
-                                                        font-weight: 600;
-                                                        color: Theme.text;
-                                                        horizontal-stretch: 1;
+                                    Card {
+                                        Rectangle {
+                                            x: 0;
+                                            width: 3px;
+                                            background: Theme.accent;
+                                            border-top-left-radius: 8px;
+                                            border-bottom-left-radius: 8px;
+                                        }
+                                        VerticalLayout {
+                                            padding: 18px;
+                                            padding-left: 20px;
+                                            spacing: 10px;
+                                            HorizontalLayout {
+                                                spacing: 10px;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Avatar {
+                                                        initial: root.review-current.initial;
+                                                        tint: root.review-current.tint;
+                                                        size: 26px;
                                                     }
-                                                    Caption { text: r.when; }
                                                 }
                                                 Text {
-                                                    text: "“" + r.quote + "”";
-                                                    font-size: 13px;
-                                                    color: Theme.sub;
-                                                    wrap: word-wrap;
-                                                }
-                                                title-field := Field {
-                                                    text: r.title;
-                                                    placeholder: "Title";
-                                                }
-                                                if r.more != "": Text {
-                                                    text: r.more;
+                                                    text: root.review-current.who + (root.review-current.when != "" ? " · " + root.review-current.when : "");
                                                     font-size: 12px;
-                                                    color: Theme.sub;
-                                                    wrap: word-wrap;
+                                                    font-weight: 600;
+                                                    color: Theme.accent;
+                                                    vertical-alignment: center;
+                                                    horizontal-stretch: 1;
                                                 }
-                                                HorizontalLayout {
-                                                    spacing: 6px;
-                                                    alignment: start;
-                                                    FButton {
-                                                        kind: "accent";
-                                                        text: "Add";
-                                                        clicked => { root.review-approve(r.event-id, r.command-id, title-field.text != r.title ? title-field.text : ""); }
-                                                    }
-                                                    FButton {
-                                                        text: "Skip";
-                                                        clicked => { root.review-skip(r.event-id); }
-                                                    }
+                                                Caption {
+                                                    text: root.review-position;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                            Text {
+                                                text: "“" + root.review-current.quote + "”";
+                                                font-size: 14px;
+                                                color: Theme.sub;
+                                                wrap: word-wrap;
+                                            }
+                                            if root.review-props.length > 0: Text {
+                                                text: "Add this?";
+                                                font-size: 18px;
+                                                font-weight: 600;
+                                                color: Theme.text;
+                                            }
+                                            VerticalLayout {
+                                                for prop[i] in root.review-props: ReviewPropRow {
+                                                    p: prop;
+                                                    people: root.review-people;
+                                                    divider: i > 0;
+                                                    edit-title(id, t) => { root.review-edit-title(id, t); }
+                                                    edit-person(id, who) => { root.review-edit-person(id, who); }
+                                                }
+                                            }
+                                            if root.review-why != "": Text {
+                                                text: root.review-why;
+                                                font-size: 12px;
+                                                color: Theme.sub;
+                                                wrap: word-wrap;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: start;
+                                                padding-top: 6px;
+                                                FButton {
+                                                    kind: "accent";
+                                                    text: root.review-props.length > 0 ? "Add  →" : "Done  →";
+                                                    clicked => { root.review-add(root.review-current.event-id); }
+                                                }
+                                                FButton {
+                                                    text: "←  Skip";
+                                                    clicked => { root.review-skip(root.review-current.event-id); }
                                                 }
                                             }
                                         }
+                                    }
+                                    if root.review-next.length > 0: Caption {
+                                        text: "NEXT";
+                                        height: 24px;
+                                        vertical-alignment: bottom;
+                                    }
+                                    for r in root.review-next: VerticalLayout {
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: 12px;
+                                            Text {
+                                                text: r.who;
+                                                font-weight: 600;
+                                                color: Theme.text;
+                                                vertical-alignment: center;
+                                                min-width: 90px;
+                                            }
+                                            Text {
+                                                text: r.line;
+                                                color: Theme.sub;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                            }
+                                        }
+                                        Rectangle {
+                                            height: 1px;
+                                            background: Theme.line;
+                                        }
+                                    }
+                                    Text {
+                                        text: "Tip: → adds, ← skips. Change a title with the pencil before you add it.";
+                                        font-size: 12px;
+                                        color: Theme.faint;
                                     }
                                 }
                             }

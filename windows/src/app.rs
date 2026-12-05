@@ -13,7 +13,7 @@ use anyhow::Result;
 use chrono::{Local, NaiveDate, Utc};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use crate::api::Api;
+use crate::api::{Api, ReviewEdit};
 use crate::conn;
 use crate::feed;
 use crate::models::*;
@@ -21,7 +21,8 @@ use crate::platform::{self, Platform, Signal, Toast};
 use crate::present;
 use crate::store::{self, Settings};
 use crate::{
-    CapturePalette, Chip, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanRow, RemovedRow, ReviewCard, SnoozeOpt, Step, Todo,
+    CapturePalette, Chip, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanRow, RemovedRow, ReviewCard, ReviewNext,
+    ReviewProp, SnoozeOpt, Step, Todo,
     TrayFlyout,
 };
 
@@ -80,6 +81,8 @@ struct State {
     weather: Option<WeatherInfo>,
     review: Vec<ReviewEntry>,
     review_count: i64,
+    /// Changes made on the top review card before Add: command id → (title, who it's for).
+    review_edits: HashMap<String, (Option<String>, Option<String>)>,
     /// Things the night learned, waiting for keep / ignore (oldest first).
     learned: Vec<LearnedProposal>,
     /// People you removed (Settings → Removed people).
@@ -812,9 +815,110 @@ fn show_today(ctx: &Rc<Ctx>) {
     }
 }
 
+/// Review → Messages: the oldest message as one card (Add → / ← Skip), then a NEXT list.
 fn show_review(ctx: &Rc<Ctx>) {
     let st = ctx.st.borrow();
-    ctx.main.set_reviews(model(st.review.iter().map(review_card).collect()));
+    let m = &ctx.main;
+    m.set_reviews(model(st.review.iter().map(review_card).collect()));
+    m.set_review_has(!st.review.is_empty());
+    if let Some(e) = st.review.first() {
+        let edited: Vec<String> = st.review_edits.values().filter_map(|(_, p)| p.clone()).collect();
+        let people = present::review_people(e, &st.people, &edited);
+        let props = e
+            .proposals
+            .iter()
+            .map(|p| {
+                let (title, who) = st.review_edits.get(&p.command_id).cloned().unwrap_or_default();
+                let person = who.or_else(|| p.person.clone()).unwrap_or_else(|| "Me".into());
+                ReviewProp {
+                    command_id: ss(p.command_id.clone()),
+                    kind: ss(present::review_kind(p)),
+                    title: ss(title.unwrap_or_else(|| p.title.clone())),
+                    sub: ss(present::review_sub(p, &today_str(&st))),
+                    saved: present::review_saved(p),
+                    person_index: people.iter().position(|n| n.eq_ignore_ascii_case(&person)).unwrap_or(0) as i32,
+                    person: ss(person),
+                }
+            })
+            .collect();
+        m.set_review_current(review_card(e));
+        m.set_review_props(model(props));
+        m.set_review_people(model(people.into_iter().map(ss).collect()));
+        m.set_review_why(ss(present::review_why(e)));
+        m.set_review_position(ss(format!("1 of {}", st.review.len())));
+    }
+    m.set_review_next(model(
+        st.review
+            .iter()
+            .skip(1)
+            .take(5)
+            .map(|e| ReviewNext {
+                who: ss(e.event.sender.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "Someone".into())),
+                line: ss(present::first_line(&e.event.text, 90)),
+            })
+            .collect(),
+    ));
+}
+
+/// People for the "For" picker, without opening someone's page.
+fn load_people_quiet(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    run(fetch::<PeopleList>(api, "/api/v1/people".into(), "people".into()), |ctx, r| {
+        if let Ok((list, _)) = r {
+            ctx.st.borrow_mut().people = list.people;
+            show_review(ctx);
+        }
+    });
+}
+
+/// Add (with the card's edits) or skip the top message. It leaves the card right away; the brain's
+/// list then replaces ours.
+fn review_decide(ctx: &Rc<Ctx>, event_id: &str, add: bool) {
+    let Some(api) = api(ctx) else { return };
+    let edits: Vec<ReviewEdit> = {
+        let mut st = ctx.st.borrow_mut();
+        let edits = st
+            .review
+            .iter()
+            .find(|e| e.event.id == event_id)
+            .map(|e| {
+                e.proposals
+                    .iter()
+                    .filter_map(|p| {
+                        let (title, person) = st.review_edits.get(&p.command_id).cloned()?;
+                        Some(ReviewEdit {
+                            command_id: p.command_id.clone(),
+                            title: title.filter(|t| *t != p.title),
+                            person: person.filter(|w| Some(w) != p.person.as_ref()),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        st.review.retain(|e| e.event.id != event_id);
+        st.review_count = st.review.len() as i64;
+        st.review_edits.clear();
+        edits
+    };
+    show_review(ctx);
+    update_badge(ctx);
+    let event = event_id.to_string();
+    run(
+        async move {
+            if add {
+                api.approve(&event, &edits).await.map(|_| ())
+            } else {
+                api.event_action("reject", &event).await.map(|_| ())
+            }
+        },
+        move |ctx, r| match r {
+            Ok(()) => after_change(ctx, Some(if add { "Added.".into() } else { "Skipped.".into() })),
+            Err(e) => {
+                show_error(ctx, &e.to_string());
+                load_review(ctx);
+            }
+        },
+    );
 }
 
 fn show_people(ctx: &Rc<Ctx>) {
@@ -1138,6 +1242,9 @@ fn nav(ctx: &Rc<Ctx>, page: &str) {
         "review" => {
             load_review(ctx);
             load_learning(ctx);
+            if ctx.st.borrow().people.is_empty() {
+                load_people_quiet(ctx);
+            }
         }
         "settings" => load_removed(ctx),
         "today" => {
@@ -1622,19 +1729,31 @@ fn wire_main(ctx: &Rc<Ctx>) {
             })
         })
     });
+    // Today's "Needs a look" card: Add as it is (Edit opens the Review card)
     m.on_review_approve(|event, command, title| {
         with_ctx(|ctx| {
             let Some(api) = api(ctx) else { return };
             let (event, command, title) = (event.to_string(), command.to_string(), title.to_string());
-            let edits = if title.trim().is_empty() || command.is_empty() { vec![] } else { vec![(command, title)] };
+            let edits = if title.trim().is_empty() || command.is_empty() {
+                vec![]
+            } else {
+                vec![ReviewEdit { command_id: command, title: Some(title), person: None }]
+            };
             act(ctx, async move { api.approve(&event, &edits).await.map(|_| ()) }, Some("Added.".into()));
         })
     });
-    m.on_review_skip(|event| {
+    m.on_review_skip(|event| with_ctx(|ctx| review_decide(ctx, &event, false)));
+    m.on_review_add(|event| with_ctx(|ctx| review_decide(ctx, &event, true)));
+    m.on_review_edit_title(|id, title| {
         with_ctx(|ctx| {
-            let Some(api) = api(ctx) else { return };
-            let event = event.to_string();
-            act(ctx, async move { api.event_action("reject", &event).await.map(|_| ()) }, Some("Skipped.".into()));
+            ctx.st.borrow_mut().review_edits.entry(id.to_string()).or_default().0 = Some(title.trim().to_string());
+            show_review(ctx);
+        })
+    });
+    m.on_review_edit_person(|id, who| {
+        with_ctx(|ctx| {
+            ctx.st.borrow_mut().review_edits.entry(id.to_string()).or_default().1 = Some(who.to_string());
+            show_review(ctx);
         })
     });
     m.on_open_review(|| with_ctx(|ctx| nav(ctx, "review")));
