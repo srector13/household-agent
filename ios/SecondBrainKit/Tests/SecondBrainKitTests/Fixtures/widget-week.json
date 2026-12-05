@@ -1,24 +1,24 @@
 {
-  "now": "2026-12-02T11:29:38.939328-06:00",
-  "date": "2026-12-02",
+  "now": "2026-12-05T09:33:49.291358-06:00",
+  "date": "2026-12-05",
   "days": [
     {
-      "date": "2026-12-02",
+      "date": "2026-12-05",
       "all_day": [],
       "entries": [],
       "count": 0,
       "weather": null
     },
     {
-      "date": "2026-12-03",
+      "date": "2026-12-06",
       "all_day": [
         {
           "id": "apple:E-pic",
           "kind": "event",
           "title": "Emma's picture day",
-          "at": "2026-12-03T00:00:00-06:00",
-          "start": "2026-12-03T00:00:00-06:00",
-          "end": "2026-12-04T00:00:00-06:00",
+          "at": "2026-12-06T00:00:00-06:00",
+          "start": "2026-12-06T00:00:00-06:00",
+          "end": "2026-12-07T00:00:00-06:00",
           "due": null,
           "due_time": null,
           "all_day": true,
@@ -37,7 +37,8 @@
           "origin_event_id": null,
           "source_at": null,
           "short_title": null,
-          "weather": null
+          "weather": null,
+          "faded": false
         }
       ],
       "entries": [
@@ -45,9 +46,9 @@
           "id": "apple:E-standup",
           "kind": "event",
           "title": "Standup",
-          "at": "2026-12-03T08:30:00-06:00",
-          "start": "2026-12-03T08:30:00-06:00",
-          "end": "2026-12-03T08:45:00-06:00",
+          "at": "2026-12-06T08:30:00-06:00",
+          "start": "2026-12-06T08:30:00-06:00",
+          "end": "2026-12-06T08:45:00-06:00",
           "due": null,
           "due_time": null,
           "all_day": false,
@@ -66,16 +67,17 @@
           "origin_event_id": null,
           "source_at": null,
           "short_title": null,
-          "weather": null
+          "weather": null,
+          "faded": false
         },
         {
           "id": "apple:R-reg",
           "kind": "reminder",
           "title": "Renew car registration",
-          "at": "2026-12-03T13:00:00-06:00",
+          "at": "2026-12-06T13:00:00-06:00",
           "start": null,
           "end": null,
-          "due": "2026-12-03",
+          "due": "2026-12-06",
           "due_time": "13:00",
           "all_day": false,
           "done": false,
@@ -93,15 +95,16 @@
           "origin_event_id": null,
           "source_at": null,
           "short_title": null,
-          "weather": null
+          "weather": null,
+          "faded": false
         },
         {
           "id": "apple:E-book/1",
           "kind": "event",
           "title": "Book club",
-          "at": "2026-12-03T19:00:00-06:00",
-          "start": "2026-12-03T19:00:00-06:00",
-          "end": "2026-12-03T21:00:00-06:00",
+          "at": "2026-12-06T19:00:00-06:00",
+          "start": "2026-12-06T19:00:00-06:00",
+          "end": "2026-12-06T21:00:00-06:00",
           "due": null,
           "due_time": null,
           "all_day": false,
@@ -120,24 +123,25 @@
           "origin_event_id": null,
           "source_at": null,
           "short_title": null,
-          "weather": null
+          "weather": null,
+          "faded": false
         }
       ],
       "count": 4,
       "weather": null
     },
     {
-      "date": "2026-12-04",
+      "date": "2026-12-07",
       "all_day": [],
       "entries": [
         {
-          "id": "item:itm_001a237ce07625cb2840c",
+          "id": "item:itm_001a246d71050a8320719",
           "kind": "reminder",
           "title": "Pick up the cake",
-          "at": "2026-12-04T16:00:00-06:00",
+          "at": "2026-12-07T16:00:00-06:00",
           "start": null,
           "end": null,
-          "due": "2026-12-04",
+          "due": "2026-12-07",
           "due_time": "16:00",
           "all_day": false,
           "done": false,
@@ -145,7 +149,7 @@
           "carried": false,
           "past": false,
           "ours": true,
-          "item_id": "itm_001a237ce07625cb2840c",
+          "item_id": "itm_001a246d71050a8320719",
           "apple_id": "A0",
           "color": "#0A7AFF",
           "calendar": "Household",
@@ -157,37 +161,38 @@
             "photo": null
           },
           "origin_event_id": "imessage:wk1",
-          "source_at": "2026-12-02T11:29:38.904483-06:00",
+          "source_at": "2026-12-05T09:33:49.258636-06:00",
           "short_title": null,
-          "weather": null
+          "weather": null,
+          "faded": false
         }
       ],
       "count": 1,
       "weather": null
     },
     {
-      "date": "2026-12-05",
-      "all_day": [],
-      "entries": [],
-      "count": 0,
-      "weather": null
-    },
-    {
-      "date": "2026-12-06",
-      "all_day": [],
-      "entries": [],
-      "count": 0,
-      "weather": null
-    },
-    {
-      "date": "2026-12-07",
-      "all_day": [],
-      "entries": [],
-      "count": 0,
-      "weather": null
-    },
-    {
       "date": "2026-12-08",
+      "all_day": [],
+      "entries": [],
+      "count": 0,
+      "weather": null
+    },
+    {
+      "date": "2026-12-09",
+      "all_day": [],
+      "entries": [],
+      "count": 0,
+      "weather": null
+    },
+    {
+      "date": "2026-12-10",
+      "all_day": [],
+      "entries": [],
+      "count": 0,
+      "weather": null
+    },
+    {
+      "date": "2026-12-11",
       "all_day": [],
       "entries": [],
       "count": 0,

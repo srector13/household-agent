@@ -140,9 +140,22 @@ pub struct Upcoming {
     pub next: Option<(TimelineEntry, String)>,
     pub later: Vec<Entry>,
     pub anytime: Vec<Todo>,
+    /// Open to-dos that aren't shown: faded ones plus any that didn't fit ("N more ›").
+    pub more: usize,
 }
 
+/// The tray panel: what's next, later today and anytime to-dos. Faded entries (others' overdue to-dos)
+/// are left out and counted in `more`, the same rule as the iPhone widget.
 pub fn upcoming(t: &Timeline) -> Upcoming {
+    let faded = t.entries.iter().filter(|e| e.faded && !e.done).count();
+    let mut visible = t.clone();
+    visible.entries.retain(|e| !e.faded);
+    let mut up = upcoming_all(&visible);
+    up.more += faded;
+    up
+}
+
+fn upcoming_all(t: &Timeline) -> Upcoming {
     let now = naive(&t.now);
     let open: Vec<&TimelineEntry> = t
         .entries
@@ -179,7 +192,9 @@ pub fn upcoming(t: &Timeline) -> Upcoming {
         })
         .take(4)
         .collect();
-    Upcoming { next, later, anytime: anytime.into_iter().filter(|t: &Todo| !t.done).take(5).collect() }
+    let open: Vec<Todo> = anytime.into_iter().filter(|t: &Todo| !t.done).collect();
+    let more = open.len().saturating_sub(5);
+    Upcoming { next, later, anytime: open.into_iter().take(5).collect(), more }
 }
 
 /// "3:00 PM · Sarah asked yesterday" style subtitle for the flyout's next card.
@@ -281,6 +296,18 @@ mod tests {
         assert_eq!(due_label(Some("2026-12-05"), None, "2026-12-02"), "Sat");
         assert_eq!(due_label(Some("2027-01-15"), None, "2026-12-02"), "Jan 15");
         assert_eq!(initial("  émma"), "É");
+    }
+
+    #[test]
+    fn tray_panel_leaves_out_faded_todos_and_counts_them() {
+        let mut t = fixture();
+        let lib = t.entries.iter_mut().find(|e| e.title == "Return library books").expect("fixture has it");
+        lib.faded = true;
+        let up = upcoming(&t);
+        assert!(up.anytime.iter().all(|x| x.title != "Return library books"), "faded to-dos leave the panel");
+        assert!(up.more >= 1, "…and are counted in \"N more\"");
+        let before = upcoming(&fixture());
+        assert!(before.anytime.iter().any(|x| x.title == "Return library books"));
     }
 
     #[test]

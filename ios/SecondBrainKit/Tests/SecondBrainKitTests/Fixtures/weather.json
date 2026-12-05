@@ -5,40 +5,8 @@
     "lon": -95.68,
     "label": "Home"
   },
-  "updated_at": "2026-12-02T05:12:03.305022+00:00",
+  "updated_at": "2026-12-05T15:33:50.561115+00:00",
   "days": [
-    {
-      "date": "2026-12-01",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
-    {
-      "date": "2026-12-02",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
-    {
-      "date": "2026-12-03",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 80,
-      "code": 63,
-      "summary": "Rain"
-    },
-    {
-      "date": "2026-12-04",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
     {
       "date": "2026-12-05",
       "high": 61,
@@ -59,6 +27,38 @@
       "date": "2026-12-07",
       "high": 61,
       "low": 48,
+      "rain_pct": 80,
+      "code": 63,
+      "summary": "Rain"
+    },
+    {
+      "date": "2026-12-08",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
+    },
+    {
+      "date": "2026-12-09",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
+    },
+    {
+      "date": "2026-12-10",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
+    },
+    {
+      "date": "2026-12-11",
+      "high": 61,
+      "low": 48,
       "rain_pct": 5,
       "code": 1,
       "summary": "Mostly clear"
@@ -66,14 +66,14 @@
   ],
   "suggestions": [
     {
-      "id": "wx_ab28687df27e",
+      "id": "wx_fb2be0a16ab6",
       "item_id": null,
       "apple_id": "R-mow",
       "title": "Mow the lawn",
-      "due": "2026-12-03",
+      "due": "2026-12-07",
       "due_time": null,
-      "reason": "Rain 80% Thursday",
-      "suggest_due": "2026-12-02",
+      "reason": "Rain 80% Monday",
+      "suggest_due": "2026-12-06",
       "suggest_reason": "Tomorrow — dry, 61°"
     }
   ]

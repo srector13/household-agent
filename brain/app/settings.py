@@ -32,7 +32,7 @@ EDITABLE: dict[str, Any] = {
     },
     "rules": {"default_alert_time": True, "no_time_due_now": True, "review_gifts": True, "route_to_lists": True, "skip_duplicates": True, "review_threshold": True, "reminder_list": True,
               "create_missing_lists": True, "self_updates": True, "person_in_title": True, "open_item_days": True,
-              "person_tags": True, "track_promises": True, "waiting_list": True, "waiting_default_days": True, "breakdown": True,
+              "person_tags": True, "track_promises": True, "waiting_list": True, "waiting_default_days": True, "breakdown": True, "fade_others_days": True,
               "calendars": {"default": True, "default_duration_min": True, "alert_minutes_before": True}},
     "alerts": {"discord_webhook_url": True, "heartbeat_timeout_s": True},
     "dashboard": {"public_url": True, "app_name": True},

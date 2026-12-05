@@ -109,6 +109,10 @@ pub struct TimelineEntry {
     pub origin_event_id: Option<String>,
     pub short_title: Option<String>,
     pub weather: Option<String>,
+    /// Overdue and tied to someone else for a while (brain `rules.fade_others_days`): the tray panel
+    /// leaves it out and counts it in "N more", like the iPhone widget. Today still shows it.
+    #[serde(deserialize_with = "nn")]
+    pub faded: bool,
 }
 
 impl TimelineEntry {
@@ -569,7 +573,9 @@ mod tests {
     #[test]
     fn decodes_the_ios_fixtures() {
         let t: Timeline = fixture("timeline");
-        assert_eq!(t.date, "2026-12-01");
+        // The fixtures are regenerated with real dates; check the shape, not the day.
+        assert_eq!(t.date, t.today);
+        assert_eq!(t.date.len(), 10);
         assert_eq!(t.week.len(), 7);
         assert!(t.entries.iter().any(|e| e.is_event()));
         assert!(t.entries.iter().any(|e| e.carried && e.late));

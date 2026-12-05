@@ -66,7 +66,7 @@ class Timeline:
                 "due_time": None, "all_day": False, "done": False, "late": False, "carried": False, "past": False,
                 "ours": False, "item_id": None, "apple_id": None, "color": None, "calendar": None,
                 "location": None, "category": None, "person": None, "origin_event_id": None, "source_at": None,
-                "short_title": None, "weather": None}
+                "short_title": None, "weather": None, "faded": False}
         base.update(kw)
         return base
 
@@ -189,12 +189,35 @@ class Timeline:
         for r in rows:
             r["source_at"] = times.get(r["origin_event_id"]) if r["origin_event_id"] else None
         self._weather(rows)
+        if day == today:
+            self._fade(rows, today)
         all_day = sorted((r for r in rows if r["kind"] == "event" and r["all_day"]), key=lambda r: r["title"].lower())
         entries = [r for r in rows if not (r["kind"] == "event" and r["all_day"])]
         # events before reminders at the same minute; carried items in the order they were due
         entries.sort(key=lambda r: (r["at"] or "", 0 if r["kind"] == "event" else 1,
                                     (r["due"] or "") + (r["due_time"] or ""), r["title"].lower()))
         return {"all_day": all_day, "entries": entries}
+
+    def _fade(self, rows: list[dict[str, Any]], today: date) -> None:
+        """Overdue to-dos tied to someone else, overdue for `rules.fade_others_days`+ days, leave the widget.
+
+        Only a flag: Today still shows them, Wrap Up still asks about them, and the widget counts them in
+        its "+N more". Your own to-dos (no person, or you) never fade.
+        """
+        days = self.cfg.rules.fade_others_days
+        if days <= 0:
+            return
+        for r in rows:
+            if r["kind"] != "reminder" or not r["late"] or r["done"] or not r["person"] or not r["due"]:
+                continue
+            label = (r["person"].get("label") if isinstance(r["person"], dict) else str(r["person"])) or ""
+            if label.strip().lower() in ("me", "you", ""):
+                continue
+            try:
+                overdue = (today - date.fromisoformat(r["due"][:10])).days
+            except ValueError:
+                continue
+            r["faded"] = overdue >= days
 
     def _weather(self, rows: list[dict[str, Any]]) -> None:
         """Outdoor events get a heads-up ("70% rain at 5 PM"); reminders get move suggestions instead."""
@@ -266,15 +289,35 @@ class Timeline:
                 e["short_title"] = e["short_title"] or self.shorts.for_item(e["title"], None, cache)
         # overdue first, then promises, then the rest as they came
         todos.sort(key=lambda e: (0 if e["late"] else 1, 0 if e["category"] == "promise" else 1))
+        overdue = sum(1 for e in todos if e["late"])
+        faded = [e for e in todos if e.get("faded")]
+        todos = [e for e in todos if not e.get("faded")]
         nxt = next((e for e in schedule if e["kind"] == "event" or (e["at"] or "") >= now.isoformat()), None)
         start = datetime.combine(today, time(0), self.cfg.tz).astimezone(timezone.utc).isoformat()
         done = self.db.one("""SELECT COUNT(*) n FROM items WHERE status='completed' AND completed_at >= ?
                               AND collection IS NULL""", (start,))["n"]
         done += sum(1 for e in got["entries"] if e["done"] and not e["ours"])
         return {"now": now.isoformat(), "date": today.isoformat(), "next": nxt, "schedule": schedule,
-                "todos": todos, "all_day": [e for e in got["all_day"] if not e["past"]],
-                "counts": {"schedule": len(schedule), "todos": len(todos),
-                           "overdue": sum(1 for e in todos if e["late"]), "done_today": done}}
+                "todos": todos, "faded": faded, "all_day": [e for e in got["all_day"] if not e["past"]],
+                "weather": self._today_weather(now, today),
+                "counts": {"schedule": len(schedule), "todos": len(todos), "faded": len(faded),
+                           "overdue": overdue, "done_today": done}}
+
+    def _today_weather(self, now: datetime, today: date) -> dict[str, Any] | None:
+        """The widget header's "☀︎ 31°": the temperature this hour, plus today's high/low and rain."""
+        fc = self.weather._fc() if self.weather is not None else None
+        if not fc:
+            return None
+        day = next((d for d in fc.get("days", []) if d["date"] == today.isoformat()), None)
+        hour = (fc.get("hourly") or {}).get(now.strftime("%Y-%m-%dT%H"))
+        if not day and not hour:
+            return None
+        temp = hour.get("temp") if hour else None
+        code = hour.get("code") if hour and hour.get("code") is not None else (day or {}).get("code")
+        return {"temp": round(temp) if temp is not None else (day or {}).get("high"),
+                "high": (day or {}).get("high"), "low": (day or {}).get("low"),
+                "rain_pct": (day or {}).get("rain_pct", 0), "code": code,
+                "summary": (day or {}).get("summary") or ""}
 
     def week_widget(self, now: datetime, today: date, days: int = 7) -> dict[str, Any]:
         """The iPad Week widget: today and the next six days, each with what's on it and its weather."""

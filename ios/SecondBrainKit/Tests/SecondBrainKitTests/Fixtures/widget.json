@@ -1,14 +1,14 @@
 {
-  "now": "2026-12-01T23:12:10.502059-06:00",
-  "date": "2026-12-01",
+  "now": "2026-12-05T09:33:49.440998-06:00",
+  "date": "2026-12-05",
   "next": {
-    "id": "item:itm_001a2352ad8e2b0b0a147",
+    "id": "item:itm_001a246d710cbba6edd0a",
     "kind": "reminder",
     "title": "Take out the trash",
-    "at": "2026-12-01T23:59:00-06:00",
+    "at": "2026-12-05T23:59:00-06:00",
     "start": null,
     "end": null,
-    "due": "2026-12-01",
+    "due": "2026-12-05",
     "due_time": "23:59",
     "all_day": false,
     "done": false,
@@ -16,7 +16,7 @@
     "carried": false,
     "past": false,
     "ours": true,
-    "item_id": "itm_001a2352ad8e2b0b0a147",
+    "item_id": "itm_001a246d710cbba6edd0a",
     "apple_id": "A2",
     "color": "#0A7AFF",
     "calendar": "Household",
@@ -28,19 +28,20 @@
       "photo": null
     },
     "origin_event_id": "imessage:w1",
-    "source_at": "2026-12-01T23:12:10.201648-06:00",
+    "source_at": "2026-12-05T09:33:49.378877-06:00",
     "short_title": null,
-    "weather": null
+    "weather": null,
+    "faded": false
   },
   "schedule": [
     {
-      "id": "item:itm_001a2352ad8e2b0b0a147",
+      "id": "item:itm_001a246d710cbba6edd0a",
       "kind": "reminder",
       "title": "Take out the trash",
-      "at": "2026-12-01T23:59:00-06:00",
+      "at": "2026-12-05T23:59:00-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-01",
+      "due": "2026-12-05",
       "due_time": "23:59",
       "all_day": false,
       "done": false,
@@ -48,7 +49,7 @@
       "carried": false,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2352ad8e2b0b0a147",
+      "item_id": "itm_001a246d710cbba6edd0a",
       "apple_id": "A2",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -60,9 +61,10 @@
         "photo": null
       },
       "origin_event_id": "imessage:w1",
-      "source_at": "2026-12-01T23:12:10.201648-06:00",
+      "source_at": "2026-12-05T09:33:49.378877-06:00",
       "short_title": null,
-      "weather": null
+      "weather": null,
+      "faded": false
     }
   ],
   "todos": [
@@ -70,10 +72,10 @@
       "id": "apple:R-late",
       "kind": "reminder",
       "title": "Return library books",
-      "at": "2026-12-01T23:12:10.502059-06:00",
+      "at": "2026-12-05T09:33:49.440998-06:00",
       "start": null,
       "end": null,
-      "due": "2026-11-29",
+      "due": "2026-12-03",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -91,16 +93,17 @@
       "origin_event_id": null,
       "source_at": null,
       "short_title": null,
-      "weather": null
+      "weather": null,
+      "faded": false
     },
     {
-      "id": "item:itm_001a2352ad8e0d64c1e8b",
+      "id": "item:itm_001a246d710ca90efa31c",
       "kind": "reminder",
       "title": "Order the cake",
-      "at": "2026-12-01T23:12:10.502059-06:00",
+      "at": "2026-12-05T09:33:49.440998-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-01",
+      "due": "2026-12-05",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -108,7 +111,7 @@
       "carried": true,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2352ad8e0d64c1e8b",
+      "item_id": "itm_001a246d710ca90efa31c",
       "apple_id": "A1",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -120,12 +123,13 @@
         "photo": null
       },
       "origin_event_id": "imessage:w1",
-      "source_at": "2026-12-01T23:12:10.201648-06:00",
+      "source_at": "2026-12-05T09:33:49.378877-06:00",
       "short_title": null,
-      "weather": null
+      "weather": null,
+      "faded": false
     },
     {
-      "id": "item:itm_001a2352ad8df7b90d865",
+      "id": "item:itm_001a246d710c962673c0d",
       "kind": "reminder",
       "title": "Call the plumber",
       "at": null,
@@ -139,7 +143,7 @@
       "carried": false,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2352ad8df7b90d865",
+      "item_id": "itm_001a246d710c962673c0d",
       "apple_id": "A0",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -153,13 +157,17 @@
       "origin_event_id": "imessage:w1",
       "source_at": null,
       "short_title": null,
-      "weather": null
+      "weather": null,
+      "faded": false
     }
   ],
+  "faded": [],
   "all_day": [],
+  "weather": null,
   "counts": {
     "schedule": 1,
     "todos": 3,
+    "faded": 0,
     "overdue": 1,
     "done_today": 0
   },

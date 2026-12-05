@@ -32,7 +32,7 @@ struct WidgetSetupView: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Widgets & Share").font(.title3.bold())
-                    Text("Three widgets: Today (what's next, the schedule and your to-dos), To-Dos (a checklist you can tick right from the widget) and Up Next (a countdown to your next event). Lock Screen sizes too. The same code connects the Share button: share a screenshot, link or PDF to Second Brain and it reads it and makes the reminders and events.")
+                    Text("Four widgets: Today (what's next, the schedule and your to-dos), To-Dos (a checklist you can tick right from the widget), Up Next (a countdown to your next event) and Week (seven days with the weather; extra large on iPad). Lock Screen sizes too. The same code connects the Share button: share a screenshot, link or PDF to Second Brain and it reads it and makes the reminders and events.")
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -52,15 +52,48 @@ struct WidgetSetupView: View {
                 Label("The first time, tap Paste to connect (copy the code above first).", systemImage: "2.circle")
                 Label("Trim the text if you like, add a note, and tap Send.", systemImage: "3.circle")
             }
+            WidgetFadeSection()
             Section("How to Add a Widget") {
                 Label("Touch and hold the Home Screen, tap Edit, then Add Widget.", systemImage: "1.circle")
-                Label("Pick Second Brain → Today, To-Dos or Up Next, in any size.", systemImage: "2.circle")
+                Label("Pick Second Brain → Today, To-Dos, Up Next or Week, in any size.", systemImage: "2.circle")
                 Label("Touch and hold the widget, tap Edit Widget, and paste the code. Do it once; your other Second Brain widgets pick it up.", systemImage: "3.circle")
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Widgets & Share")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// How long other people's overdue to-dos stay on the widget before they fade into "N more".
+private struct WidgetFadeSection: View {
+    @Environment(AppModel.self) private var app
+    @State private var store: SettingsStore?
+
+    private static let choices = [0, 1, 2, 3, 5, 7, 14]
+
+    var body: some View {
+        Section {
+            if let store {
+                Picker("Fade others' overdue after", selection: Binding(
+                    get: { store.int("rules.fade_others_days") },
+                    set: { store.set("rules.fade_others_days", .number(Double($0))) })) {
+                    ForEach(Self.choices, id: \.self) { d in
+                        Text(d == 0 ? "Never" : d == 1 ? "1 day" : "\(d) days").tag(d)
+                    }
+                }
+                .accessibilityIdentifier("fade-others-days")
+            } else {
+                HStack { Text("Fade others' overdue after"); Spacer(); ProgressView() }
+            }
+        } header: {
+            Text("On the Widget")
+        } footer: {
+            Text("Overdue to-dos tied to someone else leave the widget after this long, so today's things get the room. They're still counted in “N more”, still on Today, and Wrap Up still asks about them. Your own to-dos never fade.")
+        }
+        .task {
+            if store == nil, let s = try? await app.api?.settings() { store = SettingsStore(s, app: app) }
+        }
     }
 }
 

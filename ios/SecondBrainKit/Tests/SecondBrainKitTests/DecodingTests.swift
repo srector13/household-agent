@@ -112,6 +112,15 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(old.shortTitle)
     }
 
+    func testWidgetFaded() throws {
+        let w: WidgetData = try fixture("widget-faded")
+        XCTAssertEqual(w.counts.faded, 1)
+        XCTAssertEqual(w.faded.first?.faded, true)
+        XCTAssertTrue(w.faded.first?.title.hasPrefix("Save big boxes") ?? false)
+        XCTAssertEqual(w.todoTotal, w.todos.count + 1)
+        XCTAssertFalse(w.todos.contains { $0.faded })
+    }
+
     func testWeekWidget() throws {
         let w: WeekWidgetData = try fixture("widget-week")
         XCTAssertEqual(w.days.count, 7)

@@ -6,6 +6,8 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Feature | iPhone | iPad | Widgets | Windows |
 |---|---|---|---|---|
 | Today timeline (events, reminders, now line, week strip) | ✅ | ✅ + inspector, 2 columns | ✅ Today, Up Next | ✅ |
+| Widget layout: one-line header with weather, "N more ›" in section headers, one-line to-dos, countdown | ➖ | ➖ | ✅ Today, To-Dos (all sizes incl. iPad XL) | ✅ tray panel ("N more ›") |
+| Others' overdue to-dos fade off the widget after N days (`rules.fade_others_days`) | ✅ setting (Widgets & Share) | ✅ setting | ✅ counted in "N more" | ✅ tray panel |
 | Week at a glance | week strip | week strip | ✅ Week (medium/large/XL) | week strip |
 | Tick off / move / snooze / edit / delete | ✅ sheet | ✅ inspector + Item menu | ✅ tick | ✅ |
 | Break It Down (steps) | ✅ | ✅ | ➖ | ✅ |

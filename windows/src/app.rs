@@ -848,6 +848,7 @@ fn fill_flyout(ctx: &Rc<Ctx>) {
     }
     f.set_note(ss(if up.next.is_none() && up.anytime.is_empty() { "Nothing else today." } else { "" }));
     f.set_later(model(up.later));
+    f.set_anytime_more(up.more as i32);
     f.set_anytime(model(up.anytime));
 }
 

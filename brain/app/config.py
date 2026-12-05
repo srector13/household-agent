@@ -167,6 +167,9 @@ class RulesConfig(BaseModel):
     waiting_list: str = Field("⏳ Waiting on", min_length=1)  # things other people owe me (a column per person)
     waiting_default_days: int = Field(3, ge=1, le=60)         # follow up after this long if no date was given
     breakdown: bool = True           # big/vague tasks get a tiny first step + a few steps in the notes
+    # Home Screen widget: overdue to-dos tied to someone else leave the widget after this many days
+    # overdue ("+N more" still counts them; Today and Wrap Up still show them). 0 = never.
+    fade_others_days: int = Field(3, ge=0, le=60)
     calendars: CalendarsConfig = Field(default_factory=CalendarsConfig)
 
     @model_validator(mode="before")

@@ -876,21 +876,30 @@ public struct WidgetData: Codable, Hashable, Sendable {
     public var next: TimelineEntry?
     public var schedule: [TimelineEntry]
     public var todos: [TimelineEntry]
+    /// Overdue to-dos tied to someone else that have faded off the widget (Today still shows them).
+    public var faded: [TimelineEntry] = []
     public var allDay: [TimelineEntry]
     public var counts: Counts
     /// Messages waiting for a yes or no.
     public var review: Int = 0
+    /// The header's "☀︎ 31°" (nil without a home location).
+    public var weather: WidgetWeather?
+
+    /// Every open to-do, faded ones included (the section header's count).
+    public var todoTotal: Int { todos.count + max(counts.faded, faded.count) }
 
     public struct Counts: Codable, Hashable, Sendable {
         public var schedule: Int
         public var todos: Int
         public var overdue: Int
         public var doneToday: Int
+        public var faded: Int = 0
 
-        enum CodingKeys: String, CodingKey { case schedule, todos, overdue, doneToday = "done_today" }
+        enum CodingKeys: String, CodingKey { case schedule, todos, overdue, doneToday = "done_today", faded }
 
-        public init(schedule: Int = 0, todos: Int = 0, overdue: Int = 0, doneToday: Int = 0) {
+        public init(schedule: Int = 0, todos: Int = 0, overdue: Int = 0, doneToday: Int = 0, faded: Int = 0) {
             self.schedule = schedule; self.todos = todos; self.overdue = overdue; self.doneToday = doneToday
+            self.faded = faded
         }
 
         public init(from decoder: Decoder) throws {
@@ -899,15 +908,20 @@ public struct WidgetData: Codable, Hashable, Sendable {
             todos = try c.lenient(.todos, 0)
             overdue = try c.lenient(.overdue, 0)
             doneToday = try c.lenient(.doneToday, 0)
+            faded = try c.lenient(.faded, 0)
         }
     }
 
-    enum CodingKeys: String, CodingKey { case now, date, next, schedule, todos, allDay = "all_day", counts, review }
+    enum CodingKeys: String, CodingKey {
+        case now, date, next, schedule, todos, faded, allDay = "all_day", counts, review, weather
+    }
 
     public init(now: String, date: String, next: TimelineEntry? = nil, schedule: [TimelineEntry] = [],
-                todos: [TimelineEntry] = [], allDay: [TimelineEntry] = [], counts: Counts = Counts()) {
+                todos: [TimelineEntry] = [], allDay: [TimelineEntry] = [], counts: Counts = Counts(),
+                faded: [TimelineEntry] = [], weather: WidgetWeather? = nil) {
         self.now = now; self.date = date; self.next = next; self.schedule = schedule
         self.todos = todos; self.allDay = allDay; self.counts = counts
+        self.faded = faded; self.weather = weather
     }
 
     public init(from decoder: Decoder) throws {
@@ -920,6 +934,34 @@ public struct WidgetData: Codable, Hashable, Sendable {
         allDay = try c.lenient(.allDay, [])
         counts = try c.lenient(.counts, Counts())
         review = try c.lenient(.review, 0)
+        faded = try c.lenient(.faded, [])
+        weather = try? c.decodeIfPresent(WidgetWeather.self, forKey: .weather)
+    }
+}
+
+/// Today's weather for the widget header: the temperature this hour, plus today's high/low and rain.
+public struct WidgetWeather: Codable, Hashable, Sendable {
+    public var temp: Int?
+    public var high: Int?
+    public var low: Int?
+    public var rainPct: Int
+    public var code: Int?
+    public var summary: String
+
+    enum CodingKeys: String, CodingKey { case temp, high, low, rainPct = "rain_pct", code, summary }
+
+    public init(temp: Int? = nil, high: Int? = nil, low: Int? = nil, rainPct: Int = 0, code: Int? = nil, summary: String = "") {
+        self.temp = temp; self.high = high; self.low = low; self.rainPct = rainPct; self.code = code; self.summary = summary
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        temp = try? c.decodeIfPresent(Int.self, forKey: .temp)
+        high = try? c.decodeIfPresent(Int.self, forKey: .high)
+        low = try? c.decodeIfPresent(Int.self, forKey: .low)
+        rainPct = (try? c.decodeIfPresent(Int.self, forKey: .rainPct)) ?? 0
+        code = try? c.decodeIfPresent(Int.self, forKey: .code)
+        summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
     }
 }
 
@@ -1078,11 +1120,13 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
     public var shortTitle: String?
     /// Outdoor events only: a heads-up like "70% rain at 5 PM", "28° at 7 AM" (nil = fine / not outdoors).
     public var weather: String?
+    /// Overdue and tied to someone else for a while: the widget leaves it out (counted in "N more").
+    public var faded: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case id, kind, title, at, start, end, due, dueTime = "due_time", allDay = "all_day", done, late, carried, past
         case ours, itemId = "item_id", appleId = "apple_id", color, calendar, location, category, person
-        case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title", weather
+        case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title", weather, faded
     }
 
     public init(id: String, kind: String, title: String, at: String? = nil, start: String? = nil, end: String? = nil,
@@ -1144,6 +1188,7 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
         sourceAt = try c.decodeIfPresent(String.self, forKey: .sourceAt)
         shortTitle = try c.decodeIfPresent(String.self, forKey: .shortTitle)
         weather = try c.decodeIfPresent(String.self, forKey: .weather)
+        faded = try c.lenient(.faded, false)
     }
 
     public var isEvent: Bool { kind == "event" }

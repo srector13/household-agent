@@ -301,3 +301,28 @@ def test_widget_has_schedule_and_undated_todos(client, llm):
     assert w["date"] == day(0) and "done_today" in w["counts"]
     assert w["review"] == 0
     save("widget", w)
+
+
+def test_widget_fades_others_overdue(client, llm):
+    snapshot(client)
+    llm.responder = lambda p: extraction(reminder("Save big boxes", due=day(1)), reminder("Bring the pans", due=day(1)),
+                                         reminder("Order the cake", due=day(1)))
+    post(client, event_id="imessage:fade", text="boxes, pans, cake", is_from_me=False)
+    run_mac(client)
+    db = client.app_state.db
+    by = {i["title"].split(" · ")[0]: i for i in items(client)}
+    db.execute("UPDATE items SET state=json_set(state, '$.due', ?) WHERE item_id=?", (day(-4), by["Save big boxes"]["item_id"]))
+    db.execute("UPDATE items SET state=json_set(state, '$.due', ?) WHERE item_id=?", (day(-1), by["Bring the pans"]["item_id"]))
+    db.execute("UPDATE items SET person=NULL, state=json_set(state, '$.due', ?) WHERE item_id=?",
+               (day(-6), by["Order the cake"]["item_id"]))   # your own: never fades
+    w = g(client, "/api/v1/widget")
+    shown = [e["title"].split(" · ")[0] for e in w["todos"]]
+    assert [e["title"].split(" · ")[0] for e in w["faded"]] == ["Save big boxes"]
+    assert "Bring the pans" in shown and "Order the cake" in shown and "Save big boxes" not in shown
+    assert w["counts"]["faded"] == 1 and w["counts"]["todos"] == len(w["todos"])
+    assert w["counts"]["overdue"] >= 3          # the faded one still counts as overdue
+    t = g(client, "/api/v1/timeline")           # Today keeps it, just flagged
+    assert any(e["title"].startswith("Save big boxes") and e["faded"] for e in t["entries"])
+    client.app_state.cfg.rules.fade_others_days = 0
+    assert g(client, "/api/v1/widget")["counts"]["faded"] == 0
+    save("widget-faded", w)

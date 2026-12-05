@@ -1,34 +1,34 @@
 {
-  "date": "2026-12-03",
-  "today": "2026-12-01",
-  "now": "2026-12-01T23:12:03.316310-06:00",
+  "date": "2026-12-07",
+  "today": "2026-12-05",
+  "now": "2026-12-05T09:33:50.570917-06:00",
   "week": [
     {
-      "date": "2026-11-29",
+      "date": "2026-12-06",
       "count": 0
     },
     {
-      "date": "2026-11-30",
-      "count": 0
-    },
-    {
-      "date": "2026-12-01",
-      "count": 0
-    },
-    {
-      "date": "2026-12-02",
-      "count": 0
-    },
-    {
-      "date": "2026-12-03",
+      "date": "2026-12-07",
       "count": 4
     },
     {
-      "date": "2026-12-04",
+      "date": "2026-12-08",
       "count": 0
     },
     {
-      "date": "2026-12-05",
+      "date": "2026-12-09",
+      "count": 0
+    },
+    {
+      "date": "2026-12-10",
+      "count": 0
+    },
+    {
+      "date": "2026-12-11",
+      "count": 0
+    },
+    {
+      "date": "2026-12-12",
       "count": 0
     }
   ],
@@ -39,9 +39,9 @@
       "id": "apple:E-dentist",
       "kind": "event",
       "title": "Dentist",
-      "at": "2026-12-03T09:00:00-06:00",
-      "start": "2026-12-03T09:00:00-06:00",
-      "end": "2026-12-03T10:00:00-06:00",
+      "at": "2026-12-07T09:00:00-06:00",
+      "start": "2026-12-07T09:00:00-06:00",
+      "end": "2026-12-07T10:00:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -60,15 +60,16 @@
       "origin_event_id": null,
       "source_at": null,
       "short_title": null,
-      "weather": null
+      "weather": null,
+      "faded": false
     },
     {
       "id": "apple:E-soccer",
       "kind": "event",
       "title": "Soccer practice",
-      "at": "2026-12-03T17:00:00-06:00",
-      "start": "2026-12-03T17:00:00-06:00",
-      "end": "2026-12-03T18:30:00-06:00",
+      "at": "2026-12-07T17:00:00-06:00",
+      "start": "2026-12-07T17:00:00-06:00",
+      "end": "2026-12-07T18:30:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -87,16 +88,17 @@
       "origin_event_id": null,
       "source_at": null,
       "short_title": null,
-      "weather": "80% rain at 5 PM"
+      "weather": "80% rain at 5 PM",
+      "faded": false
     },
     {
       "id": "apple:R-mail",
       "kind": "reminder",
       "title": "Mail the card",
-      "at": "2026-12-03T23:59:00-06:00",
+      "at": "2026-12-07T23:59:00-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-03",
+      "due": "2026-12-07",
       "due_time": null,
       "all_day": true,
       "done": false,
@@ -114,16 +116,17 @@
       "origin_event_id": null,
       "source_at": null,
       "short_title": null,
-      "weather": null
+      "weather": null,
+      "faded": false
     },
     {
       "id": "apple:R-mow",
       "kind": "reminder",
       "title": "Mow the lawn",
-      "at": "2026-12-03T23:59:00-06:00",
+      "at": "2026-12-07T23:59:00-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-03",
+      "due": "2026-12-07",
       "due_time": null,
       "all_day": true,
       "done": false,
@@ -141,19 +144,20 @@
       "origin_event_id": null,
       "source_at": null,
       "short_title": null,
-      "weather": null
+      "weather": null,
+      "faded": false
     }
   ],
   "weather_suggestions": [
     {
-      "id": "wx_ab28687df27e",
+      "id": "wx_fb2be0a16ab6",
       "item_id": null,
       "apple_id": "R-mow",
       "title": "Mow the lawn",
-      "due": "2026-12-03",
+      "due": "2026-12-07",
       "due_time": null,
-      "reason": "Rain 80% Thursday",
-      "suggest_due": "2026-12-02",
+      "reason": "Rain 80% Monday",
+      "suggest_due": "2026-12-06",
       "suggest_reason": "Tomorrow — dry, 61°"
     }
   ],

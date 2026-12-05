@@ -1,14 +1,25 @@
 {
-  "greeting": "Good evening",
-  "now": "2026-12-01T23:11:41.990565-06:00",
+  "greeting": "Good morning",
+  "now": "2026-12-05T09:33:51.205431-06:00",
   "done_today": 0,
   "problems": [
     "The Mac agent hasn't connected yet."
   ],
-  "next": null,
+  "next": {
+    "kind": "reminder",
+    "title": "Call the plumber",
+    "at": "2026-12-05T15:00:00-06:00",
+    "end": null,
+    "ongoing": false,
+    "in": "at 3:00 PM",
+    "where": "Household",
+    "event_id": "imessage:1",
+    "item_id": "itm_001a246d7179330de74dc",
+    "color": null
+  },
   "picks": [
     {
-      "item_id": "itm_001a2352a6a7243d78c81",
+      "item_id": "itm_001a246d7179330de74dc",
       "title": "Call the plumber",
       "why": "due today",
       "first_step": "Find the card",
@@ -20,7 +31,7 @@
   ],
   "picks_left": 1,
   "before_morning": false,
-  "evening": true,
+  "evening": false,
   "morning_time": "07:30",
   "attention": {
     "reviews": [
@@ -33,10 +44,10 @@
           "from_me": false,
           "text": "we should paint the fence sometime",
           "subject": null,
-          "received_at": "2026-12-01T23:11:41.961862-06:00",
+          "received_at": "2026-12-05T09:33:51.160910-06:00",
           "status": "needs_review",
           "status_label": "Needs review",
-          "reason": "Maybe paint the fence: due date 2026-11-29 is in the past",
+          "reason": "Maybe paint the fence: due date 2026-12-03 is in the past",
           "confidence": 0.95,
           "actions": [
             {
@@ -59,13 +70,13 @@
   "agenda": [
     {
       "title": "Send Wife the photos",
-      "when": "2026-12-02T23:59:00-06:00",
+      "when": "2026-12-06T23:59:00-06:00",
       "all_day": true,
       "kind": "reminder",
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2352a6a73148d1bb2",
+      "item_id": "itm_001a246d7179616651bc0",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -74,7 +85,7 @@
     },
     {
       "title": "Dentist",
-      "when": "2026-12-02T09:00:00-06:00",
+      "when": "2026-12-06T09:00:00-06:00",
       "all_day": false,
       "kind": "event",
       "where": "Home",
@@ -89,7 +100,7 @@
     },
     {
       "title": "Renew passport",
-      "when": "2026-12-03T23:59:00-06:00",
+      "when": "2026-12-07T23:59:00-06:00",
       "all_day": true,
       "kind": "reminder",
       "where": "Personal",
@@ -111,7 +122,7 @@
       "kind": "reminder",
       "category": "collection",
       "collection": "gift_ideas",
-      "at": "2026-12-02T05:11:41.960+00:00",
+      "at": "2026-12-05T15:33:51.159+00:00",
       "via": null,
       "event_id": "imessage:2"
     },
@@ -122,7 +133,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-12-02T05:11:41.957+00:00",
+      "at": "2026-12-05T15:33:51.154+00:00",
       "via": null,
       "event_id": "imessage:1"
     },
@@ -133,7 +144,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-12-02T05:11:41.954+00:00",
+      "at": "2026-12-05T15:33:51.150+00:00",
       "via": null,
       "event_id": "imessage:1"
     }

@@ -1876,6 +1876,8 @@ export component TrayFlyout inherits Window {
     in property <string> next-id;
     in property <[Entry]> later;
     in property <[Todo]> anytime;
+    // To-dos not shown: others' overdue ones that faded, plus any past the first five ("N more ›").
+    in property <int> anytime-more;
     in property <string> note;
     in property <string> hotkey: "Win+Shift+Space";
     callback next-done(string);
@@ -2020,10 +2022,23 @@ export component TrayFlyout inherits Window {
                             entry: r;
                             time-width: 60px;
                         }
-                        if root.anytime.length > 0: Caption {
-                            text: "ANYTIME";
+                        if root.anytime.length > 0 || root.anytime-more > 0: HorizontalLayout {
                             height: 28px;
-                            vertical-alignment: bottom;
+                            Caption {
+                                text: "ANYTIME";
+                                vertical-alignment: bottom;
+                                horizontal-stretch: 1;
+                            }
+                            if root.anytime-more > 0: Text {
+                                text: root.anytime-more + " more ›";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: more-touch.has-hover ? Theme.accent : Theme.sub;
+                                vertical-alignment: bottom;
+                                more-touch := TouchArea {
+                                    clicked => { root.open-app(); }
+                                }
+                            }
                         }
                         for t in root.anytime: HorizontalLayout {
                             spacing: 12px;
