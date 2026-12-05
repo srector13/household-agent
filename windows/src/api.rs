@@ -117,6 +117,7 @@ impl Api {
     pub fn timeline_path(day: Option<&str>) -> String {
         format!("/api/v1/timeline{}", query(&[("day", day)]))
     }
+    #[allow(dead_code)] // the pre-0.24 Lists; Lists v2 uses /lists
     pub fn items_path(tab: &str) -> String {
         format!("/api/v1/items{}", query(&[("tab", Some(tab))]))
     }
@@ -239,6 +240,61 @@ impl Api {
     pub async fn ask(&self, question: &str) -> Result<AskAnswer> {
         self.send(Method::POST, "/api/v1/ask", json!({"question": question})).await
     }
+    /// Ask about one person (brain 0.24): only their items, messages and profile.
+    pub async fn ask_about(&self, question: &str, person_key: &str) -> Result<AskAnswer> {
+        self.send(Method::POST, "/api/v1/ask", json!({"question": question, "person": person_key})).await
+    }
+
+    // ---- People v2 (brain 0.24) --------------------------------------------------------------
+    /// Keep in touch every `days` (None = off).
+    pub async fn set_cadence(&self, key: &str, days: Option<i64>) -> Result<()> {
+        let _: Value = self.send(Method::PUT, &format!("/api/v1/people/{}/cadence", seg(key)), json!({"days": days})).await?;
+        Ok(())
+    }
+    /// Make "Call/Text <name>" (due `due`, default today).
+    pub async fn checkin(&self, key: &str, due: Option<&str>, due_time: Option<&str>, how: &str) -> Result<()> {
+        let _: Value = self
+            .send(Method::POST, &format!("/api/v1/people/{}/checkin", seg(key)), json!({"due": due, "due_time": due_time, "how": how}))
+            .await?;
+        Ok(())
+    }
+
+    // ---- Lists v2 (brain 0.24) ---------------------------------------------------------------
+    pub fn smart_list_path(key: &str) -> String {
+        format!("/api/v1/lists/smart/{}", seg(key))
+    }
+    pub fn my_list_path(name: &str) -> String {
+        format!("/api/v1/lists/mine/{}", seg(name))
+    }
+    pub fn saved_path(key: &str) -> String {
+        format!("/api/v1/lists/saved/{}", seg(key))
+    }
+    pub async fn set_list_hidden(&self, name: &str, hidden: bool) -> Result<()> {
+        let _: Value = self.send(Method::PUT, &Self::my_list_path(name), json!({"hidden": hidden})).await?;
+        Ok(())
+    }
+    /// Add to one of your lists; `merged()` on the reply = it was already there and nothing was added.
+    pub async fn list_add(&self, name: &str, title: &str, force: bool) -> Result<ListAddReply> {
+        self.send(Method::POST, &format!("{}/items", Self::my_list_path(name)), json!({"title": title, "force": force})).await
+    }
+    pub async fn set_aisle(&self, name: &str, title: &str, aisle: &str) -> Result<()> {
+        let _: Value = self.send(Method::POST, &format!("{}/aisle", Self::my_list_path(name)), json!({"title": title, "aisle": aisle})).await?;
+        Ok(())
+    }
+    /// want | done | loved on a saved thing.
+    pub async fn saved_status(&self, item_id: &str, status: &str) -> Result<()> {
+        let _: Value = self.send(Method::POST, &format!("/api/v1/items/{}/saved_status", seg(item_id)), json!({"status": status})).await?;
+        Ok(())
+    }
+    /// A link preview picture, as raw bytes (saved cards).
+    pub async fn image_bytes(&self, url: &str) -> Result<Vec<u8>> {
+        let resp = self.http.get(url).send().await.map_err(|e| anyhow!(describe(&e)))?;
+        if !resp.status().is_success() {
+            return Err(anyhow!("picture: {}", resp.status().as_u16()));
+        }
+        Ok(resp.bytes().await.map_err(|e| anyhow!(describe(&e)))?.to_vec())
+    }
+
     pub async fn weather_suggestion(&self, id: &str, accept: bool) -> Result<()> {
         let _: Value = self
             .send(Method::POST, &format!("/api/v1/weather/suggestions/{}", seg(id)), json!({"action": if accept { "accept" } else { "dismiss" }}))
@@ -315,6 +371,10 @@ mod tests {
         assert_eq!(Api::timeline_path(None), "/api/v1/timeline");
         assert_eq!(Api::timeline_path(Some("2026-12-02")), "/api/v1/timeline?day=2026-12-02");
         assert_eq!(Api::items_path("todos"), "/api/v1/items?tab=todos");
+        assert_eq!(Api::my_list_path("⏳ Waiting on"), "/api/v1/lists/mine/%E2%8F%B3%20Waiting%20on");
+        assert_eq!(Api::my_list_path("Costco/Sam's"), "/api/v1/lists/mine/Costco%2FSam's");
+        assert_eq!(Api::smart_list_path("today"), "/api/v1/lists/smart/today");
+        assert_eq!(Api::saved_path("watch_read"), "/api/v1/lists/saved/watch_read");
     }
 
     #[test]

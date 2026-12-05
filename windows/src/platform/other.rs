@@ -20,6 +20,10 @@ impl Platform {
     }
 }
 
+pub fn open_web(_url: &str) -> anyhow::Result<()> {
+    Err(anyhow::anyhow!("opening links needs Windows"))
+}
+
 pub fn set_autostart(_on: bool) -> anyhow::Result<()> {
     Ok(())
 }

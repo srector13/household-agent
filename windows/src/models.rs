@@ -113,6 +113,11 @@ pub struct TimelineEntry {
     /// leaves it out and counts it in "N more", like the iPhone widget. Today still shows it.
     #[serde(deserialize_with = "nn")]
     pub faded: bool,
+    /// Lists v2 (brain 0.24): which Reminders list it's on, who it came from, its aisle on a shopping list.
+    pub list: Option<String>,
+    pub from_label: Option<String>,
+    pub from_at: Option<String>,
+    pub aisle: Option<String>,
 }
 
 impl TimelineEntry {
@@ -314,6 +319,7 @@ impl Item {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(dead_code)] // the pre-0.24 Lists (GET /items); Lists v2 uses /lists. Kept so the fixtures stay checked.
 pub struct PersonItems {
     #[serde(deserialize_with = "nn")]
     pub person: String,
@@ -323,6 +329,7 @@ pub struct PersonItems {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(dead_code)]
 pub struct ItemGroup {
     #[serde(deserialize_with = "nn")]
     pub key: String,
@@ -333,6 +340,7 @@ pub struct ItemGroup {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(dead_code)]
 pub struct ItemsPage {
     #[serde(deserialize_with = "nn")]
     pub tab: String,
@@ -375,6 +383,8 @@ pub struct PlanSuggestion {
     pub suggest_at: Option<String>,
     #[serde(deserialize_with = "nn")]
     pub suggest_label: String,
+    /// A keep-in-touch card (brain 0.24): accepting it makes "Call <name>" (POST /people/{key}/checkin).
+    pub checkin_key: Option<String>,
 }
 
 /// POST /api/items/{id}/breakdown → the tiny first step and the rest.
@@ -414,6 +424,58 @@ pub struct Person {
     pub facts: i64,
     #[serde(deserialize_with = "nn")]
     pub todos: i64,
+    // People v2 (brain 0.24)
+    pub relationship: Option<String>,
+    /// family | friends | school | providers | groups | other
+    pub section: Option<String>,
+    pub last_talked: Option<String>,
+    pub cadence_days: Option<i64>,
+    pub next_date: Option<PersonDate>,
+}
+
+/// A birthday, anniversary or other date; `on`/`days` = when it next comes round (None: a one-off that passed).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersonDate {
+    #[serde(deserialize_with = "nn")]
+    pub label: String,
+    #[serde(deserialize_with = "nn")]
+    pub date: String,
+    /// contacts | learned
+    #[serde(deserialize_with = "nn")]
+    pub source: String,
+    pub on: Option<String>,
+    pub days: Option<i64>,
+}
+
+/// Needs attention: `kind` reply | waiting | date | checkin, most urgent first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Attention {
+    #[serde(deserialize_with = "nn")]
+    pub kind: String,
+    #[serde(deserialize_with = "nn")]
+    pub key: String,
+    #[serde(deserialize_with = "nn")]
+    pub label: String,
+    pub photo: Option<String>,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
+    #[serde(deserialize_with = "nn")]
+    pub subtitle: String,
+    pub action: Option<String>,
+    pub on: Option<String>,
+    #[serde(deserialize_with = "nn")]
+    pub rank: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PeopleSection {
+    #[serde(deserialize_with = "nn")]
+    pub key: String,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -421,6 +483,58 @@ pub struct Person {
 pub struct PeopleList {
     #[serde(deserialize_with = "nn")]
     pub people: Vec<Person>,
+    #[serde(deserialize_with = "nn")]
+    pub attention: Vec<Attention>,
+    #[serde(deserialize_with = "nn")]
+    pub sections: Vec<PeopleSection>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OwesReply {
+    #[serde(deserialize_with = "nn")]
+    pub event_id: String,
+    #[serde(deserialize_with = "nn")]
+    pub text: String,
+    #[serde(deserialize_with = "nn")]
+    pub at: String,
+}
+
+/// Coming up with someone: `kind` date | event.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ComingUp {
+    #[serde(deserialize_with = "nn")]
+    pub kind: String,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
+    pub on: Option<String>,
+    pub days: Option<i64>,
+    pub detail: Option<String>,
+}
+
+/// One line of the person's timeline: `kind` message | sent | added | event | done.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersonMoment {
+    #[serde(deserialize_with = "nn")]
+    pub kind: String,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
+    #[serde(deserialize_with = "nn")]
+    pub at: String,
+    pub event_id: Option<String>,
+    pub item_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiftGiven {
+    #[serde(deserialize_with = "nn")]
+    pub item_id: String,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
+    pub at: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -469,6 +583,171 @@ pub struct PersonDetail {
     #[serde(deserialize_with = "nn")]
     pub messages: Vec<ChatMessage>,
     pub profile: Option<PersonProfile>,
+    // People v2 (brain 0.24)
+    pub owes_reply: Option<OwesReply>,
+    #[serde(deserialize_with = "nn")]
+    pub coming_up: Vec<ComingUp>,
+    #[serde(deserialize_with = "nn")]
+    pub dates: Vec<PersonDate>,
+    #[serde(deserialize_with = "nn")]
+    pub timeline: Vec<PersonMoment>,
+    #[serde(deserialize_with = "nn")]
+    pub gifts_given: Vec<GiftGiven>,
+}
+
+// ---- Lists v2 (brain 0.24) ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SmartList {
+    /// today | upcoming | waiting | someday
+    #[serde(deserialize_with = "nn")]
+    pub key: String,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
+    #[serde(deserialize_with = "nn")]
+    pub count: i64,
+}
+
+/// One of your Apple Reminders lists.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MyList {
+    #[serde(deserialize_with = "nn")]
+    pub name: String,
+    pub color: Option<String>,
+    #[serde(deserialize_with = "nn")]
+    pub count: i64,
+    #[serde(deserialize_with = "nn")]
+    pub from_messages: i64,
+    #[serde(deserialize_with = "nn")]
+    pub shopping: bool,
+    #[serde(deserialize_with = "nn")]
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedSummary {
+    #[serde(deserialize_with = "nn")]
+    pub key: String,
+    #[serde(deserialize_with = "nn")]
+    pub label: String,
+    #[serde(deserialize_with = "nn")]
+    pub count: i64,
+    #[serde(deserialize_with = "nn")]
+    pub preview: Vec<String>,
+}
+
+/// GET /api/v1/lists
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListsOverview {
+    #[serde(deserialize_with = "nn")]
+    pub smart: Vec<SmartList>,
+    #[serde(deserialize_with = "nn")]
+    pub mine: Vec<MyList>,
+    #[serde(deserialize_with = "nn")]
+    pub saved: Vec<SavedSummary>,
+}
+
+/// GET /api/v1/lists/smart/{key}
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SmartListPage {
+    #[serde(deserialize_with = "nn")]
+    pub key: String,
+    #[serde(deserialize_with = "nn")]
+    pub entries: Vec<TimelineEntry>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListSection {
+    /// The aisle on a shopping list; None for an ordinary list.
+    pub title: Option<String>,
+    #[serde(deserialize_with = "nn")]
+    pub entries: Vec<TimelineEntry>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CheckedItem {
+    #[serde(deserialize_with = "nn")]
+    pub item_id: String,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
+    pub at: Option<String>,
+}
+
+/// GET /api/v1/lists/mine/{name}
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListDetail {
+    #[serde(deserialize_with = "nn")]
+    pub name: String,
+    pub color: Option<String>,
+    #[serde(deserialize_with = "nn")]
+    pub shopping: bool,
+    #[serde(deserialize_with = "nn")]
+    pub count: i64,
+    #[serde(deserialize_with = "nn")]
+    pub hidden: bool,
+    #[serde(deserialize_with = "nn")]
+    pub sections: Vec<ListSection>,
+    #[serde(deserialize_with = "nn")]
+    pub checked: Vec<CheckedItem>,
+    #[serde(deserialize_with = "nn")]
+    pub aisles: Vec<String>,
+}
+
+/// POST /api/v1/lists/mine/{name}/items — `status` "merged" means it was already there (`existing`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListAddReply {
+    pub status: Option<String>,
+    pub existing: Option<TimelineEntry>,
+    pub aisle: Option<String>,
+}
+
+impl ListAddReply {
+    pub fn merged(&self) -> bool {
+        self.status.as_deref() == Some("merged")
+    }
+}
+
+/// A saved thing as a card: picture/site/title from the link, who sent it, Want / Done / Loved.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedCard {
+    #[serde(deserialize_with = "nn")]
+    pub item_id: String,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
+    pub url: Option<String>,
+    pub image: Option<String>,
+    pub site: Option<String>,
+    pub link_title: Option<String>,
+    pub who: Option<String>,
+    pub person: Option<String>,
+    pub quote: Option<String>,
+    pub at: Option<String>,
+    /// want | done | loved
+    #[serde(deserialize_with = "nn")]
+    pub status: String,
+    pub notes: Option<String>,
+}
+
+/// GET /api/v1/lists/saved/{key}
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedPage {
+    #[serde(deserialize_with = "nn")]
+    pub key: String,
+    #[serde(deserialize_with = "nn")]
+    pub label: String,
+    #[serde(deserialize_with = "nn")]
+    pub cards: Vec<SavedCard>,
 }
 
 // ---- Nightly learning: things learned wait for keep / ignore (brain 0.22) ---------------------------
@@ -724,6 +1003,50 @@ mod tests {
         assert!(plan.cards.iter().all(|c| c.entry.item_id.is_some() || c.entry.apple_id.is_some()));
         let it: Item = fixture("item_repeat");
         assert!(it.repeat_rule.is_some());
+    }
+
+    #[test]
+    fn decodes_people_v2() {
+        let p: PeopleList = fixture("people_v2");
+        assert!(!p.sections.is_empty() && p.sections[0].key == "family");
+        let a = p.attention.iter().find(|a| a.kind == "date").expect("a birthday in attention");
+        assert!(!a.key.is_empty() && !a.title.is_empty() && a.subtitle.contains("gift"));
+        let w = p.people.iter().find(|x| x.label == "Wife").unwrap();
+        assert_eq!(w.section.as_deref(), Some("family"));
+        let nd = w.next_date.as_ref().unwrap();
+        assert_eq!(nd.label, "Birthday");
+        assert_eq!(nd.days, Some(5));
+        let d: PersonDetail = fixture("person_v2");
+        assert!(d.dates.iter().any(|x| x.label == "Birthday" && x.source == "contacts"));
+        assert!(d.coming_up.iter().any(|c| c.kind == "date"));
+        assert!(!d.timeline.is_empty() && d.timeline.iter().all(|t| !t.kind.is_empty()));
+        // an older brain: none of the new fields
+        let old: PersonDetail = serde_json::from_str(r#"{"person": {"key": "k", "label": "Nick"}}"#).unwrap();
+        assert!(old.dates.is_empty() && old.owes_reply.is_none());
+        let old: PeopleList = serde_json::from_str(r#"{"people": []}"#).unwrap();
+        assert!(old.attention.is_empty() && old.sections.is_empty());
+    }
+
+    #[test]
+    fn decodes_lists_v2() {
+        let o: ListsOverview = fixture("lists_v2");
+        assert_eq!(o.smart.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), ["today", "upcoming", "waiting", "someday"]);
+        assert!(o.mine[0].shopping && o.mine[0].name == "Groceries");
+        assert!(o.saved.iter().any(|s| s.key == "gift_ideas"));
+        let d: ListDetail = fixture("list_detail");
+        assert!(d.shopping && !d.aisles.is_empty());
+        let produce = d.sections.iter().find(|s| s.title.as_deref() == Some("Produce")).unwrap();
+        assert_eq!(produce.entries[0].aisle.as_deref(), Some("Produce"));
+        assert_eq!(produce.entries[0].list.as_deref(), Some("Groceries"));
+        let s: SavedPage = fixture("saved_cards");
+        let c = &s.cards[0];
+        assert_eq!(c.status, "want");
+        assert_eq!(c.who.as_deref(), Some("Wife"));
+        assert!(c.image.as_deref().unwrap().starts_with("https://"));
+        let r: ListAddReply = serde_json::from_str(r#"{"ok": true, "status": "merged", "existing": {"id": "apple:R", "title": "Milk"}}"#).unwrap();
+        assert!(r.merged() && r.existing.unwrap().title == "Milk");
+        let plan: PlanCards = serde_json::from_str(r#"{"cards": [{"entry": {"id": "checkin:p1", "title": "Call Mom"}, "checkin_key": "p1"}]}"#).unwrap();
+        assert_eq!(plan.cards[0].checkin_key.as_deref(), Some("p1"));
     }
 
     #[test]

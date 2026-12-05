@@ -21,7 +21,7 @@ use crate::platform::{self, Platform, Signal, Toast};
 use crate::present;
 use crate::store::{self, Settings};
 use crate::{
-    CapturePalette, Chip, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanCardView, PlanNext, RemovedRow, ReviewCard,
+    AisleCard, AttnRow, CapturePalette, Chip, SavedCardView, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanCardView, PlanNext, RemovedRow, ReviewCard,
     ReviewNext, ReviewProp, SnoozeOpt, Step, Todo, TrayFlyout, WrapCardView,
 };
 
@@ -90,9 +90,21 @@ struct State {
     undo_label: Option<String>,
     people: Vec<Person>,
     person: Option<PersonDetail>,
-    todos: Option<ItemsPage>,
-    collections: Option<ItemsPage>,
+    /// People v2: needs attention (most urgent first) and the sections, in order.
+    attention: Vec<Attention>,
+    sections: Vec<PeopleSection>,
+    /// Lists v2: the overview, and what the selected list shows. `list_key` is smart:<key>, mine:<name> or saved:<key>.
+    lists: Option<ListsOverview>,
     list_key: String,
+    list_entries: Vec<TimelineEntry>,
+    list_detail: Option<ListDetail>,
+    saved: Option<SavedPage>,
+    /// Link pictures for saved cards: url → downloaded file (None = couldn't load).
+    saved_images: HashMap<String, Option<std::path::PathBuf>>,
+    /// The entry the aisle picker is for.
+    aisle_entry: Option<String>,
+    /// "Already on the list" → the banner's "Add anyway" adds (list, title) with force.
+    force_add: Option<(String, String)>,
     /// item id → done, for the check boxes on People and Lists.
     item_done: HashMap<String, bool>,
     detail: Option<Detail>,
@@ -639,7 +651,7 @@ fn remove_person(ctx: &Rc<Ctx>, key: &str) {
     run(async move { api.remove_person(&key).await }, |ctx, r| match r {
         Ok(reply) => {
             let label = reply.removed.map(|x| x.label).unwrap_or_else(|| ctx.main.get_p_label().to_string());
-            ctx.st.borrow_mut().undo_label = Some(label.clone());
+            { let mut st = ctx.st.borrow_mut(); st.undo_label = Some(label.clone()); st.force_add = None; }
             ctx.main.set_person_key(ss(""));
             load_people(ctx);
             load_removed(ctx);
@@ -679,7 +691,12 @@ fn load_people(ctx: &Rc<Ctx>) {
     let Some(api) = api(ctx) else { return };
     run(fetch::<PeopleList>(api, "/api/v1/people".into(), "people".into()), |ctx, r| match r {
         Ok((list, _)) => {
-            ctx.st.borrow_mut().people = list.people;
+            {
+                let mut st = ctx.st.borrow_mut();
+                st.people = list.people;
+                st.attention = list.attention;
+                st.sections = list.sections;
+            }
             show_people(ctx);
             let key = ctx.main.get_person_key().to_string();
             let first = ctx.st.borrow().people.first().map(|p| p.key.clone());
@@ -695,28 +712,127 @@ fn load_people(ctx: &Rc<Ctx>) {
     });
 }
 
+/// Lists v2: smart lists, your Reminders lists and saved things (GET /api/v1/lists), then the selected one.
 fn load_lists(ctx: &Rc<Ctx>) {
     let Some(api) = api(ctx) else { return };
-    let a = api.clone();
+    run(fetch::<ListsOverview>(api, "/api/v1/lists".into(), "lists-v2".into()), |ctx, r| match r {
+        Ok((o, _)) => {
+            {
+                let mut st = ctx.st.borrow_mut();
+                let key = st.list_key.clone();
+                if !present::list_key_exists(&o, &key) {
+                    st.list_key = present::default_list_key(&o);
+                }
+                st.lists = Some(o);
+            }
+            show_list_nav(ctx);
+            load_list(ctx);
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+/// The selected list's contents.
+fn load_list(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    let key = ctx.st.borrow().list_key.clone();
+    if let Some(k) = key.strip_prefix("smart:") {
+        let (path, k2) = (Api::smart_list_path(k), key.clone());
+        run(fetch::<SmartListPage>(api, path, format!("list-{key}")), move |ctx, r| match r {
+            Ok((p, _)) if ctx.st.borrow().list_key == k2 => {
+                {
+                    let mut st = ctx.st.borrow_mut();
+                    st.list_entries = p.entries;
+                    st.list_detail = None;
+                    st.saved = None;
+                }
+                show_list(ctx);
+            }
+            Ok(_) => {}
+            Err(e) => show_error(ctx, &e.to_string()),
+        });
+    } else if let Some(name) = key.strip_prefix("mine:") {
+        let (path, k2) = (Api::my_list_path(name), key.clone());
+        run(fetch::<ListDetail>(api, path, format!("list-{key}")), move |ctx, r| match r {
+            Ok((d, _)) if ctx.st.borrow().list_key == k2 => {
+                {
+                    let mut st = ctx.st.borrow_mut();
+                    st.list_entries = d.sections.iter().flat_map(|s| s.entries.iter().cloned()).collect();
+                    st.list_detail = Some(d);
+                    st.saved = None;
+                }
+                show_list(ctx);
+            }
+            Ok(_) => {}
+            Err(e) => show_error(ctx, &e.to_string()),
+        });
+    } else if let Some(k) = key.strip_prefix("saved:") {
+        let (path, k2) = (Api::saved_path(k), key.clone());
+        run(fetch::<SavedPage>(api, path, format!("list-{key}")), move |ctx, r| match r {
+            Ok((p, _)) if ctx.st.borrow().list_key == k2 => {
+                {
+                    let mut st = ctx.st.borrow_mut();
+                    st.list_entries.clear();
+                    st.list_detail = None;
+                    st.saved = Some(p);
+                }
+                show_list(ctx);
+                load_saved_images(ctx);
+            }
+            Ok(_) => {}
+            Err(e) => show_error(ctx, &e.to_string()),
+        });
+    }
+}
+
+/// Link pictures for the saved cards, downloaded once into the cache folder.
+fn load_saved_images(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    let want: Vec<String> = {
+        let st = ctx.st.borrow();
+        st.saved
+            .as_ref()
+            .map(|p| p.cards.iter().filter_map(|c| c.image.clone()).filter(|u| u.starts_with("https://") || u.starts_with("http://")).collect())
+            .unwrap_or_default()
+    };
+    let todo: Vec<String> = {
+        let st = ctx.st.borrow();
+        want.into_iter().filter(|u| !st.saved_images.contains_key(u)).take(12).collect()
+    };
+    if todo.is_empty() {
+        return;
+    }
+    for u in &todo {
+        ctx.st.borrow_mut().saved_images.insert(u.clone(), None);
+    }
     run(
         async move {
-            let todos = fetch::<ItemsPage>(a.clone(), Api::items_path("todos"), "lists-todos".into()).await;
-            let cols = fetch::<ItemsPage>(a, Api::items_path("collections"), "lists-collections".into()).await;
-            (todos, cols)
-        },
-        |ctx, (todos, cols)| {
-            match (todos, cols) {
-                (Ok((t, _)), Ok((c, _))) => {
-                    let mut st = ctx.st.borrow_mut();
-                    st.todos = Some(t);
-                    st.collections = Some(c);
-                    if st.list_key.is_empty() {
-                        st.list_key = "all".into();
-                    }
-                }
-                (Err(e), _) | (_, Err(e)) => show_error(ctx, &e.to_string()),
+            let mut out = vec![];
+            for u in todo {
+                let path = store::cache_dir().map(|d| d.join("pictures").join(present::picture_file(&u)));
+                let ok = match &path {
+                    Some(p) if p.exists() => true,
+                    Some(p) => match api.image_bytes(&u).await {
+                        Ok(b) if b.len() < 4_000_000 => {
+                            let _ = std::fs::create_dir_all(p.parent().unwrap_or(p));
+                            std::fs::write(p, b).is_ok()
+                        }
+                        _ => false,
+                    },
+                    None => false,
+                };
+                out.push((u, if ok { path } else { None }));
             }
-            show_lists(ctx);
+            out
+        },
+        |ctx, got| {
+            {
+                let mut st = ctx.st.borrow_mut();
+                for (u, p) in got {
+                    st.saved_images.insert(u, p);
+                }
+            }
+            show_list(ctx);
         },
     );
 }
@@ -931,21 +1047,33 @@ fn review_decide(ctx: &Rc<Ctx>, event_id: &str, add: bool) {
     );
 }
 
+/// Needs attention on top, then everyone grouped by section (Family, Friends, …) — older brains: one list.
 fn show_people(ctx: &Rc<Ctx>) {
     let st = ctx.st.borrow();
-    let rows = st
-        .people
-        .iter()
-        .filter(|p| !p.group)
-        .map(|p| PersonRow {
+    let now = Local::now().naive_local();
+    let rows = present::people_rows(&st.people, &st.sections)
+        .into_iter()
+        .map(|(p, header)| PersonRow {
             key: ss(p.key.clone()),
             label: ss(p.label.clone()),
-            sub: ss(present::person_sub(p, None)),
+            sub: ss(present::person_line(p, now)),
             initial: ss(present::initial(&p.label)),
             tint: present::tint(&p.label),
+            header: ss(header),
+        })
+        .collect();
+    let attention = st
+        .attention
+        .iter()
+        .map(|a| AttnRow {
+            key: ss(a.key.clone()),
+            title: ss(a.title.clone()),
+            sub: ss(a.subtitle.clone()),
+            red: a.kind == "reply" || a.kind == "waiting",
         })
         .collect();
     ctx.main.set_people(model(rows));
+    ctx.main.set_attention(model(attention));
 }
 
 fn todo_of(it: &Item, today: &str) -> Todo {
@@ -962,6 +1090,10 @@ fn today_str(st: &State) -> String {
 }
 
 fn select_person(ctx: &Rc<Ctx>, key: &str) {
+    if ctx.main.get_person_key().as_str() != key {
+        ctx.main.set_p_ask_answer(ss(""));
+        ctx.main.set_p_ask_busy(false);
+    }
     ctx.main.set_person_key(ss(key));
     let Some(api) = api(ctx) else { return };
     let k = key.to_string();
@@ -984,6 +1116,11 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
                 && let Some(c) = d.person.contact_name.as_deref().filter(|c| *c != d.person.label) {
                     sub.push(c.to_string());
                 }
+            let now = Local::now().naive_local();
+            let listed = ctx.st.borrow().people.iter().find(|p| p.key == k).cloned();
+            if let Some(t) = listed.as_ref().and_then(|p| p.last_talked.as_deref()).and_then(present::local) {
+                sub.push(format!("last talked {}", present::ago(t, now)));
+            }
             let open: Vec<Item> = d.todos.iter().chain(d.promises.iter()).chain(d.waiting.iter()).filter(|i| i.is_open()).cloned().collect();
             {
                 let mut st = ctx.st.borrow_mut();
@@ -1030,62 +1167,332 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
                     })
                     .collect(),
             ));
+            // People v2: owed reply, coming up, dates, gifts given, timeline, keep in touch
+            m.set_p_owes(ss(d.owes_reply.as_ref().map(|o| format!("“{}”", o.text.chars().take(140).collect::<String>())).unwrap_or_default()));
+            m.set_p_coming(model(d.coming_up.iter().map(present::coming_row).collect()));
+            m.set_p_dates(model(d.dates.iter().map(present::date_row).collect()));
+            m.set_p_given(model(
+                d.gifts_given
+                    .iter()
+                    .map(|g| Todo {
+                        id: ss(g.item_id.clone()),
+                        title: ss(g.title.clone()),
+                        sub: ss(g.at.as_deref().and_then(present::local).map(|t| format!("given {}", t.format("%Y"))).unwrap_or_else(|| "given".into())),
+                        done: true,
+                    })
+                    .collect(),
+            ));
+            m.set_p_timeline(model(d.timeline.iter().map(|t| present::moment_row(t, now)).collect()));
+            m.set_p_cadence(present::cadence_index(listed.and_then(|p| p.cadence_days)));
             ctx.st.borrow_mut().person = Some(d);
         }
         Err(e) => show_error(ctx, &e.to_string()),
     });
 }
 
-fn show_lists(ctx: &Rc<Ctx>) {
-    let st = ctx.st.borrow();
-    let today = today_str(&st);
-    let open: Vec<&Item> = st.todos.as_ref().map(|p| p.items.iter().filter(|i| i.status != "proposed" && i.is_open()).collect()).unwrap_or_default();
-    let mut lists = vec![
-        ListRow { key: ss("scheduled"), label: ss("Scheduled"), count: open.iter().filter(|i| i.due.is_some() || i.start.is_some()).count() as i32 },
-        ListRow { key: ss("all"), label: ss("All to-dos"), count: open.len() as i32 },
-        ListRow { key: ss("waiting"), label: ss("Waiting on"), count: open.iter().filter(|i| i.category.as_deref() == Some("waiting")).count() as i32 },
-    ];
-    if let Some(c) = &st.collections {
-        for g in &c.groups {
-            let n: usize = g.people.iter().map(|p| p.items.len()).sum();
-            lists.push(ListRow { key: ss(format!("col:{}", g.key)), label: ss(g.label.clone().unwrap_or_else(|| g.key.clone())), count: n as i32 });
+/// Keep in touch every N days (Off / week / 2 weeks / month / 3 months).
+fn set_cadence(ctx: &Rc<Ctx>, index: i32) {
+    let Some(api) = api(ctx) else { return };
+    let key = ctx.main.get_person_key().to_string();
+    let days = present::cadence_days(index);
+    run(async move { api.set_cadence(&key, days).await }, move |ctx, r| match r {
+        Ok(()) => {
+            let label = ctx.main.get_p_label().to_string();
+            show_note(ctx, &match days {
+                Some(d) => format!("You'll be reminded to check in with {label} every {d} days."),
+                None => format!("Keep in touch is off for {label}."),
+            });
+            load_people(ctx);
         }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+/// "Call Sarah" for today, tied to them.
+fn checkin(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    let key = ctx.main.get_person_key().to_string();
+    let label = ctx.main.get_p_label().to_string();
+    run(async move { api.checkin(&key, None, None, "call").await }, move |ctx, r| match r {
+        Ok(()) => {
+            show_note(ctx, &format!("Added “Call {label}” for today."));
+            after_change(ctx, None);
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+/// Ask about the person on screen: answers only from their items, messages and profile.
+fn ask_person(ctx: &Rc<Ctx>, q: String) {
+    let Some(api) = api(ctx) else { return };
+    if q.trim().is_empty() {
+        return;
     }
-    let key = st.list_key.clone();
-    let (title, items): (String, Vec<Todo>) = match key.as_str() {
-        "scheduled" => ("Scheduled".into(), open.iter().filter(|i| i.due.is_some() || i.start.is_some()).map(|i| todo_of(i, &today)).collect()),
-        "waiting" => ("Waiting on".into(), open.iter().filter(|i| i.category.as_deref() == Some("waiting")).map(|i| todo_of(i, &today)).collect()),
-        k if k.starts_with("col:") => {
-            let gk = &k[4..];
-            let g = st.collections.as_ref().and_then(|c| c.groups.iter().find(|g| g.key == gk));
-            let label = g.and_then(|g| g.label.clone()).unwrap_or_else(|| gk.to_string());
-            let items = g
-                .map(|g| {
-                    g.people
-                        .iter()
-                        .flat_map(|p| p.items.iter().map(move |i| (p.person.clone(), i)))
-                        .map(|(who, i)| Todo { id: ss(i.id.clone()), title: ss(i.title.clone()), sub: ss(who), done: i.is_done() })
-                        .collect()
-                })
-                .unwrap_or_default();
-            (label, items)
+    let key = ctx.main.get_person_key().to_string();
+    ctx.main.set_p_ask_busy(true);
+    ctx.main.set_p_ask_answer(ss(""));
+    let k2 = key.clone();
+    run(async move { api.ask_about(&q, &key).await }, move |ctx, r| {
+        if ctx.main.get_person_key().as_str() != k2 {
+            return;
         }
-        _ => ("All to-dos".into(), open.iter().map(|i| todo_of(i, &today)).collect()),
-    };
-    let sub = format!("{} {}", items.len(), if items.len() == 1 { "thing" } else { "things" });
-    drop(st);
+        ctx.main.set_p_ask_busy(false);
+        ctx.main.set_p_ask_answer(ss(match r {
+            Ok(a) if !a.answer.is_empty() => a.answer,
+            Ok(_) => "I couldn't find anything about that.".to_string(),
+            Err(e) => e.to_string(),
+        }));
+    });
+}
+
+/// The Lists column: SMART, YOUR LISTS (hidden ones last, faded), SAVED.
+fn show_list_nav(ctx: &Rc<Ctx>) {
+    let st = ctx.st.borrow();
+    let Some(o) = &st.lists else { return };
+    let rows = present::list_nav(o)
+        .into_iter()
+        .map(|n| ListRow {
+            key: ss(n.key),
+            label: ss(n.label),
+            count: n.count as i32,
+            header: ss(n.header),
+            dim: n.dim,
+            tint: n.tint,
+        })
+        .collect();
+    ctx.main.set_lists(model(rows));
+    ctx.main.set_list_key(ss(st.list_key.clone()));
+}
+
+fn entry_todo(e: &TimelineEntry, today: &str) -> Todo {
+    Todo { id: ss(e.id.clone()), title: ss(e.title.clone()), sub: ss(present::list_entry_sub(e, today)), done: e.done }
+}
+
+/// The selected list: a smart list as one card, one of yours as aisle cards + Checked, saved things as cards.
+fn show_list(ctx: &Rc<Ctx>) {
+    let st = ctx.st.borrow();
+    let m = &ctx.main;
+    let today = today_str(&st);
+    let key = st.list_key.clone();
+    m.set_list_key(ss(key.clone()));
+    let overview = st.lists.clone().unwrap_or_default();
+    if let Some(k) = key.strip_prefix("smart:") {
+        let title = overview.smart.iter().find(|s| s.key == k).map(|s| s.title.clone()).unwrap_or_else(|| k.to_string());
+        m.set_list_mode(ss("smart"));
+        m.set_list_title(ss(title));
+        m.set_list_sub(ss(present::things(st.list_entries.len())));
+        m.set_list_items(model(st.list_entries.iter().map(|e| entry_todo(e, &today)).collect()));
+    } else if key.starts_with("mine:") {
+        let Some(d) = &st.list_detail else { return };
+        let mut sub = vec![present::things(d.count as usize)];
+        let from = overview.mine.iter().find(|x| x.name == d.name).map(|x| x.from_messages).unwrap_or(0);
+        if from > 0 {
+            sub.push(format!("{from} from messages"));
+        }
+        m.set_list_mode(ss("mine"));
+        m.set_list_title(ss(d.name.clone()));
+        m.set_list_sub(ss(sub.join(" · ")));
+        m.set_list_tint(present::hex_color(d.color.as_deref()).unwrap_or(present::ACCENT));
+        m.set_list_hidden(d.hidden);
+        m.set_list_shopping(d.shopping);
+        let cards: Vec<(AisleCard, usize)> = d
+            .sections
+            .iter()
+            .filter(|s| !s.entries.is_empty())
+            .map(|s| {
+                (
+                    AisleCard {
+                        title: ss(s.title.clone().unwrap_or_default()),
+                        items: model(s.entries.iter().map(|e| entry_todo(e, &today)).collect()),
+                    },
+                    s.entries.len(),
+                )
+            })
+            .collect();
+        let (left, right) = present::two_columns(&cards);
+        m.set_aisles_left(model(left));
+        m.set_aisles_right(model(right));
+        m.set_list_checked(model(
+            d.checked.iter().map(|c| Todo { id: ss(c.item_id.clone()), title: ss(c.title.clone()), sub: ss(""), done: true }).collect(),
+        ));
+        m.set_aisle_names(model(d.aisles.iter().cloned().map(ss).collect()));
+    } else if key.starts_with("saved:") {
+        let Some(p) = &st.saved else { return };
+        m.set_list_mode(ss("saved"));
+        m.set_list_title(ss(p.label.clone()));
+        m.set_list_sub(ss(present::things(p.cards.len())));
+        let cards = p
+            .cards
+            .iter()
+            .map(|c| {
+                let pic = c
+                    .image
+                    .as_ref()
+                    .and_then(|u| st.saved_images.get(u).cloned().flatten())
+                    .and_then(|path| slint::Image::load_from_path(&path).ok());
+                SavedCardView {
+                    id: ss(c.item_id.clone()),
+                    title: ss(c.title.clone()),
+                    site: ss(c.site.clone().unwrap_or_default()),
+                    who: ss(c.who.clone().unwrap_or_default()),
+                    quote: ss(c.quote.clone().unwrap_or_default()),
+                    status: ss(if c.status.is_empty() { "want".to_string() } else { c.status.clone() }),
+                    has_link: c.url.as_deref().is_some_and(present::is_web_link),
+                    has_image: pic.is_some(),
+                    image: pic.unwrap_or_default(),
+                }
+            })
+            .collect();
+        m.set_saved_cards(model(cards));
+    }
+}
+
+fn select_list(ctx: &Rc<Ctx>, key: &str) {
     {
         let mut st = ctx.st.borrow_mut();
-        for t in &items {
-            st.item_done.insert(t.id.to_string(), t.done);
+        st.list_key = key.to_string();
+        st.list_entries.clear();
+        st.list_detail = None;
+        st.saved = None;
+    }
+    ctx.main.set_list_key(ss(key));
+    ctx.main.set_list_items(model(vec![]));
+    ctx.main.set_aisles_left(model(vec![]));
+    ctx.main.set_aisles_right(model(vec![]));
+    ctx.main.set_list_checked(model(vec![]));
+    ctx.main.set_saved_cards(model(vec![]));
+    load_list(ctx);
+}
+
+/// The name of the Reminders list on screen (None for smart lists and saved things).
+fn current_list_name(ctx: &Rc<Ctx>) -> Option<String> {
+    ctx.st.borrow().list_key.strip_prefix("mine:").map(str::to_string)
+}
+
+/// Tick off an entry on a list (Second Brain's to-do or one of your own reminders).
+fn toggle_entry(ctx: &Rc<Ctx>, id: &str) {
+    let Some(api) = api(ctx) else { return };
+    let Some(e) = ctx.st.borrow().list_entries.iter().find(|e| e.id == id).cloned() else { return };
+    let done = !e.done;
+    run(
+        async move {
+            match (&e.item_id, &e.apple_id) {
+                (Some(i), _) => api.set_done(i, done).await.map(|_| ()),
+                (None, Some(a)) => api.apple_done(a, done).await.map(|_| ()),
+                _ => Err(anyhow::anyhow!("This one can't be ticked off from here.")),
+            }
+        },
+        |ctx, r| match r {
+            Ok(()) => {
+                load_lists(ctx);
+                refresh_today(ctx);
+            }
+            Err(e) => show_error(ctx, &e.to_string()),
+        },
+    );
+}
+
+fn open_list_entry(ctx: &Rc<Ctx>, id: &str) {
+    let item = ctx.st.borrow().list_entries.iter().find(|e| e.id == id).and_then(|e| e.item_id.clone());
+    if let Some(i) = item {
+        open_item(ctx, &i);
+    }
+}
+
+/// Add to the list on screen: one of yours goes straight there (no duplicates); a smart list goes through capture.
+fn add_to_list(ctx: &Rc<Ctx>, text: String, force: bool) {
+    let Some(name) = current_list_name(ctx) else {
+        capture(ctx, text, |ctx, r| match r {
+            Ok(_) => {
+                show_note(ctx, "Added — your brain is filing it.");
+                load_lists(ctx);
+            }
+            Err(e) => show_error(ctx, &e.to_string()),
+        });
+        return;
+    };
+    let Some(api) = api(ctx) else { return };
+    let (n2, t2) = (name.clone(), text.clone());
+    run(async move { api.list_add(&n2, &t2, force).await }, move |ctx, r| match r {
+        Ok(rep) if rep.merged() => {
+            let have = rep.existing.map(|e| e.title).unwrap_or_else(|| text.clone());
+            {
+                let mut st = ctx.st.borrow_mut();
+                st.force_add = Some((name.clone(), text.clone()));
+                st.undo_label = None;
+            }
+            show_note_action(ctx, &format!("Already on the list: {have}"), "Add anyway");
+        }
+        Ok(rep) => {
+            show_note(ctx, &match rep.aisle {
+                Some(a) => format!("Added {text} · {a}"),
+                None => format!("Added {text} to {name}"),
+            });
+            load_lists(ctx);
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+fn toggle_list_hidden(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    let Some(name) = current_list_name(ctx) else { return };
+    let hidden = !ctx.main.get_list_hidden();
+    run(async move { api.set_list_hidden(&name, hidden).await }, |ctx, r| match r {
+        Ok(()) => load_lists(ctx),
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+fn pick_aisle(ctx: &Rc<Ctx>, id: &str) {
+    let Some(e) = ctx.st.borrow().list_entries.iter().find(|e| e.id == id).cloned() else { return };
+    ctx.st.borrow_mut().aisle_entry = Some(e.id.clone());
+    ctx.main.set_aisle_pick_title(ss(e.title));
+    ctx.main.set_aisle_pick_open(true);
+}
+
+/// Move the picked item to an aisle; the brain remembers it for that item from now on.
+fn set_aisle(ctx: &Rc<Ctx>, aisle: &str) {
+    ctx.main.set_aisle_pick_open(false);
+    let Some(api) = api(ctx) else { return };
+    let Some(name) = current_list_name(ctx) else { return };
+    let id = ctx.st.borrow_mut().aisle_entry.take();
+    let Some(e) = id.and_then(|i| ctx.st.borrow().list_entries.iter().find(|e| e.id == i).cloned()) else { return };
+    let aisle = aisle.to_string();
+    run(async move { api.set_aisle(&name, &e.title, &aisle).await }, |ctx, r| match r {
+        Ok(()) => load_list(ctx),
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+/// Want / Done / Loved on a saved card (shown right away, then saved).
+fn saved_status(ctx: &Rc<Ctx>, id: &str, status: &str) {
+    let Some(api) = api(ctx) else { return };
+    {
+        let mut st = ctx.st.borrow_mut();
+        if let Some(c) = st.saved.as_mut().and_then(|p| p.cards.iter_mut().find(|c| c.item_id == id)) {
+            c.status = status.to_string();
         }
     }
-    ctx.main.set_lists(model(lists));
-    ctx.main.set_list_key(ss(key));
-    ctx.main.set_list_title(ss(title));
-    ctx.main.set_list_sub(ss(sub));
-    ctx.main.set_list_items(model(items));
+    show_list(ctx);
+    let (id, status) = (id.to_string(), status.to_string());
+    run(async move { api.saved_status(&id, &status).await }, |ctx, r| {
+        if let Err(e) = r {
+            show_error(ctx, &e.to_string());
+            load_list(ctx);
+        }
+    });
 }
+
+fn open_link(ctx: &Rc<Ctx>, id: &str) {
+    let url = ctx.st.borrow().saved.as_ref().and_then(|p| p.cards.iter().find(|c| c.item_id == id)).and_then(|c| c.url.clone());
+    if let Some(u) = url.filter(|u| present::is_web_link(u))
+        && let Err(e) = platform::open_web(&u)
+    {
+        show_error(ctx, &format!("Couldn't open the link: {e}"));
+    }
+}
+
 
 fn fill_flyout(ctx: &Rc<Ctx>) {
     let st = ctx.st.borrow();
@@ -1793,6 +2200,14 @@ fn wire_main(ctx: &Rc<Ctx>) {
     m.on_banner_act(|| {
         with_ctx(|ctx| {
             ctx.main.set_banner_action(ss(""));
+            let force = ctx.st.borrow_mut().force_add.take();
+            if let Some((list, title)) = force {
+                // "Already on the list" → Add anyway (only while that list is still on screen)
+                if current_list_name(ctx).as_deref() == Some(list.as_str()) {
+                    add_to_list(ctx, title, true);
+                }
+                return;
+            }
             let label = ctx.st.borrow_mut().undo_label.take();
             if let Some(l) = label {
                 restore_person(ctx, &l);
@@ -1830,26 +2245,20 @@ fn wire_main(ctx: &Rc<Ctx>) {
     m.on_select_person(|k| with_ctx(|ctx| select_person(ctx, &k)));
     m.on_toggle_item(|id| with_ctx(|ctx| toggle_item(ctx, &id)));
     m.on_open_item(|id| with_ctx(|ctx| open_item(ctx, &id)));
-    m.on_select_list(|k| {
-        with_ctx(|ctx| {
-            ctx.st.borrow_mut().list_key = k.to_string();
-            show_lists(ctx);
-        })
-    });
-    m.on_add_to_list(|text| {
-        with_ctx(|ctx| {
-            let title = ctx.main.get_list_title().to_string();
-            let key = ctx.st.borrow().list_key.clone();
-            let msg = if key.starts_with("col:") { format!("Save to {title}: {text}") } else { text.to_string() };
-            capture(ctx, msg, |ctx, r| match r {
-                Ok(_) => {
-                    show_note(ctx, "Added — your brain is filing it.");
-                    load_lists(ctx);
-                }
-                Err(e) => show_error(ctx, &e.to_string()),
-            })
-        })
-    });
+    m.on_select_list(|k| with_ctx(|ctx| select_list(ctx, &k)));
+    m.on_add_to_list(|text| with_ctx(|ctx| add_to_list(ctx, text.trim().to_string(), false)));
+    m.on_readd(|title| with_ctx(|ctx| add_to_list(ctx, title.to_string(), false)));
+    m.on_toggle_entry(|id| with_ctx(|ctx| toggle_entry(ctx, &id)));
+    m.on_open_list_entry(|id| with_ctx(|ctx| open_list_entry(ctx, &id)));
+    m.on_toggle_list_hidden(|| with_ctx(toggle_list_hidden));
+    m.on_pick_aisle(|id| with_ctx(|ctx| pick_aisle(ctx, &id)));
+    m.on_set_aisle(|a| with_ctx(|ctx| set_aisle(ctx, &a)));
+    m.on_saved_status(|id, s| with_ctx(|ctx| saved_status(ctx, &id, &s)));
+    m.on_open_link(|id| with_ctx(|ctx| open_link(ctx, &id)));
+    // People v2
+    m.on_set_cadence(|i| with_ctx(|ctx| set_cadence(ctx, i)));
+    m.on_checkin(|| with_ctx(checkin));
+    m.on_ask_person(|q| with_ctx(|ctx| ask_person(ctx, q.to_string())));
     m.on_ask(|q| with_ctx(|ctx| ask(ctx, q.to_string())));
 
     // Settings
@@ -2136,9 +2545,14 @@ fn plan_schedule(ctx: &Rc<Ctx>, c: PlanSuggestion, day: String, time: Option<Str
         st.plan_busy = true;
     }
     let e = c.entry.clone();
+    let checkin = c.checkin_key.clone();
     let (d2, t2) = (day.clone(), time.clone());
     run(
         async move {
+            // a keep-in-touch card makes "Call <name>" at that time instead of moving anything
+            if let Some(k) = checkin {
+                return api.checkin(&k, Some(&d2), t2.as_deref(), "call").await;
+            }
             match (&e.item_id, &e.apple_id) {
                 (Some(i), _) => api.reschedule(i, Some(&d2), t2.as_deref()).await.map(|_| ()),
                 (None, Some(a)) => api.apple_move(a, &d2, t2.as_deref()).await.map(|_| ()),

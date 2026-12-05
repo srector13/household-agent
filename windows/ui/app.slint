@@ -13,12 +13,46 @@ export struct PersonRow {
     sub: string,
     initial: string,
     tint: color,
+    // the section title ("FAMILY") shown above the first person of a section
+    header: string,
+}
+
+/// People → Needs attention: one line ("Sarah asked you something · 2h").
+export struct AttnRow {
+    key: string,
+    title: string,
+    sub: string,
+    red: bool,
 }
 
 export struct ListRow {
     key: string,
     label: string,
     count: int,
+    // SMART / YOUR LISTS / SAVED above the first row of a group
+    header: string,
+    // a hidden list (shown last, faded)
+    dim: bool,
+    tint: color,
+}
+
+/// A shopping list's aisle (or a whole ordinary list) as a card.
+export struct AisleCard {
+    title: string,
+    items: [Todo],
+}
+
+/// A saved thing (a show, a place, a gift) as a card.
+export struct SavedCardView {
+    id: string,
+    title: string,
+    site: string,
+    who: string,
+    quote: string,
+    status: string,   // want | done | loved
+    has-link: bool,
+    has-image: bool,
+    image: image,
 }
 
 /// One proposal on the Review → Messages card ("Add this?").
@@ -539,6 +573,20 @@ export component MainWindow inherits Window {
     callback select-person(string);
     callback toggle-item(string);
     callback open-item(string);
+    // People v2: needs attention, overview / timeline / about, keep in touch, ask about them
+    in property <[AttnRow]> attention;
+    in-out property <string> p-tab: "overview";
+    in property <string> p-owes;
+    in property <[Todo]> p-coming;
+    in property <[Todo]> p-dates;
+    in property <[Todo]> p-given;
+    in property <[Todo]> p-timeline;
+    in-out property <int> p-cadence;
+    in property <string> p-ask-answer;
+    in property <bool> p-ask-busy;
+    callback set-cadence(int);
+    callback checkin();
+    callback ask-person(string);
 
     // Lists
     in property <[ListRow]> lists;
@@ -548,6 +596,26 @@ export component MainWindow inherits Window {
     in property <[Todo]> list-items;
     callback select-list(string);
     callback add-to-list(string);
+    // Lists v2: smart | mine | saved
+    in property <string> list-mode: "smart";
+    in property <color> list-tint;
+    in property <bool> list-hidden;
+    in property <bool> list-shopping;
+    in property <[AisleCard]> aisles-left;
+    in property <[AisleCard]> aisles-right;
+    in property <[Todo]> list-checked;
+    in property <[SavedCardView]> saved-cards;
+    in property <[string]> aisle-names;
+    in-out property <bool> aisle-pick-open;
+    in property <string> aisle-pick-title;
+    callback toggle-entry(string);
+    callback open-list-entry(string);
+    callback readd(string);
+    callback toggle-list-hidden();
+    callback pick-aisle(string);   // entry id: opens the aisle picker
+    callback set-aisle(string);    // the aisle chosen
+    callback saved-status(string, string);
+    callback open-link(string);
 
     // Review: messages your brain wasn't sure about, and things it learned at night (keep / ignore)
     in property <[ReviewCard]> reviews;
@@ -1145,7 +1213,58 @@ export component MainWindow inherits Window {
                                         padding-right: 8px;
                                         spacing: 2px;
                                         alignment: start;
-                                        for p in root.people: Rectangle {
+                                        if root.attention.length > 0: Rectangle {
+                                            border-radius: 6px;
+                                            background: Theme.orange-bg;
+                                            border-width: 1px;
+                                            border-color: Theme.orange-border;
+                                            VerticalLayout {
+                                                padding: 10px;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: "Needs attention · " + root.attention.length;
+                                                    font-size: 13px;
+                                                    font-weight: 600;
+                                                    color: Theme.text;
+                                                }
+                                                for a in root.attention: Rectangle {
+                                                    min-height: 22px;
+                                                    border-radius: 4px;
+                                                    background: ata.has-hover ? Theme.hover : transparent;
+                                                    HorizontalLayout {
+                                                        spacing: 4px;
+                                                        Text {
+                                                            text: a.title;
+                                                            font-size: 12px;
+                                                            color: Theme.text;
+                                                            overflow: elide;
+                                                            horizontal-stretch: 1;
+                                                            vertical-alignment: center;
+                                                        }
+                                                        Text {
+                                                            text: a.sub;
+                                                            font-size: 12px;
+                                                            color: a.red ? Theme.red : Theme.sub;
+                                                            overflow: elide;
+                                                            max-width: 110px;
+                                                            vertical-alignment: center;
+                                                        }
+                                                    }
+                                                    ata := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.select-person(a.key); }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        for p in root.people: VerticalLayout {
+                                          if p.header != "": HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-top: 12px;
+                                            padding-bottom: 4px;
+                                            Caption { text: p.header; }
+                                          }
+                                          Rectangle {
                                             height: 52px;
                                             border-radius: 5px;
                                             background: root.person-key == p.key ? Theme.sel : pta.has-hover ? Theme.hover : transparent;
@@ -1189,6 +1308,7 @@ export component MainWindow inherits Window {
                                                 mouse-cursor: pointer;
                                                 clicked => { root.select-person(p.key); }
                                             }
+                                          }
                                         }
                                     }
                                 }
@@ -1225,14 +1345,78 @@ export component MainWindow inherits Window {
                                         }
                                         VerticalLayout {
                                             alignment: center;
-                                            FButton {
-                                                glyph: Glyph.delete;
-                                                text: "Remove…";
-                                                clicked => { root.remove-open = true; }
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                FButton {
+                                                    kind: "accent";
+                                                    glyph: Glyph.message;
+                                                    text: "Check in";
+                                                    clicked => { root.checkin(); }
+                                                }
+                                                FButton {
+                                                    glyph: Glyph.delete;
+                                                    text: "Remove…";
+                                                    clicked => { root.remove-open = true; }
+                                                }
                                             }
                                         }
                                     }
+                                    // Ask about them (answers only from their items, messages and profile)
+                                    Field {
+                                        glyph: Glyph.ask;
+                                        placeholder: "Ask about " + root.p-label + " — e.g. “what size shoe?”";
+                                        accepted(t) => {
+                                            if (t != "") {
+                                                root.ask-person(t);
+                                            }
+                                        }
+                                    }
+                                    if root.p-ask-busy || root.p-ask-answer != "": Card {
+                                        HorizontalLayout {
+                                            padding: 14px;
+                                            spacing: 10px;
+                                            Icon {
+                                                glyph: Glyph.sparkle;
+                                                color: Theme.teal;
+                                                width: 18px;
+                                            }
+                                            Text {
+                                                text: root.p-ask-busy ? "Thinking…" : root.p-ask-answer;
+                                                font-size: 14px;
+                                                color: root.p-ask-busy ? Theme.sub : Theme.text;
+                                                wrap: word-wrap;
+                                                horizontal-stretch: 1;
+                                            }
+                                        }
+                                    }
+                                    // pivot: Overview | Timeline | About
                                     HorizontalLayout {
+                                        spacing: 24px;
+                                        alignment: start;
+                                        height: 30px;
+                                        for tab in [{key: "overview", label: "Overview"}, {key: "timeline", label: "Timeline"}, {key: "about", label: "About"}]: Rectangle {
+                                            width: ptab-text.preferred-width;
+                                            ptab-text := Text {
+                                                y: 0;
+                                                text: tab.label;
+                                                font-size: 14px;
+                                                font-weight: root.p-tab == tab.key ? 600 : 400;
+                                                color: root.p-tab == tab.key ? Theme.text : Theme.sub;
+                                            }
+                                            Rectangle {
+                                                y: parent.height - 3px;
+                                                height: 3px;
+                                                border-radius: 2px;
+                                                background: Theme.accent;
+                                                visible: root.p-tab == tab.key;
+                                            }
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.p-tab = tab.key; }
+                                            }
+                                        }
+                                    }
+                                    if root.p-tab == "overview": HorizontalLayout {
                                         spacing: 16px;
                                         alignment: stretch;
                                         VerticalLayout {
@@ -1241,48 +1425,45 @@ export component MainWindow inherits Window {
                                             alignment: start;
                                             Card {
                                                 VerticalLayout {
-                                                    SectionTitle { text: "About"; }
-                                                    VerticalLayout {
+                                                    SectionTitle { text: "Coming up"; }
+                                                    if root.p-coming.length == 0: HorizontalLayout {
                                                         padding-left: 14px;
-                                                        padding-right: 14px;
-                                                        padding-bottom: 14px;
-                                                        spacing: 12px;
+                                                        height: 36px;
                                                         Text {
-                                                            text: root.p-summary != "" ? root.p-summary : "Nothing learned yet. The nightly job fills this in from your messages.";
-                                                            font-size: 14px;
-                                                            color: root.p-summary != "" ? Theme.text : Theme.sub;
-                                                            wrap: word-wrap;
-                                                        }
-                                                        if root.p-likes.length > 0: HorizontalLayout {
-                                                            spacing: 6px;
-                                                            alignment: start;
-                                                            for c in root.p-likes: Rectangle {
-                                                                height: 26px;
-                                                                border-radius: 13px;
-                                                                background: Theme.green-bg;
-                                                                HorizontalLayout {
-                                                                    padding-left: 10px;
-                                                                    padding-right: 10px;
-                                                                    Text {
-                                                                        text: c.text;
-                                                                        font-size: 13px;
-                                                                        color: Theme.green;
-                                                                        vertical-alignment: center;
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                        if root.p-facts != "": Text {
-                                                            text: root.p-facts;
-                                                            font-size: 14px;
+                                                            text: "Nothing in the next 30 days.";
                                                             color: Theme.sub;
-                                                            wrap: word-wrap;
                                                         }
-                                                        if root.p-learned != "": Text {
-                                                            text: root.p-learned;
-                                                            font-size: 12px;
-                                                            color: Theme.teal;
+                                                    }
+                                                    for t[i] in root.p-coming: ItemLine {
+                                                        item: t;
+                                                        divider: i > 0;
+                                                        checkable: false;
+                                                        glyph: Glyph.calendar;
+                                                    }
+                                                }
+                                            }
+                                            Card {
+                                                VerticalLayout {
+                                                    SectionTitle { text: "Gift ideas"; detail: root.p-gifts.length > 0 ? root.p-gifts.length : ""; }
+                                                    if root.p-gifts.length == 0 && root.p-given.length == 0: HorizontalLayout {
+                                                        padding-left: 14px;
+                                                        height: 36px;
+                                                        Text {
+                                                            text: "None saved yet.";
+                                                            color: Theme.sub;
                                                         }
+                                                    }
+                                                    for t in root.p-gifts: ItemLine {
+                                                        item: t;
+                                                        checkable: false;
+                                                        glyph: Glyph.gift;
+                                                        clicked => { root.open-item(t.id); }
+                                                    }
+                                                    for t in root.p-given: ItemLine {
+                                                        item: t;
+                                                        checkable: false;
+                                                        glyph: Glyph.check;
+                                                        clicked => { root.open-item(t.id); }
                                                     }
                                                 }
                                             }
@@ -1293,8 +1474,27 @@ export component MainWindow inherits Window {
                                             alignment: start;
                                             Card {
                                                 VerticalLayout {
-                                                    SectionTitle { text: "Open"; detail: root.p-open.length; }
-                                                    if root.p-open.length == 0: HorizontalLayout {
+                                                    SectionTitle { text: "Open between you"; detail: root.p-open.length + (root.p-owes != "" ? 1 : 0); }
+                                                    if root.p-owes != "": HorizontalLayout {
+                                                        padding-left: 14px;
+                                                        padding-right: 14px;
+                                                        min-height: 40px;
+                                                        spacing: 12px;
+                                                        Icon {
+                                                            glyph: Glyph.message;
+                                                            color: Theme.accent;
+                                                            width: 18px;
+                                                        }
+                                                        Text {
+                                                            text: "Reply: " + root.p-owes;
+                                                            font-size: 14px;
+                                                            color: Theme.text;
+                                                            vertical-alignment: center;
+                                                            wrap: word-wrap;
+                                                            horizontal-stretch: 1;
+                                                        }
+                                                    }
+                                                    if root.p-open.length == 0 && root.p-owes == "": HorizontalLayout {
                                                         padding-left: 14px;
                                                         height: 36px;
                                                         Text {
@@ -1309,23 +1509,130 @@ export component MainWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            if root.p-gifts.length > 0: Card {
+                                            Card {
                                                 VerticalLayout {
-                                                    SectionTitle { text: "Gift ideas"; }
-                                                    for t in root.p-gifts: ItemLine {
+                                                    SectionTitle { text: "Dates"; }
+                                                    if root.p-dates.length == 0: HorizontalLayout {
+                                                        padding-left: 14px;
+                                                        padding-right: 14px;
+                                                        min-height: 36px;
+                                                        Text {
+                                                            text: "No birthday or anniversary yet. They come from Contacts, or add them under About.";
+                                                            color: Theme.sub;
+                                                            wrap: word-wrap;
+                                                        }
+                                                    }
+                                                    for t[i] in root.p-dates: ItemLine {
                                                         item: t;
+                                                        divider: i > 0;
                                                         checkable: false;
-                                                        glyph: Glyph.gift;
-                                                        clicked => { root.open-item(t.id); }
                                                     }
                                                 }
                                             }
-                                            if root.p-recent.length > 0: Card {
+                                        }
+                                    }
+                                    if root.p-tab == "timeline": Card {
+                                        VerticalLayout {
+                                            if root.p-timeline.length == 0: HorizontalLayout {
+                                                padding: 14px;
+                                                Text {
+                                                    text: "Nothing yet.";
+                                                    color: Theme.sub;
+                                                }
+                                            }
+                                            for t[i] in root.p-timeline: ItemLine {
+                                                item: t;
+                                                divider: i > 0;
+                                                checkable: false;
+                                                clicked => { if (t.id != "") { root.open-item(t.id); } }
+                                            }
+                                        }
+                                    }
+                                    if root.p-tab == "about": HorizontalLayout {
+                                        spacing: 16px;
+                                        alignment: stretch;
+                                        Card {
+                                            horizontal-stretch: 1;
+                                            VerticalLayout {
+                                                alignment: start;
+                                                SectionTitle { text: "About"; }
                                                 VerticalLayout {
-                                                    SectionTitle { text: "Recent"; }
-                                                    for t in root.p-recent: ItemLine {
-                                                        item: t;
-                                                        checkable: false;
+                                                    padding-left: 14px;
+                                                    padding-right: 14px;
+                                                    padding-bottom: 14px;
+                                                    spacing: 12px;
+                                                    Text {
+                                                        text: root.p-summary != "" ? root.p-summary : "Nothing learned yet. The nightly job fills this in from your messages.";
+                                                        font-size: 14px;
+                                                        color: root.p-summary != "" ? Theme.text : Theme.sub;
+                                                        wrap: word-wrap;
+                                                    }
+                                                    if root.p-likes.length > 0: HorizontalLayout {
+                                                        spacing: 6px;
+                                                        alignment: start;
+                                                        for c in root.p-likes: Rectangle {
+                                                            height: 26px;
+                                                            border-radius: 13px;
+                                                            background: Theme.green-bg;
+                                                            HorizontalLayout {
+                                                                padding-left: 10px;
+                                                                padding-right: 10px;
+                                                                Text {
+                                                                    text: c.text;
+                                                                    font-size: 13px;
+                                                                    color: Theme.green;
+                                                                    vertical-alignment: center;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if root.p-facts != "": Text {
+                                                        text: root.p-facts;
+                                                        font-size: 14px;
+                                                        color: Theme.sub;
+                                                        wrap: word-wrap;
+                                                    }
+                                                    if root.p-learned != "": Text {
+                                                        text: root.p-learned;
+                                                        font-size: 12px;
+                                                        color: Theme.teal;
+                                                    }
+                                                }
+                                                if root.p-recent.length > 0: SectionTitle { text: "Recent messages"; }
+                                                for t in root.p-recent: ItemLine {
+                                                    item: t;
+                                                    checkable: false;
+                                                }
+                                            }
+                                        }
+                                        Card {
+                                            horizontal-stretch: 1;
+                                            VerticalLayout {
+                                                alignment: start;
+                                                SectionTitle { text: "Keep in touch"; }
+                                                VerticalLayout {
+                                                    padding-left: 14px;
+                                                    padding-right: 14px;
+                                                    padding-bottom: 14px;
+                                                    spacing: 10px;
+                                                    Text {
+                                                        text: "When it's been this long, " + root.p-label + " shows up in Needs attention and Plan my day.";
+                                                        font-size: 13px;
+                                                        color: Theme.sub;
+                                                        wrap: word-wrap;
+                                                    }
+                                                    ComboBox {
+                                                        model: ["Off", "Every week", "Every 2 weeks", "Every month", "Every 3 months"];
+                                                        current-index <=> root.p-cadence;
+                                                        selected => { root.set-cadence(self.current-index); }
+                                                    }
+                                                    HorizontalLayout {
+                                                        alignment: start;
+                                                        FButton {
+                                                            glyph: Glyph.add;
+                                                            text: "Call " + root.p-label + " today";
+                                                            clicked => { root.checkin(); }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1359,13 +1666,21 @@ export component MainWindow inherits Window {
                                         padding-right: 8px;
                                         spacing: 2px;
                                         alignment: start;
-                                        for l in root.lists: Rectangle {
-                                            height: 40px;
+                                        for l in root.lists: VerticalLayout {
+                                          if l.header != "": HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-top: 12px;
+                                            padding-bottom: 4px;
+                                            Caption { text: l.header; }
+                                          }
+                                          Rectangle {
+                                            height: 36px;
                                             border-radius: 5px;
                                             background: root.list-key == l.key ? Theme.sel : lta.has-hover ? Theme.hover : transparent;
+                                            opacity: l.dim ? 0.55 : 1;
                                             Rectangle {
                                                 x: 0;
-                                                y: 12px;
+                                                y: 10px;
                                                 width: 3px;
                                                 height: 16px;
                                                 border-radius: 2px;
@@ -1379,7 +1694,7 @@ export component MainWindow inherits Window {
                                                 Icon {
                                                     glyph: Glyph.list;
                                                     width: 18px;
-                                                    color: Theme.accent;
+                                                    color: l.tint;
                                                 }
                                                 Text {
                                                     text: l.label;
@@ -1401,6 +1716,7 @@ export component MainWindow inherits Window {
                                                 mouse-cursor: pointer;
                                                 clicked => { root.select-list(l.key); }
                                             }
+                                          }
                                         }
                                     }
                                 }
@@ -1413,11 +1729,45 @@ export component MainWindow inherits Window {
                                 horizontal-stretch: 1;
                                 padding: 28px;
                                 spacing: 16px;
-                                PageTitle {
-                                    title: root.list-title;
-                                    subtitle: root.list-sub;
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text {
+                                            text: root.list-title;
+                                            font-size: 28px;
+                                            font-weight: 600;
+                                            color: root.list-mode == "mine" ? root.list-tint : Theme.text;
+                                        }
+                                        if root.list-sub != "": Text {
+                                            text: root.list-sub;
+                                            font-size: 14px;
+                                            color: Theme.sub;
+                                        }
+                                    }
+                                    if root.list-mode == "mine": VerticalLayout {
+                                        alignment: center;
+                                        FButton {
+                                            kind: "subtle";
+                                            text: root.list-hidden ? "Show in Lists" : "Hide from Lists";
+                                            clicked => { root.toggle-list-hidden(); }
+                                        }
+                                    }
                                 }
-                                Card {
+                                if root.list-mode != "saved": Field {
+                                    glyph: Glyph.add;
+                                    placeholder: root.list-mode == "mine" ? "Add an item (Enter) — e.g. “2 avocados”" : "Add to " + root.list-title;
+                                    accepted(t) => {
+                                        if (t != "") {
+                                            root.add-to-list(t);
+                                            self.clear();
+                                        }
+                                    }
+                                }
+
+                                // ---- smart lists: one card -------------------------------------------------
+                                if root.list-mode == "smart": Card {
                                     vertical-stretch: 1;
                                     VerticalLayout {
                                         if root.list-items.length == 0: Text {
@@ -1435,20 +1785,179 @@ export component MainWindow inherits Window {
                                                 for t[i] in root.list-items: ItemLine {
                                                     item: t;
                                                     divider: i > 0;
-                                                    toggled => { root.toggle-item(t.id); }
-                                                    clicked => { root.open-item(t.id); }
+                                                    toggled => { root.toggle-entry(t.id); }
+                                                    clicked => { root.open-list-entry(t.id); }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                Field {
-                                    glyph: Glyph.add;
-                                    placeholder: "Add to " + root.list-title;
-                                    accepted(t) => {
-                                        if (t != "") {
-                                            root.add-to-list(t);
-                                            self.clear();
+
+                                // ---- one of your lists: aisles as cards, then Checked --------------------
+                                if root.list-mode == "mine": svmine := ScrollView {
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        width: svmine.visible-width;
+                                        alignment: start;
+                                        spacing: 16px;
+                                        if root.aisles-left.length == 0 && root.list-checked.length == 0: Text {
+                                            text: "Nothing on this list.";
+                                            color: Theme.sub;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 16px;
+                                            alignment: stretch;
+                                            for col in [root.aisles-left, root.aisles-right]: VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                spacing: 16px;
+                                                alignment: start;
+                                                for a in col: Card {
+                                                    VerticalLayout {
+                                                        if a.title != "": SectionTitle { text: a.title; }
+                                                        for t[i] in a.items: HorizontalLayout {
+                                                            ItemLine {
+                                                                horizontal-stretch: 1;
+                                                                item: t;
+                                                                divider: i > 0 || a.title == "";
+                                                                toggled => { root.toggle-entry(t.id); }
+                                                                clicked => { root.open-list-entry(t.id); }
+                                                            }
+                                                            if root.list-shopping: VerticalLayout {
+                                                                alignment: center;
+                                                                padding-right: 6px;
+                                                                FButton {
+                                                                    kind: "subtle";
+                                                                    glyph: Glyph.more;
+                                                                    width: 32px;
+                                                                    clicked => { root.pick-aisle(t.id); }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if root.list-checked.length > 0: Card {
+                                            VerticalLayout {
+                                                SectionTitle { text: "Checked · " + root.list-checked.length; detail: "last 2 days"; }
+                                                for t[i] in root.list-checked: HorizontalLayout {
+                                                    padding-left: 14px;
+                                                    padding-right: 10px;
+                                                    min-height: 36px;
+                                                    spacing: 10px;
+                                                    Icon {
+                                                        glyph: Glyph.check;
+                                                        size: 12px;
+                                                        color: Theme.green;
+                                                        width: 14px;
+                                                    }
+                                                    Text {
+                                                        text: t.title;
+                                                        font-size: 14px;
+                                                        color: Theme.sub;
+                                                        vertical-alignment: center;
+                                                        horizontal-stretch: 1;
+                                                        overflow: elide;
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        FButton {
+                                                            kind: "subtle";
+                                                            glyph: Glyph.add;
+                                                            text: "Re-add";
+                                                            clicked => { root.readd(t.title); }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // ---- saved things: cards with a picture, who sent it, Want / Done / Loved ---
+                                if root.list-mode == "saved": svsaved := ScrollView {
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        width: svsaved.visible-width;
+                                        alignment: start;
+                                        spacing: 12px;
+                                        if root.saved-cards.length == 0: Text {
+                                            text: "Nothing saved here yet. Things people recommend in your messages land here.";
+                                            color: Theme.sub;
+                                            wrap: word-wrap;
+                                        }
+                                        for c in root.saved-cards: Card {
+                                            HorizontalLayout {
+                                                padding: 12px;
+                                                spacing: 14px;
+                                                Rectangle {
+                                                    width: 120px;
+                                                    height: 84px;
+                                                    border-radius: 6px;
+                                                    clip: true;
+                                                    background: Theme.layer;
+                                                    if c.has-image: Image {
+                                                        width: parent.width;
+                                                        height: parent.height;
+                                                        source: c.image;
+                                                        image-fit: cover;
+                                                    }
+                                                    if !c.has-image: Text {
+                                                        text: c.site != "" ? c.site : c.title;
+                                                        font-size: 12px;
+                                                        color: Theme.sub;
+                                                        wrap: word-wrap;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                        width: parent.width - 12px;
+                                                    }
+                                                }
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    spacing: 4px;
+                                                    alignment: start;
+                                                    Text {
+                                                        text: c.title;
+                                                        font-size: 15px;
+                                                        font-weight: 600;
+                                                        color: Theme.text;
+                                                        overflow: elide;
+                                                    }
+                                                    if c.site != "" || c.who != "": Text {
+                                                        text: c.site + (c.site != "" && c.who != "" ? " · " : "") + (c.who != "" ? "from " + c.who : "");
+                                                        font-size: 12px;
+                                                        color: Theme.teal;
+                                                        overflow: elide;
+                                                    }
+                                                    if c.quote != "": Text {
+                                                        text: "“" + c.quote + "”";
+                                                        font-size: 13px;
+                                                        color: Theme.sub;
+                                                        wrap: word-wrap;
+                                                        max-height: 36px;
+                                                        overflow: elide;
+                                                    }
+                                                    HorizontalLayout {
+                                                        spacing: 6px;
+                                                        alignment: start;
+                                                        for st in [{key: "want", label: "Want"}, {key: "done", label: "Done"}, {key: "loved", label: "Loved"}]: FButton {
+                                                            kind: c.status == st.key ? "accent" : "standard";
+                                                            text: st.label;
+                                                            height: 28px;
+                                                            font-size: 13px;
+                                                            clicked => { root.saved-status(c.id, st.key); }
+                                                        }
+                                                        if c.has-link: FButton {
+                                                            kind: "subtle";
+                                                            glyph: Glyph.link;
+                                                            text: "Open";
+                                                            height: 28px;
+                                                            font-size: 13px;
+                                                            clicked => { root.open-link(c.id); }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2008,6 +2517,67 @@ export component MainWindow inherits Window {
                                     color: Theme.faint;
                                     height: 36px;
                                     vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- move to another aisle (it stays there from now on) ------------------------------
+                    if root.aisle-pick-open: Rectangle {
+                        background: #00000030;
+                        TouchArea {
+                            clicked => { root.aisle-pick-open = false; }
+                        }
+                    }
+                    if root.aisle-pick-open: Rectangle {
+                        width: 360px;
+                        height: aisle-dlg.preferred-height;
+                        x: (parent.width - self.width) / 2;
+                        y: max(20px, (parent.height - self.height) / 2);
+                        border-radius: 8px;
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        drop-shadow-blur: 30px;
+                        drop-shadow-color: #00000040;
+                        TouchArea { }
+                        aisle-dlg := VerticalLayout {
+                            padding: 20px;
+                            spacing: 4px;
+                            Text {
+                                text: "Move “" + root.aisle-pick-title + "” to";
+                                font-size: 16px;
+                                font-weight: 600;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: "It goes there from now on.";
+                                font-size: 12px;
+                                color: Theme.sub;
+                            }
+                            for a in root.aisle-names: Rectangle {
+                                height: 30px;
+                                border-radius: 4px;
+                                background: aisle-ta.has-hover ? Theme.hover : transparent;
+                                Text {
+                                    x: 8px;
+                                    text: a;
+                                    font-size: 14px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                aisle-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.set-aisle(a); }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                padding-top: 8px;
+                                FButton {
+                                    text: "Cancel";
+                                    clicked => { root.aisle-pick-open = false; }
                                 }
                             }
                         }

@@ -196,6 +196,12 @@ fn register_aumid() {
     }
 }
 
+/// Opens a web link (http/https only — the caller checks) in the default browser.
+pub fn open_web(url: &str) -> anyhow::Result<()> {
+    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn()?;
+    Ok(())
+}
+
 /// Start with Windows: a per-user Run entry that starts the app in the tray.
 pub fn set_autostart(on: bool) -> anyhow::Result<()> {
     let hk = RegKey::predef(HKEY_CURRENT_USER);
