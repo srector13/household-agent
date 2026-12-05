@@ -300,6 +300,9 @@ included). Nothing else from Contacts is read or sent.
             {"handle": "someone@icloud.com", "name": null, "image": null, "image_hash": null}]}
 ```
 
+Agent ≥ 0.12 may add `"birthday"` and `"anniversary"` (`"1985-03-03"`, or `"--03-03"` without a year) from the
+contact; older brains ignore them.
+
 - One entry per allowlisted handle (normalized as in `/api/agent/config`); no matching contact →
   `name`/`image`/`image_hash` are `null`. Matching: phone numbers normalized the same way, emails
   case-insensitively.
@@ -494,6 +497,36 @@ If the model is down the run records nothing new and the same corrections are tr
 | `GET /api/v1/people/{key}` `profile` | `{relationship, also_called, gift_likes, facts, summary, pinned: {field: true}, updated_at}` or null |
 | `PUT /api/v1/people/{key}/profile` | any of `{relationship, also_called, gift_likes, facts, summary}` → `{"profile": …}`; every field sent is pinned (null / [] clears it and pins it empty); lists must be arrays (400) |
 | `GET /api/v1/info` `learned` | `{count, at}` when the last run (within 36 h) learned something new, else null; the morning notification adds "🧠 Learned N things last night" (url `/learned` when there are no picks) |
+
+### People v2 (brain ≥ 0.24)
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/people` | adds `attention` and `sections`. `attention`: `[{kind: "reply"\|"waiting"\|"date"\|"checkin", key, label, photo, title, subtitle, action, on?, rank}]`, most urgent first — they asked you something 1 h–7 days ago (last message in a 1:1 thread is theirs and ends in "?"), something you're waiting on from them is overdue, a birthday/anniversary within 14 days (with the number of gift ideas saved), or a keep-in-touch rhythm has passed. `sections`: `[{key, title}]` (family, friends, school, providers, groups, other). Each person adds `relationship`, `section`, `last_talked`, `cadence_days`, `next_date` (`{label, date, source, on, days}` or null) |
+| `GET /api/v1/people/{key}` | adds `owes_reply` (`{event_id, text, at}` or null), `coming_up` (`[{kind: "date"\|"event", title, on, days, detail}]`, next 30 days), `dates` (`[{label, date, source: "contacts"\|"learned", on, days}]`; `on`/`days` null for a one-off that has passed), `timeline` (newest first, ≤ 40: `{kind: "message"\|"sent"\|"added"\|"event"\|"done", title, at, event_id, item_id}`), `gifts_given` (`[{item_id, title, at}]`) |
+| `PUT /api/v1/people/{key}/cadence {"days": 1–365 \| null}` | keep in touch every N days (null = off) → `{ok, cadence_days}`; 400 otherwise |
+| `POST /api/v1/people/{key}/checkin {due?, due_time?, how: "call"\|"text"}` | makes "Call/Text <label>" (due today unless `due`), tied to them |
+| `POST /api/v1/ask {question, person: key}` | Ask scoped to that person's items, messages and profile |
+| `PUT /api/v1/people/{key}/profile` | also takes `dates: ["Anniversary: 06-14", "Surgery: 2027-01-08"]` |
+
+Birthdays and anniversaries come from Contacts: `POST /api/agent/avatars` entries may carry `birthday` /
+`anniversary` (`"1985-03-03"`, `"--03-03"` or `"03-03"`). The night's profiles can learn more dates (kept or ignored
+one card at a time like the rest). Birthdays, anniversaries and dates without a year repeat every year. The morning
+notification adds "🎂 Sarah’s birthday in 2 weeks — 3 gift ideas saved" at 14, 1 and 0 days. Plan my day adds
+keep-in-touch cards (`checkin_key` set: swiping right calls `/checkin` instead of moving an item).
+
+### Lists v2 (brain ≥ 0.24)
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/lists` | `{smart: [{key: today\|upcoming\|waiting\|someday, title, count}], mine: [{name, color, count, from_messages, shopping, hidden}], saved: [{key, label, count, preview: [title]}]}` — `mine` is every Apple Reminders list the Mac sees, shopping lists first and hidden ones last. Counts cover Second Brain's to-dos and your own reminders |
+| `GET /api/v1/lists/smart/{key}` | `{key, entries}` — entries in the timeline-entry shape plus `list`, `from_label`, `from_at`, `aisle` |
+| `GET /api/v1/lists/mine/{name}` | `{name, color, shopping, count, hidden, sections: [{title, entries}], checked: [{item_id, title, at}], aisles}` — a shopping list (name has grocer/shopping/costco/target/market/…) is grouped by aisle (a keyword map, then your corrections, then your model in the background for the rest); `checked` is what was ticked off in the last 2 days, ready to add again. 404 for an unknown list |
+| `PUT /api/v1/lists/mine/{name} {hidden}` | hide / show a list on the Lists home |
+| `POST /api/v1/lists/mine/{name}/items {title, force?}` | add to that list, undated, even with routing off. If something like it is already there ("2% milk" vs "Milk") → `{status: "merged", existing}` and nothing is added (send `force: true` to add anyway); else `{status, aisle}` |
+| `POST /api/v1/lists/mine/{name}/aisle {title, aisle}` | move an item to another aisle; that item goes there from now on. 400 for an unknown aisle |
+| `GET /api/v1/lists/saved/{key}` | `{key, label, cards: [{item_id, title, url, image, site, link_title, who, person, quote, at, status, notes}]}` — picture/site/title come from the link's Open Graph tags (fetched with a short timeout, cached); `who` is who sent it; `status` want/done/loved |
+| `POST /api/v1/items/{id}/saved_status {status}` | `want` / `done` / `loved` on a saved thing; 400 otherwise |
 
 Ask sources can also be `kind: "profile"` (`id: "profile:<label>"`, title "About <label>").
 

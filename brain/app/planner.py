@@ -180,9 +180,10 @@ def _canon(s: str | None) -> str:
     return unicodedata.normalize("NFC", (s or "").strip()).casefold()
 
 
-def _route(cfg: Config, wanted: str | None, world: dict | None) -> str | None:
-    """The user's own list the model picked ("Groceries"), if it really exists."""
-    if not (wanted and world and cfg.rules.route_to_lists):
+def _route(cfg: Config, wanted: str | None, world: dict | None, explicit: bool = False) -> str | None:
+    """The user's own list the model picked ("Groceries"), if it really exists. `explicit`: you picked it
+    yourself (adding to a list in the app), so it goes there even with routing off."""
+    if not (wanted and world and (cfg.rules.route_to_lists or explicit)):
         return None
     w = _canon(wanted)
     return next((name for name in world.get("lists") or [] if _canon(name) == w), None)
@@ -260,14 +261,15 @@ def plan(cfg: Config, ev: Event, ex: Extraction, now: datetime, *, force: bool =
             if dup:
                 p.skipped.append(f"{title}: already on {dup}")
                 continue
-            routed = _route(cfg, a.list, world) if kind == "todo" else None
+            routed = _route(cfg, a.list, world, ev.source == "manual") if kind == "todo" else None
             try:
                 due = _parse_date(a.due_date)
                 due_time = _parse_hhmm(a.due_time)
             except ValueError as e:
                 p.review_reasons.append(f"{title}: invalid date/time ({e})")
                 due, due_time = None, None
-            if cfg.rules.no_time_due_now and not due_time and (due is None or due == now.date()):
+            list_add = ev.source == "manual" and bool(a.list) and due is None   # "milk" on Groceries: no due date
+            if cfg.rules.no_time_due_now and not due_time and not list_add and (due is None or due == now.date()):
                 # "Pack a bag for the kids" means now, not at 4 pm.
                 soon = (now + timedelta(minutes=1)).replace(second=0, microsecond=0)
                 due, due_time = soon.date(), soon.time()

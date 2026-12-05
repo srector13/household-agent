@@ -72,7 +72,7 @@ def allowlist_label(cfg: Config, ev: Event) -> tuple[bool, str | None]:
 
 def self_chat(cfg: Config, ev: Event) -> bool:
     """Is this my notes-to-self conversation (an allowlist entry marked "this is me"), or a quick capture?"""
-    if ev.source in ("capture", "screenshot"):
+    if ev.source in ("capture", "screenshot", "manual"):   # manual: you did it in the app (a list add, a check-in)
         return True
     if ev.source != "imessage":
         return False

@@ -24,20 +24,21 @@ CREATE TABLE IF NOT EXISTS person_profiles (
     updated_at TEXT NOT NULL
 );
 """
-FIELDS = ("relationship", "also_called", "gift_likes", "facts", "summary")
-LISTS = ("also_called", "gift_likes", "facts")
+FIELDS = ("relationship", "also_called", "gift_likes", "facts", "summary", "dates")
+LISTS = ("also_called", "gift_likes", "facts", "dates")
 CAP = 12
 NIGHTLY_MAX = 15
 
 PROFILE_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["relationship", "also_called", "gift_likes", "facts", "summary"],
+    "required": ["relationship", "also_called", "gift_likes", "facts", "summary", "dates"],
     "properties": {
         "relationship": {"type": ["string", "null"]},
         "also_called": {"type": "array", "items": {"type": "string"}, "maxItems": CAP},
         "gift_likes": {"type": "array", "items": {"type": "string"}, "maxItems": CAP},
         "facts": {"type": "array", "items": {"type": "string"}, "maxItems": CAP},
         "summary": {"type": ["string", "null"]},
+        "dates": {"type": "array", "items": {"type": "string"}, "maxItems": CAP},
     },
 }
 
@@ -52,13 +53,17 @@ PROMPT = (
     "- gift_likes: kinds of things they like as gifts (\"insulated water bottles\", \"pottery\").\n"
     "- facts: short durable facts worth remembering (sizes, allergies, birthdays, favorites).\n"
     "- summary: one sentence about them, or null.\n"
+    "- dates: important dates for this person that messages mention, as \"label: MM-DD\" for yearly ones "
+    "(\"anniversary: 12-14\", \"birthday: 03-03\") or \"label: YYYY-MM-DD\" for one-off ones "
+    "(\"surgery: 2026-12-03\"). Only dates actually stated.\n"
     "Keep what the old profile says unless the evidence contradicts it. Never guess; leave things out when unsure. "
     "Lists hold at most 12 short entries. Reply with the whole profile as JSON."
 )
 
 
 def _empty() -> dict[str, Any]:
-    return {"relationship": None, "also_called": [], "gift_likes": [], "facts": [], "summary": None, "pinned": {}}
+    return {"relationship": None, "also_called": [], "gift_likes": [], "facts": [], "summary": None, "dates": [],
+            "pinned": {}}
 
 
 def _dedupe(xs: list[str], cap: int = CAP) -> list[str]:
@@ -317,7 +322,7 @@ class Profiles:
             merged = _dedupe([*old.get(k, []), *incoming]) if k == "also_called" else _dedupe(incoming or old.get(k, []))
             added = [x for x in merged if x.lower() not in {y.lower() for y in old.get(k, [])}]
             out[k] = merged
-            label_k = {"also_called": "also called", "gift_likes": "likes", "facts": "remember"}[k]
+            label_k = {"also_called": "also called", "gift_likes": "likes", "facts": "remember", "dates": "date"}[k]
             changes += [f"{label_k} “{x}”" for x in added[:3]]
         return out, changes
 
@@ -337,7 +342,7 @@ class Profiles:
             out.append({"kind": "person", "person": who, "field": "summary", "value": summ,
                         "text": f"About {label}: {summ}"})
         words = {"also_called": "{label} is also called “{x}”", "gift_likes": "{label} likes {x}",
-                 "facts": "About {label}: {x}"}
+                 "facts": "About {label}: {x}", "dates": "{label}: {x}"}
         for k in LISTS:
             if pinned.get(k):
                 continue

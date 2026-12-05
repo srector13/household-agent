@@ -543,7 +543,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     app.include_router(build_router(
         cfg=cfg, db=db, pipeline=pipeline, daily=daily, health=health, queue=queue, external=external,
         people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push, shorts=shorts, learning=learning, profiles=profiles, weather=weather,
-        dash_auth=dash_auth, badge_count=badge_count, wake=queue.wake, bus=bus))
+        dash_auth=dash_auth, badge_count=badge_count, wake=queue.wake, bus=bus, state=app.state))
 
     @app.post("/api/weekly/finish", dependencies=[Depends(dash_auth)])
     async def weekly_finish(body: dict = Body(default={})):

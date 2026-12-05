@@ -91,6 +91,23 @@ class MeBody(BaseModel):
 
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=500)
+    person: str | None = None     # a person's key: answer only from what's about them
+
+
+class ListAddBody(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    force: bool = False             # add even though it looks like one that's already there
+
+
+class AisleBody(BaseModel):
+    title: str = Field(..., min_length=1)
+    aisle: str
+
+
+class CheckinBody(BaseModel):
+    due: str | None = None          # YYYY-MM-DD (default today)
+    due_time: str | None = None     # HH:MM (default: none)
+    how: str = "call"               # call | text
 
 
 class APNsDevice(BaseModel):
@@ -160,7 +177,7 @@ def _plain(v: Any) -> Any:
 def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, weekly, focus, quick, shorts=None,
                  learning=None, profiles=None, weather=None,
                  settings, push, dash_auth: Callable, badge_count: Callable[[], int],
-                 wake: Callable | None = None, bus=None) -> APIRouter:
+                 wake: Callable | None = None, bus=None, state=None) -> APIRouter:
     r = APIRouter(prefix="/api/v1", dependencies=[Depends(dash_auth)])
 
     def mail_check(acct):
@@ -168,6 +185,14 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         return mail.check_account(acct)
     items = pipeline.items
     timeline_builder = Timeline(cfg, db, items, external, people, shorts, weather)
+    from .social import GROUPS, Social
+    social = Social(cfg, db, people, items, profiles, external)
+    daily.social = social          # birthday heads-ups in the morning
+    timeline_builder.social = social   # keep-in-touch cards in Plan my day
+    from .lists import STATUSES, Lists
+    lists = Lists(cfg, db, items, external, people, timeline_builder, getattr(pipeline, "llm", None))
+    if state is not None:
+        state.lists, state.social = lists, social
 
     def collection_label(key: str | None) -> str | None:
         if not key:
@@ -252,7 +277,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         return {"key": p["key"], "label": p["label"], "handle": p.get("handle"), "group": bool(p.get("group")),
                 "photo": p.get("photo"), "contact_name": p.get("contact_name"), "mentioned": bool(p.get("mentioned")),
                 "last": p.get("last"), "promises": p.get("promises", 0), "waiting": p.get("waiting", 0),
-                "gifts": p.get("gifts", 0), "facts": p.get("facts", 0), "todos": p.get("todos", 0)}
+                "gifts": p.get("gifts", 0), "facts": p.get("facts", 0), "todos": p.get("todos", 0),
+                # People v2 (0.24)
+                "relationship": p.get("relationship"), "section": p.get("group_key"),
+                "last_talked": p.get("last_talked"), "cadence_days": p.get("cadence_days"),
+                "next_date": p.get("next_date")}
 
     def proposals(e: dict[str, Any]) -> list[dict[str, Any]]:
         out = []
@@ -366,7 +395,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
 
     @r.get("/people")
     async def people_list():
-        return {"people": [person_dto(p) for p in people.roster()]}
+        """Everyone, annotated (relationship, section, last talked, next date), plus who needs attention."""
+        now = datetime.now(cfg.tz)
+        ppl = social.annotate(people.roster(), now)
+        return {"people": [person_dto(p) for p in ppl], "attention": social.attention(ppl, now),
+                "sections": [{"key": k, "title": t} for k, t in GROUPS]}
 
     @r.get("/people/removed")
     async def people_removed():
@@ -380,7 +413,13 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if not p:
             raise HTTPException(404, "unknown person")
         d = people.detail(p, items)
-        return {"person": person_dto(p), "profile": profile_dto(p["label"]),
+        now = datetime.now(cfg.tz)
+        p = social.annotate([p], now)[0]
+        extra = {"owes_reply": social.owes_reply(p, now), "coming_up": social.coming_up(p, now),
+                 "dates": social.dated(p, datetime.now(cfg.tz).date()), "timeline": social.timeline(p),
+                 "gifts_given": [{"item_id": g["item_id"], "title": g["title"].split(" · ")[0], "at": g["completed_at"]}
+                                 for g in social.gifts_given(p["label"])]}
+        return {"person": person_dto(p), "profile": profile_dto(p["label"]), **extra,
                 **{k: [item_dto(i) for i in d[k]] for k in ("promises", "waiting", "todos", "gifts", "facts", "other", "done")},
                 "messages": [{"event_id": x["event_id"], "text": x["text"], "from_me": bool(x["is_from_me"]),
                               "at": x["received_at"], "status": x["status"]} for x in reversed(d["messages"])]}
@@ -634,7 +673,13 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     # ---- ask your brain ---------------------------------------------------------------------------
     @r.post("/ask")
     async def ask(body: AskBody):
-        return _plain(await asker.ask(body.question))
+        label = None
+        if body.person:
+            p = people.find(body.person)
+            if not p:
+                raise HTTPException(404, "unknown person")
+            label = p["label"]
+        return _plain(await asker.ask(body.question, label))
 
     # ---- nightly learning: lessons + people profiles ---------------------------------------------
     def profile_dto(label: str) -> dict[str, Any] | None:
@@ -645,7 +690,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             return None
         return {"relationship": p.get("relationship"), "also_called": p.get("also_called") or [],
                 "gift_likes": p.get("gift_likes") or [], "facts": p.get("facts") or [], "summary": p.get("summary"),
-                "pinned": p.get("pinned") or {}, "updated_at": p.get("updated_at")}
+                "dates": p.get("dates") or [], "pinned": p.get("pinned") or {}, "updated_at": p.get("updated_at")}
 
     # ---- weather ------------------------------------------------------------------------------------
     def _weather():
@@ -734,7 +779,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         p = people.find(key)
         if not p:
             raise HTTPException(404, "unknown person")
-        fields = {k: v for k, v in body.items() if k in ("relationship", "also_called", "gift_likes", "facts", "summary")}
+        fields = {k: v for k, v in body.items() if k in ("relationship", "also_called", "gift_likes", "facts", "summary", "dates")}
         for k in ("also_called", "gift_likes", "facts"):
             if k in fields and fields[k] is not None and not isinstance(fields[k], list):
                 raise HTTPException(400, f"{k} must be a list")
@@ -978,6 +1023,135 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             bus.publish({"type": "items"})
         return {"ok": True, "status": "removed",
                 "removed": {"label": label, "key": key, "watched": bool(mine), "untied": len(untied)}}
+
+    # ---- Lists v2 -----------------------------------------------------------------------------------
+    def saved_overview() -> list[dict[str, Any]]:
+        out = []
+        for c in cfg.collections:
+            rows = db.all("""SELECT title, state FROM items WHERE collection=? AND status IN ('planned','active')
+                             ORDER BY created_at DESC""", (c.key,))
+            out.append({"key": c.key, "label": c.label, "count": len(rows),
+                        "preview": [r["title"].split(" · ")[0] for r in rows[:3]]})
+        return out
+
+    @r.get("/lists")
+    async def lists_overview():
+        """Smart lists, your Reminders lists and your saved things, for the Lists home."""
+        today = datetime.now(cfg.tz).date()
+        return lists.overview(today, saved_overview())
+
+    @r.get("/lists/smart/{key}")
+    async def lists_smart(key: str):
+        today = datetime.now(cfg.tz).date()
+        got = lists.smart(today)
+        if key not in got:
+            raise HTTPException(404, "unknown smart list")
+        return {"key": key, "entries": _plain(got[key])}
+
+    @r.get("/lists/mine/{name}")
+    async def lists_mine(name: str):
+        d = lists.detail(name, datetime.now(cfg.tz).date())
+        if d is None:
+            raise HTTPException(404, "no such list")
+        if d["shopping"] and any(e.get("aisle") == "Other" for sec in d["sections"] for e in sec["entries"]):
+            lists.classify_soon()   # your model sorts the ones the keyword map didn't know; next load has them
+        return _plain(d)
+
+    @r.put("/lists/mine/{name}")
+    async def lists_hide(name: str, body: dict = Body(...)):
+        if not isinstance(body.get("hidden"), bool):
+            raise HTTPException(400, "hidden must be true or false")
+        lists.set_hidden(name, body["hidden"])
+        return {"ok": True, "hidden": body["hidden"]}
+
+    @r.post("/lists/mine/{name}/items")
+    async def lists_add(name: str, body: ListAddBody):
+        """Add to one of your lists — unless it's already there ("2% milk" when "Milk" is on it)."""
+        d = lists.detail(name, datetime.now(cfg.tz).date())
+        if d is None:
+            raise HTTPException(404, "no such list")
+        title = " ".join(body.title.split())
+        if not body.force:
+            dup = lists.duplicate_of(d["name"], title)
+            if dup:
+                return {"ok": True, "status": "merged", "existing": _plain(dup)}
+        from .schemas import Action, Event, Extraction
+        now = datetime.now(cfg.tz)
+        ex = Extraction(actionable=True, confidence=1.0, reasoning_brief="added to a list",
+                        actions=[Action(type="create_reminder", title=title, list=d["name"], source_quote=title)])
+        ev = Event(event_id=f"listadd:{now.strftime('%Y%m%d%H%M%S%f')}", source="manual", sender_label="Me",
+                   is_from_me=True, received_at=now, text=f"Add {title} to {d['name']}")
+        res = await pipeline.ingest_preset(ev, ex, {"list": d["name"]})
+        if bus:
+            bus.publish({"type": "items"})
+        return {"ok": True, "status": res.get("result") or res.get("status"),
+                "aisle": lists.aisle_of(title) if d["shopping"] else None}
+
+    @r.post("/lists/mine/{name}/aisle")
+    async def lists_aisle(name: str, body: AisleBody):
+        """Move an item to another aisle; it goes there from now on."""
+        try:
+            lists.set_aisle(body.title, body.aisle)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": True}
+
+    @r.get("/lists/saved/{key}")
+    async def lists_saved(key: str):
+        c = next((c for c in cfg.collections if c.key == key), None)
+        if not c:
+            raise HTTPException(404, "unknown collection")
+        cards = lists.saved_cards(key)
+        await lists.fill_previews([x["url"] for x in cards if x["url"]])
+        return {"key": key, "label": c.label, "cards": _plain(lists.saved_cards(key))}
+
+    @r.post("/items/{item_id}/saved_status")
+    async def saved_status(item_id: str, body: dict = Body(...)):
+        """Want / Done / Loved on a saved thing."""
+        it = items.get(item_id)
+        if not it or not it.get("collection"):
+            raise HTTPException(404, "not a saved thing")
+        status = body.get("status")
+        if status not in STATUSES:
+            raise HTTPException(400, f"status must be one of: {', '.join(STATUSES)}")
+        st = dict(it.get("state") or {})
+        st["saved_status"] = status
+        items.update(item_id, state=st)
+        items.log(item_id, None, "saved_status", {"status": status})
+        return {"ok": True, "status": status}
+
+    @r.put("/people/{key}/cadence")
+    async def person_cadence(key: str, body: dict = Body(...)):
+        """Keep in touch: every N days (null = off). Shows up in Needs attention and Plan my day when it's due."""
+        p = people.find(key)
+        if not p:
+            raise HTTPException(404, "unknown person")
+        days = body.get("days")
+        if days is not None and (not isinstance(days, int) or not 1 <= days <= 365):
+            raise HTTPException(400, "days must be 1–365 or null")
+        social.set_cadence(p["label"], days)
+        return {"ok": True, "cadence_days": days}
+
+    @r.post("/people/{key}/checkin")
+    async def person_checkin(key: str, body: CheckinBody):
+        """Make the "Call Mom" reminder (from a keep-in-touch card)."""
+        p = people.find(key)
+        if not p:
+            raise HTTPException(404, "unknown person")
+        from .schemas import Action, Event, Extraction
+        now = datetime.now(cfg.tz)
+        title = f"{'Text' if body.how == 'text' else 'Call'} {p['label']}"
+        ex = Extraction(actionable=True, confidence=1.0, reasoning_brief="keep in touch",
+                        actions=[Action(type="create_reminder", title=title, person=p["label"],
+                                        due_date=body.due or now.date().isoformat(), due_time=body.due_time,
+                                        notes="Keep in touch", source_quote=title)])
+        ev = Event(event_id=f"checkin:{p['key']}:{now.strftime('%Y%m%d%H%M%S')}", source="manual",
+                   sender_label="Me", is_from_me=True, received_at=now, text=title)
+        res = await pipeline.ingest_preset(ev, ex, {"checkin": p["label"]})
+        db.execute("UPDATE items SET person=? WHERE origin_event_id=?", (p["label"], ev.event_id))   # on their page
+        if bus:
+            bus.publish({"type": "items"})
+        return {"ok": True, "status": res.get("status") or res.get("result")}
 
     @r.post("/people/restore")
     async def person_restore(body: dict = Body(...)):

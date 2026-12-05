@@ -248,6 +248,8 @@ class Daily:
             if follow:
                 lines.append("⏳ Follow up: " + ", ".join(f"{f['person']} ({f['title']})" for f in follow[:3]))
             url = "/plan"
+            for line in self.date_lines(day):
+                lines.append(line)
             n = self.learning.new_last_night() if self.learning else 0
             if n:
                 waiting = len(self.learning.pending())
@@ -258,6 +260,24 @@ class Daily:
             await self.push.send("daily", "Plan your day" if plan["picks"] else "Good morning",
                                  "\n".join(lines), url=url, tag=f"morning:{day.isoformat()}")
         return plan
+
+    social = None   # set by the API: people's dates (social.Social)
+
+    def date_lines(self, day: date) -> list[str]:
+        """🎂 Two weeks out (time to get a gift), the day before, and the day itself."""
+        if self.social is None:
+            return []
+        out = []
+        for p in self.social.people.roster():
+            for d in self.social.upcoming_dates(p, day, 14):
+                if d["days"] not in (14, 1, 0):
+                    continue
+                when = "today" if d["days"] == 0 else "tomorrow" if d["days"] == 1 else "in 2 weeks"
+                gifts = self.db.one("""SELECT COUNT(*) n FROM items WHERE person=? AND collection='gift_ideas'
+                                       AND status IN ('planned','active')""", (p["label"],))["n"]
+                extra = f" — {gifts} gift idea{'s' if gifts != 1 else ''} saved" if gifts and d["days"] else ""
+                out.append(f"🎂 {p['label']}’s {d['label'].lower()} {when}{extra}")
+        return out[:3]
 
     def followups_due(self, day: date) -> list[dict[str, Any]]:
         out = []

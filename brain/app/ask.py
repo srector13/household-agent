@@ -91,8 +91,9 @@ class Asker:
             terms.append(rel)
         return [t for t in terms if t]
 
-    def snippets(self, question: str) -> list[dict[str, Any]]:
-        who = self._people_in(question)
+    def snippets(self, question: str, person: str | None = None) -> list[dict[str, Any]]:
+        """`person` (from a person's page): only what's about them — their items, their messages, their profile."""
+        who = self._people_in(question) | ({person} if person else set())
         q = tokens(question)
         # A name in the question narrows things down; the other words decide what's relevant.
         name_words = {w for n in who for w in tokens(n)}
@@ -147,6 +148,8 @@ class Asker:
                                   "subtitle": None, "event_id": None, "person": label,
                                   "text": f"About {label}: {txt}"})
         found.sort(key=lambda x: -x["score"])
+        if person:
+            found = [f for f in found if f.get("person") == person]
         return found[:MAX_SNIPPETS]
 
     def _describe(self, it: dict, col: str | None) -> str | None:
@@ -183,8 +186,8 @@ class Asker:
         return " ".join(b for b in bits if b)
 
     # ---- answer ----------------------------------------------------------------------------------
-    async def ask(self, question: str) -> dict[str, Any]:
-        found = self.snippets(question)
+    async def ask(self, question: str, person: str | None = None) -> dict[str, Any]:
+        found = self.snippets(question, person)
         if not found:
             return {"ok": True, "answer": "I don't have anything saved about that yet.", "sources": []}
         today = datetime.now(self.cfg.tz).strftime("%A, %B %-d, %Y")

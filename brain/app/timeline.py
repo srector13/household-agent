@@ -368,6 +368,14 @@ class Timeline:
                 continue
             if e["carried"] or e["late"] or (e["all_day"] and e["due"] == today.isoformat()):
                 cards.append({"entry": e, "why": "overdue" if e["late"] else "today, no time yet", "first_step": None})
+        social = getattr(self, "social", None)
+        if social is not None and self.people is not None:   # keep in touch: "Call Mom — 18 days"
+            for a in social.attention(social.annotate(self.people.roster(), now), now):
+                if a["kind"] != "checkin":
+                    continue
+                e = self._entry(id=f"checkin:{a['key']}", title=f"Call {a['label']}", category="todo",
+                                person=people.get(a["label"]))
+                cards.append({"entry": e, "why": a["subtitle"], "first_step": None, "checkin_key": a["key"]})
         busy = []
         for e in got["entries"]:
             if e["done"] or e["all_day"] or e["carried"]:

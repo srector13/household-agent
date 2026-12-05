@@ -1,6 +1,6 @@
 {
-  "greeting": "Good morning",
-  "now": "2026-12-05T09:33:51.205431-06:00",
+  "greeting": "Good afternoon",
+  "now": "2026-12-05T12:40:58.234144-06:00",
   "done_today": 0,
   "problems": [
     "The Mac agent hasn't connected yet."
@@ -11,15 +11,15 @@
     "at": "2026-12-05T15:00:00-06:00",
     "end": null,
     "ongoing": false,
-    "in": "at 3:00 PM",
+    "in": "in 2 h 19 min",
     "where": "Household",
     "event_id": "imessage:1",
-    "item_id": "itm_001a246d7179330de74dc",
+    "item_id": "itm_001a24782673f83adfd11",
     "color": null
   },
   "picks": [
     {
-      "item_id": "itm_001a246d7179330de74dc",
+      "item_id": "itm_001a24782673f83adfd11",
       "title": "Call the plumber",
       "why": "due today",
       "first_step": "Find the card",
@@ -44,7 +44,7 @@
           "from_me": false,
           "text": "we should paint the fence sometime",
           "subject": null,
-          "received_at": "2026-12-05T09:33:51.160910-06:00",
+          "received_at": "2026-12-05T12:40:58.198537-06:00",
           "status": "needs_review",
           "status_label": "Needs review",
           "reason": "Maybe paint the fence: due date 2026-12-03 is in the past",
@@ -76,7 +76,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a246d7179616651bc0",
+      "item_id": "itm_001a2478267402ec2a398",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -122,7 +122,7 @@
       "kind": "reminder",
       "category": "collection",
       "collection": "gift_ideas",
-      "at": "2026-12-05T15:33:51.159+00:00",
+      "at": "2026-12-05T18:40:58.197+00:00",
       "via": null,
       "event_id": "imessage:2"
     },
@@ -133,7 +133,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-12-05T15:33:51.154+00:00",
+      "at": "2026-12-05T18:40:58.193+00:00",
       "via": null,
       "event_id": "imessage:1"
     },
@@ -144,7 +144,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-12-05T15:33:51.150+00:00",
+      "at": "2026-12-05T18:40:58.190+00:00",
       "via": null,
       "event_id": "imessage:1"
     }

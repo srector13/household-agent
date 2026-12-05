@@ -7,7 +7,7 @@
     "from_me": false,
     "text": "call the plumber at 3 today, and send me the photos",
     "subject": null,
-    "received_at": "2026-12-05T09:33:51.114848-06:00",
+    "received_at": "2026-12-05T12:40:58.170208-06:00",
     "status": "done",
     "status_label": "Done",
     "reason": null,
@@ -40,75 +40,75 @@
       "label": "Received",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.117+00:00"
+      "at": "2026-12-05T18:40:58.171+00:00"
     },
     {
       "step": "allowlist",
       "label": "Allowlist",
       "summary": "Wife",
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.117+00:00"
+      "at": "2026-12-05T18:40:58.172+00:00"
     },
     {
       "step": "gate",
       "label": "Gate",
       "summary": "passed",
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.118+00:00"
+      "at": "2026-12-05T18:40:58.172+00:00"
     },
     {
       "step": "extract",
       "label": "LLM extraction",
       "summary": "2 actions · 95%",
       "duration_ms": 0,
-      "at": "2026-12-05T15:33:51.120+00:00"
+      "at": "2026-12-05T18:40:58.173+00:00"
     },
     {
       "step": "plan",
       "label": "Planner",
       "summary": "2 commands",
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.122+00:00"
+      "at": "2026-12-05T18:40:58.175+00:00"
     },
     {
       "step": "queue",
       "label": "Queued for Mac",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.127+00:00"
+      "at": "2026-12-05T18:40:58.177+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.145+00:00"
+      "at": "2026-12-05T18:40:58.187+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.146+00:00"
+      "at": "2026-12-05T18:40:58.188+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.149+00:00"
+      "at": "2026-12-05T18:40:58.190+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-12-05T15:33:51.153+00:00"
+      "at": "2026-12-05T18:40:58.193+00:00"
     }
   ],
   "commands": [
     {
-      "command_id": "cmd_001a246d71794b87939bbf8e1",
+      "command_id": "cmd_001a247826740813a19c13e06",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -116,10 +116,10 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a246d7179330de74dc"
+      "item_id": "itm_001a24782673f83adfd11"
     },
     {
-      "command_id": "cmd_001a246d7179750df0ba001a0",
+      "command_id": "cmd_001a247826741dd3953ec3988",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -127,12 +127,12 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a246d7179616651bc0"
+      "item_id": "itm_001a2478267402ec2a398"
     }
   ],
   "items": [
     {
-      "id": "itm_001a246d7179330de74dc",
+      "id": "itm_001a24782673f83adfd11",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -162,12 +162,12 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-05T15:33:51.123+00:00",
-      "updated_at": "2026-12-05T15:33:51.150+00:00",
+      "created_at": "2026-12-05T18:40:58.175+00:00",
+      "updated_at": "2026-12-05T18:40:58.191+00:00",
       "completed_at": null
     },
     {
-      "id": "itm_001a246d7179616651bc0",
+      "id": "itm_001a2478267402ec2a398",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -197,8 +197,8 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-05T15:33:51.126+00:00",
-      "updated_at": "2026-12-05T15:33:51.154+00:00",
+      "created_at": "2026-12-05T18:40:58.176+00:00",
+      "updated_at": "2026-12-05T18:40:58.194+00:00",
       "completed_at": null
     }
   ],

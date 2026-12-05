@@ -1,0 +1,96 @@
+{
+  "smart": [
+    {
+      "key": "today",
+      "title": "Today",
+      "count": 2
+    },
+    {
+      "key": "upcoming",
+      "title": "Upcoming",
+      "count": 1
+    },
+    {
+      "key": "waiting",
+      "title": "Waiting On",
+      "count": 1
+    },
+    {
+      "key": "someday",
+      "title": "Someday",
+      "count": 2
+    }
+  ],
+  "mine": [
+    {
+      "name": "Groceries",
+      "color": "#FF9500",
+      "count": 3,
+      "from_messages": 0,
+      "shopping": true,
+      "hidden": false
+    },
+    {
+      "name": "Household",
+      "color": "#0A7AFF",
+      "count": 1,
+      "from_messages": 1,
+      "shopping": false,
+      "hidden": false
+    },
+    {
+      "name": "Work",
+      "color": "#8E8E93",
+      "count": 1,
+      "from_messages": 0,
+      "shopping": false,
+      "hidden": false
+    },
+    {
+      "name": "⏳ Waiting on",
+      "color": "#0E8C96",
+      "count": 1,
+      "from_messages": 1,
+      "shopping": false,
+      "hidden": false
+    }
+  ],
+  "saved": [
+    {
+      "key": "gift_ideas",
+      "label": "Gift ideas",
+      "count": 0,
+      "preview": []
+    },
+    {
+      "key": "about_person",
+      "label": "Things to remember",
+      "count": 0,
+      "preview": []
+    },
+    {
+      "key": "places",
+      "label": "Places to try",
+      "count": 0,
+      "preview": []
+    },
+    {
+      "key": "watch_read",
+      "label": "Watch & read",
+      "count": 0,
+      "preview": []
+    },
+    {
+      "key": "recipes",
+      "label": "Recipes",
+      "count": 0,
+      "preview": []
+    },
+    {
+      "key": "someday",
+      "label": "Someday / ideas",
+      "count": 0,
+      "preview": []
+    }
+  ]
+}

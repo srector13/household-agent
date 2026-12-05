@@ -7,12 +7,17 @@
     "photo": "/avatars/3ef3ee7232dc6a96.jpg?v=abc",
     "contact_name": "Sarah Smith",
     "mentioned": false,
-    "last": "2026-12-05T09:33:51.160910-06:00",
+    "last": "2026-12-05T12:40:58.198537-06:00",
     "promises": 0,
     "waiting": 0,
     "gifts": 1,
     "facts": 0,
-    "todos": 2
+    "todos": 2,
+    "relationship": "wife",
+    "section": "family",
+    "last_talked": "2026-12-05T12:40:58.198537-06:00",
+    "cadence_days": null,
+    "next_date": null
   },
   "profile": {
     "relationship": "wife",
@@ -27,16 +32,65 @@
       "Ring size 6"
     ],
     "summary": "Loves the outdoors.",
+    "dates": [],
     "pinned": {
       "summary": true
     },
-    "updated_at": "2026-12-05T15:33:51.219+00:00"
+    "updated_at": "2026-12-05T18:40:58.247+00:00"
   },
+  "owes_reply": null,
+  "coming_up": [],
+  "dates": [],
+  "timeline": [
+    {
+      "kind": "message",
+      "title": "we should paint the fence sometime",
+      "at": "2026-12-05T12:40:58.198537-06:00",
+      "event_id": "imessage:3",
+      "item_id": null
+    },
+    {
+      "kind": "added",
+      "title": "Kindle",
+      "at": "2026-12-05T18:40:58.183+00:00",
+      "event_id": "imessage:2",
+      "item_id": "itm_001a2478267474e681ce0"
+    },
+    {
+      "kind": "message",
+      "title": "I'd love a kindle",
+      "at": "2026-12-05T12:40:58.178831-06:00",
+      "event_id": "imessage:2",
+      "item_id": null
+    },
+    {
+      "kind": "added",
+      "title": "Send Wife the photos",
+      "at": "2026-12-05T18:40:58.176+00:00",
+      "event_id": "imessage:1",
+      "item_id": "itm_001a2478267402ec2a398"
+    },
+    {
+      "kind": "added",
+      "title": "Call the plumber",
+      "at": "2026-12-05T18:40:58.175+00:00",
+      "event_id": "imessage:1",
+      "item_id": "itm_001a24782673f83adfd11"
+    },
+    {
+      "kind": "message",
+      "title": "call the plumber at 3 today, and send me the photos",
+      "at": "2026-12-05T12:40:58.170208-06:00",
+      "event_id": "imessage:1",
+      "item_id": null
+    }
+  ],
+  "gifts_given": [],
   "promises": [],
   "waiting": [],
   "todos": [
     {
-      "id": "itm_001a246d7179616651bc0",
+      "id": "itm_001a2478267402ec2a398",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -66,12 +120,12 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-05T15:33:51.126+00:00",
-      "updated_at": "2026-12-05T15:33:51.154+00:00",
+      "created_at": "2026-12-05T18:40:58.176+00:00",
+      "updated_at": "2026-12-05T18:40:58.194+00:00",
       "completed_at": null
     },
     {
-      "id": "itm_001a246d7179330de74dc",
+      "id": "itm_001a24782673f83adfd11",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -101,14 +155,14 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-05T15:33:51.123+00:00",
-      "updated_at": "2026-12-05T15:33:51.150+00:00",
+      "created_at": "2026-12-05T18:40:58.175+00:00",
+      "updated_at": "2026-12-05T18:40:58.191+00:00",
       "completed_at": null
     }
   ],
   "gifts": [
     {
-      "id": "itm_001a246d717a32fd9df2a",
+      "id": "itm_001a2478267474e681ce0",
       "title": "Kindle",
       "kind": "reminder",
       "category": "collection",
@@ -138,8 +192,8 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:2",
-      "created_at": "2026-12-05T15:33:51.139+00:00",
-      "updated_at": "2026-12-05T15:33:51.159+00:00",
+      "created_at": "2026-12-05T18:40:58.183+00:00",
+      "updated_at": "2026-12-05T18:40:58.197+00:00",
       "completed_at": null
     }
   ],
@@ -151,21 +205,21 @@
       "event_id": "imessage:1",
       "text": "call the plumber at 3 today, and send me the photos",
       "from_me": false,
-      "at": "2026-12-05T09:33:51.114848-06:00",
+      "at": "2026-12-05T12:40:58.170208-06:00",
       "status": "done"
     },
     {
       "event_id": "imessage:2",
       "text": "I'd love a kindle",
       "from_me": false,
-      "at": "2026-12-05T09:33:51.129238-06:00",
+      "at": "2026-12-05T12:40:58.178831-06:00",
       "status": "done"
     },
     {
       "event_id": "imessage:3",
       "text": "we should paint the fence sometime",
       "from_me": false,
-      "at": "2026-12-05T09:33:51.160910-06:00",
+      "at": "2026-12-05T12:40:58.198537-06:00",
       "status": "needs_review"
     }
   ]

@@ -1,0 +1,69 @@
+{
+  "people": [
+    {
+      "key": "h-3ef3ee7232dc6a96",
+      "label": "Wife",
+      "handle": "+1 (785) 555-0000",
+      "group": false,
+      "photo": null,
+      "contact_name": "Sarah Smith",
+      "mentioned": false,
+      "last": "2026-12-05T12:41:31.567746-06:00",
+      "promises": 0,
+      "waiting": 0,
+      "gifts": 1,
+      "facts": 0,
+      "todos": 0,
+      "relationship": null,
+      "section": "family",
+      "last_talked": "2026-12-05T12:41:31.567746-06:00",
+      "cadence_days": null,
+      "next_date": {
+        "label": "Birthday",
+        "date": "1985-12-10",
+        "source": "contacts",
+        "on": "2026-12-10",
+        "days": 5
+      }
+    }
+  ],
+  "attention": [
+    {
+      "kind": "date",
+      "key": "h-3ef3ee7232dc6a96",
+      "label": "Wife",
+      "photo": null,
+      "title": "Wife’s birthday in 5 days",
+      "subtitle": "Dec 10 · 1 gift idea saved",
+      "action": "Gifts",
+      "on": "2026-12-10",
+      "rank": 2
+    }
+  ],
+  "sections": [
+    {
+      "key": "family",
+      "title": "Family"
+    },
+    {
+      "key": "friends",
+      "title": "Friends"
+    },
+    {
+      "key": "school",
+      "title": "School & kids"
+    },
+    {
+      "key": "providers",
+      "title": "Providers"
+    },
+    {
+      "key": "groups",
+      "title": "Group chats"
+    },
+    {
+      "key": "other",
+      "title": "Others"
+    }
+  ]
+}

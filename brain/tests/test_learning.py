@@ -278,7 +278,7 @@ def test_profile_edits_are_pinned_and_the_night_keeps_them(client, llm):
                    json={"relationship": "wife", "also_called": ["Sarah"], "summary": None})
     prof = r.json()["profile"]
     assert prof["relationship"] == "wife" and prof["pinned"] == {"relationship": True, "also_called": True, "summary": True}
-    assert set(prof) == {"relationship", "also_called", "gift_likes", "facts", "summary", "pinned", "updated_at"}
+    assert set(prof) == {"relationship", "also_called", "gift_likes", "facts", "summary", "dates", "pinned", "updated_at"}
     assert client.put(f"/api/v1/people/{key}/profile", headers=J, json={"facts": "x"}).status_code == 400
     assert client.put("/api/v1/people/nope/profile", headers=J, json={}).status_code == 404
     seen = []

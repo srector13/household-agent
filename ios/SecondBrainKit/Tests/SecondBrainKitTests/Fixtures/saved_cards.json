@@ -1,0 +1,20 @@
+{
+  "key": "watch_read",
+  "label": "Watch & read",
+  "cards": [
+    {
+      "item_id": "itm_001a24782ee703e98a7bc",
+      "title": "The Bear",
+      "url": "https://example.com/the-bear",
+      "image": "https://example.com/img/bear.jpg",
+      "site": "FX",
+      "link_title": "The Bear | FX",
+      "who": "Wife",
+      "person": "Wife",
+      "quote": "You have to watch The Bear https://example.com/the-bear",
+      "at": "2026-12-05T18:41:32.784+00:00",
+      "status": "want",
+      "notes": null
+    }
+  ]
+}

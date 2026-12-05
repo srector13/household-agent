@@ -1,0 +1,117 @@
+{
+  "person": {
+    "key": "h-3ef3ee7232dc6a96",
+    "label": "Wife",
+    "handle": "+1 (785) 555-0000",
+    "group": false,
+    "photo": null,
+    "contact_name": "Sarah Smith",
+    "mentioned": false,
+    "last": "2026-12-05T12:41:31.567746-06:00",
+    "promises": 0,
+    "waiting": 0,
+    "gifts": 1,
+    "facts": 0,
+    "todos": 0,
+    "relationship": null,
+    "section": "family",
+    "last_talked": "2026-12-05T12:41:31.567746-06:00",
+    "cadence_days": null,
+    "next_date": {
+      "label": "Birthday",
+      "date": "1985-12-10",
+      "source": "contacts",
+      "on": "2026-12-10",
+      "days": 5
+    }
+  },
+  "profile": null,
+  "owes_reply": null,
+  "coming_up": [
+    {
+      "kind": "date",
+      "title": "Birthday · Dec 10",
+      "on": "2026-12-10",
+      "days": 5,
+      "detail": "from Contacts"
+    }
+  ],
+  "dates": [
+    {
+      "label": "Birthday",
+      "date": "1985-12-10",
+      "source": "contacts",
+      "on": "2026-12-10",
+      "days": 5
+    }
+  ],
+  "timeline": [
+    {
+      "kind": "added",
+      "title": "Kindle",
+      "at": "2026-12-05T18:41:31.577+00:00",
+      "event_id": "imessage:g1",
+      "item_id": "itm_001a24782e9b980fdd152"
+    },
+    {
+      "kind": "message",
+      "title": "I want a Kindle",
+      "at": "2026-12-05T12:41:31.567746-06:00",
+      "event_id": "imessage:g1",
+      "item_id": null
+    }
+  ],
+  "gifts_given": [],
+  "promises": [],
+  "waiting": [],
+  "todos": [],
+  "gifts": [
+    {
+      "id": "itm_001a24782e9b980fdd152",
+      "title": "Kindle",
+      "kind": "reminder",
+      "category": "collection",
+      "collection": "gift_ideas",
+      "collection_label": "Gift ideas",
+      "person": "Wife",
+      "status": "active",
+      "due": null,
+      "due_time": null,
+      "start": null,
+      "end": null,
+      "all_day": false,
+      "location": null,
+      "list": "🎁 Gift ideas",
+      "section": "Wife",
+      "tags": [
+        "Wife"
+      ],
+      "url": null,
+      "first_step": null,
+      "steps": [],
+      "steps_done": [],
+      "repeat": null,
+      "notes": "👤 Wife · Sat Dec 5\nWife: “I want a Kindle”\n[ha:imessage:g1]",
+      "my_notes": null,
+      "short_title": null,
+      "short_title_mine": false,
+      "outdoor": false,
+      "origin_event_id": "imessage:g1",
+      "created_at": "2026-12-05T18:41:31.577+00:00",
+      "updated_at": "2026-12-05T18:41:31.590+00:00",
+      "completed_at": null
+    }
+  ],
+  "facts": [],
+  "other": [],
+  "done": [],
+  "messages": [
+    {
+      "event_id": "imessage:g1",
+      "text": "I want a Kindle",
+      "from_me": false,
+      "at": "2026-12-05T12:41:31.567746-06:00",
+      "status": "done"
+    }
+  ]
+}

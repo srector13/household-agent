@@ -39,6 +39,9 @@ class AvatarIn(BaseModel):
     name: str | None = None
     image: str | None = None      # base64 JPEG
     image_hash: str | None = None
+    # From Contacts (Mac agent 0.10+): "1985-03-03", or "--03-03" when the year isn't set.
+    birthday: str | None = None
+    anniversary: str | None = None
 
 
 class AvatarReport(BaseModel):
@@ -53,12 +56,25 @@ def slug(label: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-") or "someone"
 
 
+def _clean_date(s: str | None) -> str | None:
+    """Accept "1985-03-03", "--03-03" or "03-03"; anything else is dropped."""
+    import re as _re
+    if not s:
+        return None
+    s = s.strip()
+    return s if _re.fullmatch(r"(?:\d{4}|-)?-?\d{2}-\d{2}", s) else None
+
+
 class People:
     def __init__(self, cfg: Config, db: DB):
         self.cfg = cfg
         self.db = db
         with db.lock:
             db.conn.executescript(SCHEMA)
+            cols = {r[1] for r in db.conn.execute("PRAGMA table_info(avatars)")}
+            for c in ("birthday", "anniversary"):   # 0.24: dates from Contacts
+                if c not in cols:
+                    db.conn.execute(f"ALTER TABLE avatars ADD COLUMN {c} TEXT")
         self._cache: dict[str, dict] | None = None
 
     # ---- avatars ------------------------------------------------------------------------------
@@ -75,13 +91,24 @@ class People:
                 if img and (len(img) > MAX_IMAGE or not img[:3] == b"\xff\xd8\xff"):
                     img = None  # only reasonably sized JPEGs
             self.db.execute(
-                """INSERT INTO avatars (handle, key, name, image, image_hash, updated_at) VALUES (?,?,?,?,?,?)
+                """INSERT INTO avatars (handle, key, name, image, image_hash, updated_at, birthday, anniversary)
+                   VALUES (?,?,?,?,?,?,?,?)
                    ON CONFLICT(handle) DO UPDATE SET name=excluded.name, image=excluded.image,
-                   image_hash=excluded.image_hash, updated_at=excluded.updated_at""",
-                (h, key_for(h), (p.name or "").strip() or None, img, p.image_hash if img else None, utcnow()))
+                   image_hash=excluded.image_hash, updated_at=excluded.updated_at,
+                   birthday=COALESCE(excluded.birthday, avatars.birthday),
+                   anniversary=COALESCE(excluded.anniversary, avatars.anniversary)""",
+                (h, key_for(h), (p.name or "").strip() or None, img, p.image_hash if img else None, utcnow(),
+                 _clean_date(p.birthday), _clean_date(p.anniversary)))
             n += 1
         self._cache = None
         return n
+
+    def contact_dates(self, handle: str | None) -> dict[str, str | None]:
+        """Birthday / anniversary from Contacts for this handle."""
+        if not handle:
+            return {}
+        row = self.db.one("SELECT birthday, anniversary FROM avatars WHERE handle=?", (normalize_handle(handle),))
+        return {"birthday": row["birthday"], "anniversary": row["anniversary"]} if row else {}
 
     def _avatars(self) -> dict[str, dict]:
         if self._cache is None:
