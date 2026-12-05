@@ -127,8 +127,14 @@ final class DecodingTests: XCTestCase {
         XCTAssertFalse(p.timeline?.isEmpty ?? true)
         XCTAssertNotNil(p.giftsGiven)
         // older brains: the v2 fields are just missing
-        let old: PersonDetail = try fixture("person")
+        let oldJSON = """
+        {"person": {"key": "k", "label": "Nick", "handle": null, "group": false, "photo": null, "contact_name": null,
+                    "mentioned": false, "last": null, "promises": 0, "waiting": 0, "gifts": 0, "facts": 0, "todos": 0},
+         "promises": [], "waiting": [], "todos": [], "gifts": [], "facts": [], "other": [], "done": [], "messages": []}
+        """
+        let old = try BrainAPI.decoder.decode(PersonDetail.self, from: Data(oldJSON.utf8))
         XCTAssertNil(old.timeline)
+        XCTAssertNil(old.person.section)
     }
 
     func testListsV2() throws {
