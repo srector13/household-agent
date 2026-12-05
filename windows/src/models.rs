@@ -435,6 +435,68 @@ pub struct PersonDetail {
     pub profile: Option<PersonProfile>,
 }
 
+// ---- Nightly learning: things learned wait for keep / ignore (brain 0.22) ---------------------------
+
+/// One thing the night learned, waiting for you. `kind`: lesson | lesson_change | lesson_drop | person.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LearnedProposal {
+    #[serde(deserialize_with = "nn")]
+    pub id: String,
+    #[serde(deserialize_with = "nn")]
+    pub kind: String,
+    /// The night it came from (ISO).
+    #[serde(deserialize_with = "nn")]
+    pub at: String,
+    #[serde(deserialize_with = "nn")]
+    pub text: String,
+    pub detail: Option<String>,
+    pub person: Option<PersonRef>,
+    /// relationship | summary | also_called | gift_likes | facts
+    pub field: Option<String>,
+    pub value: Option<String>,
+    pub lesson_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Learning {
+    #[serde(deserialize_with = "nn")]
+    pub enabled: bool,
+    pub last_run: Option<String>,
+    /// Oldest first; they stay until kept or ignored.
+    #[serde(deserialize_with = "nn")]
+    pub pending: Vec<LearnedProposal>,
+}
+
+// ---- People you removed (undo) ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemovedPerson {
+    #[serde(deserialize_with = "nn")]
+    pub label: String,
+    pub key: Option<String>,
+    pub at: Option<String>,
+    #[serde(deserialize_with = "nn")]
+    pub watched: bool,
+    #[serde(deserialize_with = "nn")]
+    pub untied: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemovedList {
+    #[serde(deserialize_with = "nn")]
+    pub removed: Vec<RemovedPerson>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemoveReply {
+    pub removed: Option<RemovedPerson>,
+}
+
 // ---- Notifications, actions, ask, weather ----------------------------------------------------------
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -568,6 +630,24 @@ mod tests {
     fn fixture<T: serde::de::DeserializeOwned>(name: &str) -> T {
         let text = std::fs::read_to_string(format!("{FIX}/{name}.json")).expect(name);
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    #[test]
+    fn decodes_learned_things_waiting_for_you() {
+        let l: Learning = fixture("learning_pending");
+        assert_eq!(l.pending.len(), 2);
+        assert_eq!(l.pending[0].kind, "lesson");
+        let p = &l.pending[1];
+        assert_eq!(p.kind, "person");
+        assert_eq!(p.field.as_deref(), Some("relationship"));
+        assert!(!p.person.as_ref().unwrap().key.is_empty());
+        assert!(!p.id.is_empty() && !p.at.is_empty());
+        let none: Learning = fixture("learning");
+        assert!(none.pending.is_empty());
+        let r: RemovedList = serde_json::from_str(r#"{"removed": [{"label": "Nick", "key": "p-nick", "watched": false, "untied": 2}]}"#).unwrap();
+        assert_eq!(r.removed[0].untied, 2);
+        let rr: RemoveReply = serde_json::from_str(r#"{"ok": true, "status": "removed", "removed": {"label": "Nick", "watched": null}}"#).unwrap();
+        assert_eq!(rr.removed.unwrap().label, "Nick");
     }
 
     #[test]

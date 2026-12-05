@@ -207,6 +207,49 @@ pub fn next_sub(e: &TimelineEntry) -> String {
     [time.unwrap_or_default(), entry_sub(e)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
+/// The small label over a learned card: "New rule", "About Nick", "Gift idea · Sarah", "Name · Mom".
+pub fn learned_kind(p: &LearnedProposal) -> String {
+    let who = p.person.as_ref().map(|x| x.label.clone()).unwrap_or_default();
+    match (p.kind.as_str(), p.field.as_deref()) {
+        ("lesson", _) => "New rule".into(),
+        ("lesson_change", _) => "Change a rule".into(),
+        ("lesson_drop", _) => "Drop a rule".into(),
+        ("person", Some("gift_likes")) => format!("Gift idea · {who}"),
+        ("person", Some("also_called")) => format!("Name · {who}"),
+        ("person", _) if !who.is_empty() => format!("About {who}"),
+        _ => "Learned".into(),
+    }
+}
+
+/// "Tue night": the run is in the small hours, so it's named for the evening before.
+pub fn learned_night_in<Tz: chrono::TimeZone>(at: &str, tz: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    chrono::DateTime::parse_from_rfc3339(at)
+        .map(|d| (d.with_timezone(tz) - chrono::Duration::hours(8)).format("%a night").to_string())
+        .unwrap_or_default()
+}
+
+pub fn learned_night(at: &str) -> String {
+    learned_night_in(at, &chrono::Local)
+}
+
+/// "Removed Dec 5 · 2 to-dos untied · was watched".
+pub fn removed_sub(r: &RemovedPerson) -> String {
+    let mut parts = vec![];
+    if let Some(d) = r.at.as_deref().and_then(|a| chrono::DateTime::parse_from_rfc3339(a).ok()) {
+        parts.push(format!("Removed {}", d.with_timezone(&chrono::Local).format("%b %-d")));
+    }
+    if r.untied > 0 {
+        parts.push(format!("{} to-do{} untied", r.untied, if r.untied == 1 { "" } else { "s" }));
+    }
+    if r.watched {
+        parts.push("was watched".into());
+    }
+    parts.join(" · ")
+}
+
 /// A stable, non-purple tint per person.
 pub fn tint(label: &str) -> Color {
     const T: [u32; 8] = [0xD9865E, 0x4F8FD6, 0x4E9A5A, 0xC99A3C, 0x0E8C96, 0xC9574B, 0xA0805A, 0x3A7BD5];
@@ -308,6 +351,24 @@ mod tests {
         assert!(up.more >= 1, "…and are counted in \"N more\"");
         let before = upcoming(&fixture());
         assert!(before.anytime.iter().any(|x| x.title == "Return library books"));
+    }
+
+    #[test]
+    fn learned_labels() {
+        let mut p = LearnedProposal { kind: "lesson".into(), ..Default::default() };
+        assert_eq!(learned_kind(&p), "New rule");
+        p.kind = "person".into();
+        p.person = Some(PersonRef { key: "p-nick".into(), label: "Nick".into(), photo: None });
+        p.field = Some("relationship".into());
+        assert_eq!(learned_kind(&p), "About Nick");
+        p.field = Some("gift_likes".into());
+        assert_eq!(learned_kind(&p), "Gift idea · Nick");
+        let chicago = chrono::FixedOffset::west_opt(6 * 3600).unwrap();
+        // the 3 AM Wednesday run (09:00 UTC) learned things on Tuesday night
+        assert_eq!(learned_night_in("2026-12-02T09:00:00+00:00", &chicago), "Tue night");
+        assert_eq!(learned_night_in("bad", &chicago), "");
+        let r = RemovedPerson { label: "Nick".into(), untied: 2, watched: true, ..Default::default() };
+        assert_eq!(removed_sub(&r), "2 to-dos untied · was watched");
     }
 
     #[test]

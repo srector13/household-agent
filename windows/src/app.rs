@@ -20,7 +20,10 @@ use crate::models::*;
 use crate::platform::{self, Platform, Signal, Toast};
 use crate::present;
 use crate::store::{self, Settings};
-use crate::{CapturePalette, Chip, ListRow, MainWindow, PersonRow, PlanRow, ReviewCard, SnoozeOpt, Step, Todo, TrayFlyout};
+use crate::{
+    CapturePalette, Chip, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanRow, RemovedRow, ReviewCard, SnoozeOpt, Step, Todo,
+    TrayFlyout,
+};
 
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
@@ -77,6 +80,12 @@ struct State {
     weather: Option<WeatherInfo>,
     review: Vec<ReviewEntry>,
     review_count: i64,
+    /// Things the night learned, waiting for keep / ignore (oldest first).
+    learned: Vec<LearnedProposal>,
+    /// People you removed (Settings → Removed people).
+    removed: Vec<RemovedPerson>,
+    /// The banner's Undo restores this person.
+    undo_label: Option<String>,
     people: Vec<Person>,
     person: Option<PersonDetail>,
     todos: Option<ItemsPage>,
@@ -256,7 +265,14 @@ fn handle_signal(ctx: &Rc<Ctx>, s: Signal) {
 }
 
 fn open_url(ctx: &Rc<Ctx>, url: &str) {
+    // the morning "Learned N things" notification
+    if url.starts_with("/learned") {
+        ctx.main.set_review_tab(ss("learned"));
+        nav(ctx, "review");
+        return;
+    }
     let page = if url.starts_with("/review") {
+        ctx.main.set_review_tab(ss("messages"));
         "review"
     } else if url.starts_with("/people") {
         "people"
@@ -353,11 +369,36 @@ fn show_palette(ctx: &Rc<Ctx>, mode: &str) {
 fn show_error(ctx: &Rc<Ctx>, msg: &str) {
     ctx.main.set_banner(ss(msg));
     ctx.main.set_banner_error(true);
+    ctx.main.set_banner_action(ss(""));
 }
 
 fn show_note(ctx: &Rc<Ctx>, msg: &str) {
     ctx.main.set_banner(ss(msg));
     ctx.main.set_banner_error(false);
+    ctx.main.set_banner_action(ss(""));
+}
+
+/// A note with a button ("Undo") that runs `banner-act`.
+fn show_note_action(ctx: &Rc<Ctx>, msg: &str, action: &str) {
+    show_note(ctx, msg);
+    ctx.main.set_banner_action(ss(action));
+}
+
+/// The Review badge and tray tooltip: messages to review plus learned things waiting.
+fn update_badge(ctx: &Rc<Ctx>) {
+    let (msgs, learned) = {
+        let st = ctx.st.borrow();
+        (st.review_count, st.learned.len() as i64)
+    };
+    let n = msgs + learned;
+    ctx.main.set_review_count(n as i32);
+    let tip = match (msgs, learned) {
+        (0, 0) => "Second Brain".to_string(),
+        (m, 0) => format!("Second Brain — {m} to review"),
+        (0, l) => format!("Second Brain — {l} learned to look at"),
+        (m, l) => format!("Second Brain — {m} to review, {l} learned"),
+    };
+    ctx.platform.set_tooltip(&tip);
 }
 
 // =====================================================================================================
@@ -412,9 +453,7 @@ fn refresh_all(ctx: &Rc<Ctx>) {
                     st.last_sync = Some(Local::now());
                     st.offline_since = None;
                 }
-                ctx.main.set_review_count(info.review_count as i32);
-                let tip = if info.review_count > 0 { format!("Second Brain — {} to review", info.review_count) } else { "Second Brain".into() };
-                ctx.platform.set_tooltip(&tip);
+                update_badge(ctx);
                 if !ctx.st.borrow().banner_dismissed && ctx.main.get_banner_error() {
                     ctx.main.set_banner(ss(""));
                 }
@@ -434,6 +473,7 @@ fn refresh_all(ctx: &Rc<Ctx>) {
     refresh_today(ctx);
     load_timeline(ctx);
     load_review(ctx);
+    load_learning(ctx);
     load_weather(ctx);
     let page = ctx.main.get_page().to_string();
     match page.as_str() {
@@ -493,10 +533,122 @@ fn load_review(ctx: &Rc<Ctx>) {
                 st.review = list.items;
                 st.review_count = n;
             }
-            ctx.main.set_review_count(n as i32);
+            update_badge(ctx);
             show_review(ctx);
             show_today(ctx);
         }
+    });
+}
+
+/// What the night learned and is waiting for keep / ignore.
+fn load_learning(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    run(async move { api.learning().await }, |ctx, r| {
+        if let Ok(l) = r {
+            ctx.st.borrow_mut().learned = l.pending;
+            show_learned(ctx);
+        }
+    });
+}
+
+fn show_learned(ctx: &Rc<Ctx>) {
+    {
+        let st = ctx.st.borrow();
+        let m = &ctx.main;
+        m.set_learned_count(st.learned.len() as i32);
+        m.set_learned_has(!st.learned.is_empty());
+        if let Some(p) = st.learned.first() {
+            let who = p.person.as_ref().map(|x| x.label.clone()).unwrap_or_default();
+            m.set_learned_top(LearnedCard {
+                id: ss(p.id.clone()),
+                kind_label: ss(present::learned_kind(p)),
+                has_person: !who.is_empty(),
+                initial: ss(present::initial(&who)),
+                tint: present::tint(&who),
+                night: ss(present::learned_night(&p.at)),
+                text: ss(p.text.clone()),
+                detail: ss(p.detail.clone().unwrap_or_default()),
+            });
+            m.set_learned_position(ss(format!("1 of {}", st.learned.len())));
+        }
+        m.set_learned_next(model(
+            st.learned
+                .iter()
+                .skip(1)
+                .take(5)
+                .map(|p| LearnedRow { text: ss(p.text.clone()), night: ss(present::learned_night(&p.at)) })
+                .collect(),
+        ));
+    }
+    update_badge(ctx);
+}
+
+/// Keep (used from the next message on) or ignore (never suggested again) one learned thing.
+fn learned_act(ctx: &Rc<Ctx>, id: &str, keep: bool) {
+    let Some(api) = api(ctx) else { return };
+    // Take it off the card right away; the brain's answer is the new list.
+    ctx.st.borrow_mut().learned.retain(|p| p.id != id);
+    show_learned(ctx);
+    let id = id.to_string();
+    run(async move { api.learned_action(&id, keep).await }, move |ctx, r| match r {
+        Ok(l) => {
+            ctx.st.borrow_mut().learned = l.pending;
+            show_learned(ctx);
+            show_note(ctx, if keep { "Kept — your brain uses it from now on." } else { "Ignored — it won't come up again." });
+        }
+        Err(e) => {
+            show_error(ctx, &e.to_string());
+            load_learning(ctx);
+        }
+    });
+}
+
+fn load_removed(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    run(async move { api.removed_people().await }, |ctx, r| {
+        if let Ok(list) = r {
+            let rows = list
+                .removed
+                .iter()
+                .map(|p| RemovedRow { label: ss(p.label.clone()), sub: ss(present::removed_sub(p)) })
+                .collect();
+            ctx.main.set_removed(model(rows));
+            ctx.st.borrow_mut().removed = list.removed;
+        }
+    });
+}
+
+/// Removes someone from People (watched or just mentioned). Nothing is deleted; Undo brings them back.
+fn remove_person(ctx: &Rc<Ctx>, key: &str) {
+    let Some(api) = api(ctx) else { return };
+    ctx.main.set_remove_open(false);
+    let key = key.to_string();
+    run(async move { api.remove_person(&key).await }, |ctx, r| match r {
+        Ok(reply) => {
+            let label = reply.removed.map(|x| x.label).unwrap_or_else(|| ctx.main.get_p_label().to_string());
+            ctx.st.borrow_mut().undo_label = Some(label.clone());
+            ctx.main.set_person_key(ss(""));
+            load_people(ctx);
+            load_removed(ctx);
+            load_learning(ctx);
+            show_note_action(ctx, &format!("Removed {label}. Their to-dos stay, just not tied to anyone."), "Undo");
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+fn restore_person(ctx: &Rc<Ctx>, label: &str) {
+    let Some(api) = api(ctx) else { return };
+    let label = label.to_string();
+    let l2 = label.clone();
+    run(async move { api.restore_person(&l2).await }, move |ctx, r| match r {
+        Ok(()) => {
+            ctx.st.borrow_mut().undo_label = None;
+            show_note(ctx, &format!("{label} is back."));
+            load_people(ctx);
+            load_removed(ctx);
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
     });
 }
 
@@ -726,6 +878,7 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
                 }
             }
             let m = &ctx.main;
+            m.set_p_watched(d.person.handle.is_some() && !d.person.mentioned);
             m.set_p_label(ss(d.person.label.clone()));
             m.set_p_sub(ss(sub.join(" · ")));
             m.set_p_initial(ss(present::initial(&d.person.label)));
@@ -982,7 +1135,11 @@ fn nav(ctx: &Rc<Ctx>, page: &str) {
     match page {
         "people" => load_people(ctx),
         "lists" => load_lists(ctx),
-        "review" => load_review(ctx),
+        "review" => {
+            load_review(ctx);
+            load_learning(ctx);
+        }
+        "settings" => load_removed(ctx),
         "today" => {
             load_timeline(ctx);
             refresh_today(ctx);
@@ -1481,6 +1638,19 @@ fn wire_main(ctx: &Rc<Ctx>) {
         })
     });
     m.on_open_review(|| with_ctx(|ctx| nav(ctx, "review")));
+    m.on_learned_keep(|id| with_ctx(|ctx| learned_act(ctx, &id, true)));
+    m.on_learned_ignore(|id| with_ctx(|ctx| learned_act(ctx, &id, false)));
+    m.on_remove_person(|key| with_ctx(|ctx| remove_person(ctx, &key)));
+    m.on_restore_person(|label| with_ctx(|ctx| restore_person(ctx, &label)));
+    m.on_banner_act(|| {
+        with_ctx(|ctx| {
+            ctx.main.set_banner_action(ss(""));
+            let label = ctx.st.borrow_mut().undo_label.take();
+            if let Some(l) = label {
+                restore_person(ctx, &l);
+            }
+        })
+    });
 
     // details
     m.on_detail_close(|| with_ctx(close_detail));
