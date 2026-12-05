@@ -18,12 +18,12 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Plan Today / Wrap Up — card decks like Learned | ✅ | ✅ ⌘⇧P / ⌘⇧W | ➖ | ✅ Today → Plan today / Wrap up: one card at a time (Today → / ← Leave it, Break it down, Day & time; Done → / ← Tomorrow, Next week, No date, Delete), "Your day" summary |
 | People (profiles, About, gift ideas) | ✅ | ✅ split view | ➖ | ✅ |
 | People v2: Needs attention (owed replies, late promises, birthdays, keep in touch), sections | ✅ | ✅ split view | ➖ | ✅ |
-| Person v2: Message/Call/Ask/Add, Coming up, Open between you, gifts given, Dates, Keep in touch, Timeline | ✅ | ✅ detail column | ➖ | ✅ |
+| Person v2: Message/Call/Ask/Add, Coming up, Open between you, gifts given, Dates, Keep in touch, Timeline | ✅ | ✅ detail column | ➖ | ✅ tabs (Overview / Timeline / About); Check in instead of Message |
 | Ask about one person | ✅ person → Ask | ✅ | ➖ | ✅ |
 | Keep-in-touch cards in Plan my day; birthday heads-ups (push 2 weeks / 1 day / day of) | ✅ | ✅ | ➖ | ✅ cards; toasts from the feed |
 | Lists (smart lists, saved collections) | ✅ | ✅ split view | To-Dos | ✅ |
 | Lists v2: Today/Upcoming/Waiting/Someday across everything, your Reminders lists (hide), by day/person/list | ✅ | ✅ split view | ➖ | ✅ |
-| Shopping lists by aisle, quick add without duplicates, re-add checked, move to aisle (learned) | ✅ | ✅ (context menu) | ➖ | ✅ |
+| Shopping lists by aisle, quick add without duplicates, re-add checked, move to aisle (learned) | ✅ | ✅ (context menu) | ➖ | ✅ aisle cards, ⋯ menu |
 | Saved things as cards (picture, who recommended, Want/Done/Loved) | ✅ | ✅ grid | ➖ | ✅ |
 | Weather (heads-ups, move suggestions, forecast) | ✅ | ✅ + forecast column | ✅ event heads-up, Week | ✅ |
 | Learned things: keep / ignore one at a time (wait until you decide) | ✅ card deck | ✅ inspector deck | ➖ | ✅ Review → Learned (Keep/Ignore, → / ←) |
@@ -37,6 +37,7 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 ## Gaps
 
 - Widgets don't show People v2 / Lists v2 yet (a birthday or shopping-list widget isn't in this round).
+- Windows: Lists needs brain ≥ 0.24 (the old Lists page is gone); there is no Message button (Windows can't send iMessage).
 - Mac agent 0.12 sends Contacts birthdays/anniversaries; older agents don't, so only learned/added dates show.
 
 - Windows: Focus timer and Weekly review aren't in the first version.
