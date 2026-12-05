@@ -112,6 +112,17 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(old.shortTitle)
     }
 
+    func testLearningPending() throws {
+        let l: Learning = try fixture("learning_pending")
+        XCTAssertEqual(l.pending.count, 2)
+        XCTAssertEqual(l.pending[0].kind, "lesson")
+        XCTAssertEqual(l.pending[1].kind, "person")
+        XCTAssertEqual(l.pending[1].field, "relationship")
+        XCTAssertEqual(l.pending[1].person?.label, "Wife")
+        let done: Learning = try fixture("learning")
+        XCTAssertTrue(done.pending.isEmpty)
+    }
+
     func testWidgetFaded() throws {
         let w: WidgetData = try fixture("widget-faded")
         XCTAssertEqual(w.counts.faded, 1)

@@ -88,6 +88,10 @@ private struct SettingsRoot: View {
                 page("Mail", "envelope.fill", .blue) { MailPage(store: store) }
                 page("Screenshots", "camera.viewfinder", .orange) { ScreenshotsPage(store: store) }
                 page("Missed Calls", "phone.arrow.down.left.fill", .green) { CallsPage(store: store) }
+                NavigationLink { RemovedPeoplePage() } label: {
+                    Label { Text("Removed People") } icon: { IconTile(symbol: "person.crop.circle.badge.minus", color: .gray, size: 29) }
+                }
+                .accessibilityIdentifier("removed-people")
             } header: {
                 Text("What It Reads")
             }

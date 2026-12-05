@@ -1365,18 +1365,23 @@ public struct Learning: Codable, Hashable, Sendable {
     public var learnedLast: LearnedNight?
     /// Only from POST /learning/run, when your model couldn't be reached (it tries again the next night).
     public var error: String?
+    /// What the nights learned that's waiting for you to keep or ignore (oldest first). Nothing here is used yet.
+    public var pending: [LearnedProposal] = []
 
     public init(enabled: Bool = true, time: String = "03:00", lastRun: String? = nil, lessons: [Lesson] = [],
-                learnedLast: LearnedNight? = nil, error: String? = nil) {
+                learnedLast: LearnedNight? = nil, error: String? = nil, pending: [LearnedProposal] = []) {
         self.enabled = enabled
         self.time = time
         self.lastRun = lastRun
         self.lessons = lessons
         self.learnedLast = learnedLast
         self.error = error
+        self.pending = pending
     }
 
-    enum CodingKeys: String, CodingKey { case enabled, time, lastRun = "last_run", lessons, learnedLast = "learned_last", error }
+    enum CodingKeys: String, CodingKey {
+        case enabled, time, lastRun = "last_run", lessons, learnedLast = "learned_last", error, pending
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -1386,6 +1391,7 @@ public struct Learning: Codable, Hashable, Sendable {
         lessons = try c.lenient(.lessons, [])
         learnedLast = try c.decodeIfPresent(LearnedNight.self, forKey: .learnedLast)
         error = try c.decodeIfPresent(String.self, forKey: .error)
+        pending = try c.lenient(.pending, [])
     }
 }
 
@@ -1639,4 +1645,70 @@ public struct WeatherSuggestion: Codable, Hashable, Identifiable, Sendable {
         suggestDue = try c.lenient(.suggestDue, "")
         suggestReason = try c.lenient(.suggestReason, "")
     }
+}
+
+/// One thing a night learned — a house rule, a change to one, or a fact about someone. It isn't used until kept.
+public struct LearnedProposal: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    /// "lesson" | "lesson_change" | "lesson_drop" | "person"
+    public var kind: String
+    /// The night it came from (ISO).
+    public var at: String?
+    public var text: String
+    public var detail: String?
+    public var person: PersonRef?
+    /// For people: relationship | summary | also_called | gift_likes | facts
+    public var field: String?
+    public var value: String?
+    public var lessonId: String?
+
+    enum CodingKeys: String, CodingKey { case id, kind, at, text, detail, person, field, value, lessonId = "lesson_id" }
+
+    public init(id: String, kind: String, at: String? = nil, text: String, detail: String? = nil, person: PersonRef? = nil,
+                field: String? = nil, value: String? = nil, lessonId: String? = nil) {
+        self.id = id; self.kind = kind; self.at = at; self.text = text; self.detail = detail
+        self.person = person; self.field = field; self.value = value; self.lessonId = lessonId
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kind = try c.lenient(.kind, "lesson")
+        at = try c.decodeIfPresent(String.self, forKey: .at)
+        text = try c.lenient(.text, "")
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+        person = try? c.decodeIfPresent(PersonRef.self, forKey: .person)
+        field = try c.decodeIfPresent(String.self, forKey: .field)
+        value = try c.decodeIfPresent(String.self, forKey: .value)
+        lessonId = try c.decodeIfPresent(String.self, forKey: .lessonId)
+    }
+}
+
+/// Someone you removed from People (GET /api/v1/people/removed). Restore brings them back.
+public struct RemovedPerson: Codable, Hashable, Identifiable, Sendable {
+    public var label: String
+    public var key: String?
+    public var at: String?
+    public var watched: Bool
+    public var untied: Int
+    public var id: String { label }
+
+    enum CodingKeys: String, CodingKey { case label, key, at, watched, untied }
+
+    public init(label: String, key: String? = nil, at: String? = nil, watched: Bool = false, untied: Int = 0) {
+        self.label = label; self.key = key; self.at = at; self.watched = watched; self.untied = untied
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        label = try c.lenient(.label, "")
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        at = try c.decodeIfPresent(String.self, forKey: .at)
+        watched = try c.lenient(.watched, false)
+        untied = try c.lenient(.untied, 0)
+    }
+}
+
+struct RemovedPeople: Codable, Sendable {
+    var removed: [RemovedPerson]
 }

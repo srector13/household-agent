@@ -135,9 +135,8 @@ private struct Face: View {
 
 struct PersonView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
     let key: String
-    @State private var confirmStop = false
+    @State private var removing = false
     @State private var renaming: String?
 
     var body: some View {
@@ -151,9 +150,9 @@ struct PersonView: View {
                     Button("Rename or Merge…", systemImage: "person.2.badge.gearshape") {
                         Task { renaming = (try? await app.api?.person(key))?.person.label ?? "" }
                     }
-                    if key.hasPrefix("h-") || key.hasPrefix("c-") {
-                        Button("Stop Watching Texts", systemImage: "eye.slash", role: .destructive) { confirmStop = true }
-                    }
+                    Divider()
+                    Button("Remove…", systemImage: "person.crop.circle.badge.minus", role: .destructive) { removing = true }
+                        .accessibilityIdentifier("person-remove")
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityIdentifier("person-menu")
             }
@@ -170,15 +169,142 @@ struct PersonView: View {
                 }
             }
         }
-        .confirmationDialog("Stop reading texts from them?", isPresented: $confirmStop, titleVisibility: .visible) {
-            Button("Stop Watching", role: .destructive) {
-                Task {
-                    if await app.run("Stopped watching", { try await $0.removePerson(key) }) { dismiss() }
+        .sheet(isPresented: $removing) {
+            RemovePersonSheet(key: key) {
+                // gone: back to the list (on iPad, clear the detail column)
+                for tab in AppTab.allCases {
+                    if var path = app.paths[tab], let i = path.lastIndex(of: .person(key)) {
+                        path.removeSubrange(i...)
+                        app.paths[tab] = path
+                    }
                 }
             }
-        } message: {
-            Text("What's already saved stays. New messages from them won't be read.")
+            .presentationDetents([.medium, .large])
         }
+    }
+}
+
+/// "Remove Nick?" — for anyone in People, watched or just mentioned. Nothing is deleted, and it can be undone.
+struct RemovePersonSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let key: String
+    var removed: () -> Void
+    @State private var detail: PersonDetail?
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let d = detail {
+                let p = d.person
+                let open = d.promises.count + d.waiting.count + d.todos.count + d.gifts.count + d.facts.count + d.other.count
+                HStack(spacing: 12) {
+                    AvatarView(name: p.label, photo: p.photo, size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Remove \(p.label)?").font(.title3.bold())
+                        Text(subtitle(p, open: open)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Text(p.mentioned
+                     ? "\(p.label) leaves People and your brain stops tying new things to them. Nothing is deleted:"
+                     : "\(p.label) leaves People and your brain stops reading their texts. Nothing is deleted:")
+                    .font(.subheadline)
+                VStack(alignment: .leading, spacing: 8) {
+                    point(open == 0 ? "Nothing open is tied to them" : "Their \(open) open item\(open == 1 ? "" : "s") stay, just not tied to anyone")
+                    point("What it learned about them is set aside")
+                    point("Undo right after, or later in Settings → Removed People")
+                }
+                .font(.subheadline)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+                Spacer(minLength: 0)
+                Button(role: .destructive) { Task { await remove(p.label) } } label: {
+                    Text(busy ? "Removing…" : "Remove \(p.label)").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(.red).controlSize(.large).buttonBorderShape(.capsule)
+                .disabled(busy)
+                .accessibilityIdentifier("person-remove-confirm")
+                Button("Cancel") { dismiss() }.frame(maxWidth: .infinity)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(22)
+        .task { detail = try? await app.api?.person(key) }
+    }
+
+    private func subtitle(_ p: Person, open: Int) -> String {
+        if p.group { return "A group chat you watch" }
+        if !p.mentioned { return "You watch their texts" }
+        return open == 0 ? "Mentioned in messages" : "Mentioned in \(open) open item\(open == 1 ? "" : "s")"
+    }
+
+    private func point(_ t: String) -> some View {
+        Label { Text(t) } icon: { Image(systemName: "checkmark").foregroundStyle(.green) }
+    }
+
+    private func remove(_ label: String) async {
+        busy = true
+        let ok = await app.run("Removed \(label)", undo: {
+            await app.run("\(label) is back") { try await $0.restorePerson(label: label) }
+        }) { try await $0.removePerson(key) }
+        busy = false
+        if ok {
+            dismiss()
+            removed()
+        }
+    }
+}
+
+/// Settings → Removed People: everyone you removed, with Restore.
+struct RemovedPeoplePage: View {
+    @Environment(AppModel.self) private var app
+    @State private var removed: [RemovedPerson]?
+
+    var body: some View {
+        List {
+            if let removed {
+                if removed.isEmpty {
+                    ContentUnavailableView("No one removed", systemImage: "person.2",
+                                           description: Text("When you remove someone from People, they're listed here so you can bring them back."))
+                } else {
+                    Section {
+                        ForEach(removed) { r in
+                            HStack(spacing: 12) {
+                                AvatarView(name: r.label, size: 34)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.label)
+                                    Text(detail(r)).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Restore") { Task { await restore(r) } }
+                                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                            }
+                        }
+                    } footer: {
+                        Text("Restoring brings them back to People (and watches their texts again if you did), re-ties the items that were theirs, and returns what it had learned about them.")
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Removed People")
+        .task(id: app.tick) { removed = try? await app.api?.removedPeople() }
+    }
+
+    private func detail(_ r: RemovedPerson) -> String {
+        var parts: [String] = []
+        if r.at != nil { parts.append("Removed " + BrainDate.ago(r.at)) }
+        if r.watched { parts.append("was watched") }
+        if r.untied > 0 { parts.append("\(r.untied) item\(r.untied == 1 ? "" : "s")") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func restore(_ r: RemovedPerson) async {
+        await app.run("\(r.label) is back") { try await $0.restorePerson(label: r.label) }
     }
 }
 

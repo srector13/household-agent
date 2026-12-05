@@ -70,6 +70,10 @@ final class AppModel {
     var inspect: SecondBrainKit.TimelineEntry?
     /// ⌘E from the menu bar: open the editor for the inspected item.
     var inspectEdit = false
+    /// iPad: the learned-things cards in the panel on the right of Today.
+    var learnedInline = false
+    /// A reminder is being long-pressed and dragged to a new time: Today stops scrolling meanwhile.
+    var timelineDragging = false
     /// Regular width (iPad full screen or a wide window): sidebars, split views and the inspector.
     var wide = false
 
@@ -333,6 +337,17 @@ final class AppModel {
         tab = .home
     }
 
+    /// The learned-things cards: a sheet on iPhone, the panel beside Today on iPad.
+    func openLearned() {
+        if wide {
+            tab = .home
+            inspect = nil
+            learnedInline = true
+        } else {
+            showLearned = true
+        }
+    }
+
     func open(link: String) {
         let s = link.replacingOccurrences(of: "secondbrain://", with: "/")
         if let r = s.range(of: "focus=") {
@@ -343,7 +358,7 @@ final class AppModel {
         }
         let path = s.split(separator: "?").first.map(String.init) ?? s
         if path.hasPrefix("/ask") { showAsk = true; return }
-        if path.hasPrefix("/learned") { tab = .home; showLearned = true; return }
+        if path.hasPrefix("/learned") { tab = .home; openLearned(); return }
         if path.hasPrefix("/plan") { tab = .home; planSheet = .plan; return }
         if path.hasPrefix("/wrapup") { tab = .home; planSheet = .wrapup; return }
         if path.hasPrefix("/capture") {

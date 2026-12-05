@@ -456,8 +456,20 @@ public final class BrainAPI: @unchecked Sendable {
 
     /// Stop watching someone (their items stay).
     @discardableResult
+    /// Removes anyone from People (watched or mentioned). Their to-dos stay, untied; undo with restorePerson.
     public func removePerson(_ key: String) async throws -> ActionReply {
         try await send("DELETE", "/api/v1/people/" + Self.seg(key))
+    }
+
+    /// Everyone you removed, newest first (brain 0.22+).
+    public func removedPeople() async throws -> [RemovedPerson] {
+        try await get("/api/v1/people/removed", as: RemovedPeople.self).removed
+    }
+
+    /// Undo a removal: back in People (watched again if they were), items re-tied, profile back.
+    @discardableResult
+    public func restorePerson(label: String) async throws -> ActionReply {
+        try await send("POST", "/api/v1/people/restore", json: .object(["label": .string(label)]))
     }
 
     // MARK: Round 5 — nightly learning
@@ -480,6 +492,13 @@ public final class BrainAPI: @unchecked Sendable {
     /// Run tonight's learning now. `error` is set when your model couldn't be reached.
     @discardableResult
     public func runLearning() async throws -> Learning { try await send("POST", "/api/v1/learning/run") }
+
+    /// Keep (used from the next message on) or ignore (never suggested again) one learned thing.
+    @discardableResult
+    public func learned(_ id: String, keep: Bool) async throws -> Learning {
+        try await send("POST", "/api/v1/learning/pending/" + Self.seg(id),
+                       json: .object(["action": .string(keep ? "keep" : "ignore")]))
+    }
 
     /// Edit someone's profile. Keys: relationship, summary (string or null), also_called, gift_likes, facts (arrays).
     /// Every field you send is pinned: the nightly job keeps it as you left it.

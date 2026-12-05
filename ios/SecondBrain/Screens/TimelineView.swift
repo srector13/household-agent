@@ -72,12 +72,16 @@ struct TimelineHome: View {
                 .presentationDetents([.large])
         }
         // iPad: tap a reminder and its details open on the right, without leaving the day.
-        .inspector(isPresented: Binding(get: { app.wide && app.inspect != nil },
-                                        set: { if !$0 { app.inspect = nil } })) {
-            if let e = app.inspect {
-                EntryInspector(e: e)
-                    .inspectorColumnWidth(min: 340, ideal: 390, max: 460)
+        .inspector(isPresented: Binding(get: { app.wide && (app.inspect != nil || app.learnedInline) },
+                                        set: { if !$0 { app.inspect = nil; app.learnedInline = false } })) {
+            Group {
+                if app.learnedInline {
+                    LearnedInspector()
+                } else if let e = app.inspect {
+                    EntryInspector(e: e)
+                }
             }
+            .inspectorColumnWidth(min: 340, ideal: 390, max: 460)
         }
     }
 
@@ -131,7 +135,7 @@ private struct TimelineScroll: View {
     private var isToday: Bool { t.date == t.today }
     private var now: Date { BrainDate.parse(t.now) ?? Date() }
     /// iPad (or any wide window) with the inspector closed: the cards and to-dos get their own column.
-    private var twoColumns: Bool { width >= 760 && app.inspect == nil }
+    private var twoColumns: Bool { width >= 760 && app.inspect == nil && !app.learnedInline }
 
     var body: some View {
         ScrollView {
@@ -186,6 +190,7 @@ private struct TimelineScroll: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .scrollDisabled(app.timelineDragging)   // only while a reminder is being dragged to a new time
         .background(Color(.systemGroupedBackground))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityIdentifier("timeline")
@@ -807,6 +812,8 @@ private struct ReminderLine: View {
     @State private var done: Bool?
     @State private var dragMinutes: Int?
     @State private var dragging = false
+    /// True only while the long-press-then-drag is held: Today's scroll view pauses for exactly that long.
+    @GestureState private var holding = false
     @State private var showActions = false
     @State private var editing = false
     @State private var detail: Item?
@@ -861,7 +868,17 @@ private struct ReminderLine: View {
         .shadow(color: .black.opacity(dragging ? 0.15 : 0), radius: 10, y: 4)
         .offset(y: dragging ? CGFloat(dragMinutes ?? 0) / 15 * Self.pointsPerStep : 0)
         .zIndex(dragging ? 1 : 0)
-        .gesture(drag, isEnabled: !isDone)
+        // Simultaneous, so a normal swipe over a reminder scrolls the page; only a real long press
+        // (0.35 s without moving) turns into moving the reminder.
+        .simultaneousGesture(drag, isEnabled: !isDone)
+        .onChange(of: holding) { _, h in
+            app.timelineDragging = h
+            if !h {   // cancelled mid-drag (a call, the app went away): don't leave it lifted
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    if !holding && dragging { dragging = false; dragMinutes = nil }
+                }
+            }
+        }
         .sensoryFeedback(.selection, trigger: dragMinutes)
         .sensoryFeedback(.success, trigger: done == true)
         .animation(.snappy, value: dragging)
@@ -884,7 +901,7 @@ private struct ReminderLine: View {
 
     /// Lifted while dragging; tinted while it's open in the iPad inspector.
     private func tapped() {
-        if app.wide { withAnimation(.snappy) { app.inspect = e } } else { showActions = true }
+        if app.wide { withAnimation(.snappy) { app.learnedInline = false; app.inspect = e } } else { showActions = true }
     }
 
     private var rowBackground: Color {
@@ -974,6 +991,9 @@ private struct ReminderLine: View {
     private var drag: some Gesture {
         LongPressGesture(minimumDuration: 0.35)
             .sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($holding) { v, state, _ in
+                if case .second(true, _) = v { state = true }
+            }
             .onChanged { v in
                 if case .second(true, let d) = v {
                     if !dragging { dragging = true; dragMinutes = 0 }

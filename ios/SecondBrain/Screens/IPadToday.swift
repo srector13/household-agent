@@ -236,7 +236,7 @@ private struct AnytimeRow: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(app.inspect?.id == e.id ? Color.accentColor.opacity(0.12) : .clear)
         .contentShape(.rect)
-        .onTapGesture { withAnimation(.snappy) { app.inspect = e } }
+        .onTapGesture { withAnimation(.snappy) { app.learnedInline = false; app.inspect = e } }
     }
 }
 
