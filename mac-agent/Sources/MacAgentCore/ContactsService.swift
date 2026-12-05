@@ -4,7 +4,8 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Reads names + photos for the watched handles from Contacts. Only the keys below are fetched.
+/// Reads names, photos, birthdays and anniversaries for the watched handles from Contacts. Only the keys
+/// below are fetched.
 public final class SystemContactsSource: ContactsSource, @unchecked Sendable {
     // CNContactStore is thread-safe for fetches; @unchecked because it isn't marked Sendable.
     private let store = CNContactStore()
@@ -33,6 +34,8 @@ public final class SystemContactsSource: ContactsSource, @unchecked Sendable {
             CNContactThumbnailImageDataKey as CNKeyDescriptor,
             CNContactImageDataAvailableKey as CNKeyDescriptor,
             CNContactImageDataKey as CNKeyDescriptor,
+            CNContactBirthdayKey as CNKeyDescriptor,
+            CNContactDatesKey as CNKeyDescriptor,
         ]
         var byID: [String: CNContact] = [:]
         for handle in handles {
@@ -47,7 +50,10 @@ public final class SystemContactsSource: ContactsSource, @unchecked Sendable {
                 phones: c.phoneNumbers.map { $0.value.stringValue },
                 emails: c.emailAddresses.map { $0.value as String },
                 image: Self.jpeg(thumbnail: c.thumbnailImageData,
-                                 full: c.imageDataAvailable ? c.imageData : nil))
+                                 full: c.imageDataAvailable ? c.imageData : nil),
+                birthday: ContactDates.format(c.birthday),
+                anniversary: ContactDates.format(
+                    c.dates.first(where: { $0.label == CNLabelDateAnniversary }).map { $0.value as DateComponents }))
         }
     }
 

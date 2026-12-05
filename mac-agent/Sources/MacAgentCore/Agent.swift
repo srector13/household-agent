@@ -486,7 +486,7 @@ public actor Agent {
     public enum AvatarSyncResult: Equatable, Sendable {
         case disabled
         case skipped(String)
-        /// Same names and photos as the last successful post.
+        /// Same names, photos and dates as the last successful post.
         case unchanged
         case posted(Int)
         case failed(String)
@@ -494,7 +494,7 @@ public actor Agent {
 
     public var avatarPostingDisabled: Bool { avatarsDisabled }
 
-    /// Sends the watched people's contact names and photos when they changed since the last post.
+    /// Sends the watched people's contact names, photos and dates when they changed since the last post.
     @discardableResult
     public func syncAvatars(force: Bool = false) async -> AvatarSyncResult {
         guard !avatarsDisabled else { return .disabled }

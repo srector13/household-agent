@@ -40,6 +40,36 @@ final class AvatarTests: XCTestCase {
         XCTAssertTrue(last["image_hash"] is NSNull)
     }
 
+    func testContactDatesFormat() {
+        XCTAssertEqual(ContactDates.format(year: 1985, month: 3, day: 3), "1985-03-03")
+        XCTAssertEqual(ContactDates.format(year: nil, month: 12, day: 14), "--12-14")
+        XCTAssertNil(ContactDates.format(year: 1985, month: nil, day: 3))
+        XCTAssertNil(ContactDates.format(year: nil, month: 13, day: 1))
+        var dc = DateComponents()
+        dc.month = 6
+        dc.day = 9
+        XCTAssertEqual(ContactDates.format(dc), "--06-09", "no year in Contacts")
+        dc.year = 2011
+        XCTAssertEqual(ContactDates.format(dc), "2011-06-09")
+        XCTAssertNil(ContactDates.format(nil))
+    }
+
+    func testDatesAreSentAndChangeTheFingerprint() throws {
+        let cards = [ContactCard(name: "Sam", phones: [wife], birthday: "1985-03-03", anniversary: "--06-14")]
+        let people = AvatarMatcher.people(for: [wife, friend], contacts: cards)
+        XCTAssertEqual(people[0].birthday, "1985-03-03")
+        XCTAssertEqual(people[0].anniversary, "--06-14")
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encoder().encode(AvatarBatch(people: people))) as? [String: Any])
+        let list = try XCTUnwrap(obj["people"] as? [[String: Any]])
+        XCTAssertEqual(list[0]["birthday"] as? String, "1985-03-03")
+        XCTAssertEqual(list[0]["anniversary"] as? String, "--06-14")
+        XCTAssertTrue(list[1]["birthday"] is NSNull)
+        XCTAssertTrue(list[1]["anniversary"] is NSNull)
+
+        let without = AvatarMatcher.people(for: [wife, friend], contacts: [ContactCard(name: "Sam", phones: [wife])])
+        XCTAssertNotEqual(AvatarMatcher.fingerprint(people), AvatarMatcher.fingerprint(without), "a new birthday re-sends")
+    }
+
     func testFingerprintChangesOnlyWithContent() {
         let a = [AvatarPerson(handle: "b", name: "B"), AvatarPerson(handle: "a", imageHash: "1")]
         let b = [AvatarPerson(handle: "a", imageHash: "1"), AvatarPerson(handle: "b", name: "B")]

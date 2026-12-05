@@ -90,7 +90,7 @@ after every rebuild.
    Reminders / Calendars lists "Household Agent" / `mac-agent` and that the health panel on the
    dashboard shows `reminders_ok` and `calendar_ok`.
 
-3. **Contacts** (optional): only used to send the watched people's names and photos to the
+3. **Contacts** (optional): only used to send the watched people's names, photos, birthdays and anniversaries to the
    brain. The agent asks on start (and `--request-permissions` asks too); without it photos are off
    and the heartbeat shows `contacts_ok: false`.
 
@@ -208,7 +208,8 @@ and colors and an `ours` flag for Second Brain's own items. A kind it can't read
 so the brain keeps its last copy.
 
 For the people on the synced allowlist it posts `POST /api/agent/avatars` (name + ≤256 px JPEG
-thumbnail per handle) after the allowlist changes, at startup and daily — only when something
+thumbnail per handle, and since 0.12 the contact's birthday and anniversary for People's "coming up"
+and birthday reminders) after the allowlist changes, at startup and daily — only when something
 changed (fingerprint in `avatars.json`). Older brains without these endpoints turn them off.
 
 ## ReminderKit (sections + tags)

@@ -6,7 +6,7 @@ import Glibc
 #endif
 
 public enum AgentInfo {
-    public static let version = "0.9.0"
+    public static let version = "0.12.0"
     public static let bundleIdentifier = "com.household.mac-agent"
 }
 
