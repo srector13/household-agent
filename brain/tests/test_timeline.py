@@ -326,3 +326,46 @@ def test_widget_fades_others_overdue(client, llm):
     client.app_state.cfg.rules.fade_others_days = 0
     assert g(client, "/api/v1/widget")["counts"]["faded"] == 0
     save("widget-faded", w)
+
+
+def test_plan_cards_every_loose_todo_with_free_times(client, llm):
+    snapshot(client)
+    llm.responder = lambda p: extraction(reminder("Call the plumber"),                       # undated
+                                         reminder("Order the cake", due=day(0)),              # today, no time
+                                         reminder("Book the vet", due=day(2)),                # later this week
+                                         reminder("Take out the trash", due=day(0), time="23:59"))  # already timed
+    post(client, event_id="imessage:plan", text="plumber, cake, vet, trash")
+    run_mac(client)
+    p = g(client, "/api/v1/plan")
+    titles = [c["entry"]["title"].split(" · ")[0] for c in p["cards"]]
+    for t in ("Call the plumber", "Order the cake", "Book the vet", "Return library books"):
+        assert t in titles, titles
+    assert "Take out the trash" not in titles                     # it already has a time today
+    assert titles.index("Order the cake") < titles.index("Book the vet")   # due today ranks first
+    from datetime import datetime
+    now = datetime.fromisoformat(p["now"])
+    ats = [c["suggest_at"] for c in p["cards"] if c["suggest_at"]]
+    assert len(ats) == len(set(ats))                               # one free slot each
+    assert all(datetime.fromisoformat(a) >= now.replace(second=0, microsecond=0) for a in ats)
+    assert all(c["suggest_label"] for c in p["cards"])
+    assert all(c["entry"]["item_id"] or c["entry"]["apple_id"] for c in p["cards"])
+    save("plan", p)
+
+
+def test_free_slots_skip_events_and_say_whats_next(client):
+    from datetime import date as d_, datetime as dt_, timedelta as td_
+    tb = client.app_state.timeline_builder if hasattr(client.app_state, "timeline_builder") else None
+    if tb is None:
+        from app.timeline import Timeline
+        tb = Timeline.__new__(Timeline)
+        tb.cfg = client.app_state.cfg
+    tz = client.app_state.cfg.tz
+    day = d_(2026, 12, 7)
+    now = dt_(2026, 12, 7, 8, 40, tzinfo=tz)
+    busy = [(dt_(2026, 12, 7, 9, 0, tzinfo=tz), dt_(2026, 12, 7, 10, 0, tzinfo=tz), "Dentist"),
+            (dt_(2026, 12, 7, 11, 0, tzinfo=tz), dt_(2026, 12, 7, 12, 0, tzinfo=tz), "Lunch with Nick")]
+    slots = tb._free_slots(now, day, busy, 4)
+    assert [s[0][11:16] for s in slots] == ["10:00", "10:30", "12:00", "12:30"]
+    assert slots[0][1] == "10:00 AM · before Lunch with Nick"
+    late = tb._free_slots(dt_(2026, 12, 7, 20, 50, tzinfo=tz), day, [], 2)
+    assert late == [(None, "Anytime today"), (None, "Anytime today")]

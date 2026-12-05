@@ -335,3 +335,75 @@ class Timeline:
                         "count": len(entries) + len(got["all_day"]),
                         "weather": {k: w.get(k) for k in ("date", "high", "low", "rain_pct", "code", "summary")} if w else None})
         return {"now": now.isoformat(), "date": today.isoformat(), "days": out}
+
+    # ---- plan my day (cards) ------------------------------------------------------------------------
+    DAY_START, DAY_END, SLOT_MIN = time(8, 0), time(21, 0), 30
+
+    def plan_cards(self, now: datetime, today: date, candidates: list[dict[str, Any]]) -> dict[str, Any]:
+        """Every loose to-do as a card, best first, each with a suggested time in a free gap today.
+
+        Loose = open and not already given a time later today: Second Brain's to-dos (ranked like the
+        morning picks), then your own reminders that are overdue or due today with no time.
+        """
+        people = self._people_index()
+        got = self.day(today, now, today, people=people)
+        by_item = {e["item_id"]: e for e in got["entries"] if e.get("item_id")}
+        undated = {e["item_id"]: e for e in self._undated(people)}
+        cards: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for c in candidates:
+            iid = c["item_id"]
+            st = c.get("state") or {}
+            e = by_item.get(iid) or undated.get(iid) or self._entry(
+                id=f"item:{iid}", title=c["title"], ours=True, item_id=iid, apple_id=c.get("apple_item_id"),
+                category=c.get("category") or "todo", due=st.get("due"), due_time=st.get("due_time"),
+                person=people.get(c.get("person")) if c.get("person") not in (None, "Me") else None,
+                origin_event_id=c.get("origin_event_id"))
+            if e.get("done") or (e.get("due") == today.isoformat() and e.get("due_time") and not e.get("carried")):
+                continue   # done, or already has a time later today
+            seen.add(e["id"])
+            cards.append({"entry": e, "why": c.get("why"), "first_step": c.get("first_step")})
+        for e in got["entries"]:
+            if e["id"] in seen or e["kind"] != "reminder" or e["ours"] or e["done"]:
+                continue
+            if e["carried"] or e["late"] or (e["all_day"] and e["due"] == today.isoformat()):
+                cards.append({"entry": e, "why": "overdue" if e["late"] else "today, no time yet", "first_step": None})
+        busy = []
+        for e in got["entries"]:
+            if e["done"] or e["all_day"] or e["carried"]:
+                continue
+            s = _dt(e.get("start") or e.get("at"), self.cfg.tz)
+            if not s:
+                continue
+            end = _dt(e.get("end"), self.cfg.tz) or s + timedelta(minutes=15)
+            busy.append((s, end, e["title"] if e["kind"] == "event" else None))
+        busy.sort(key=lambda b: b[0])
+        for card, slot in zip(cards, self._free_slots(now, today, busy, len(cards))):
+            card["suggest_at"], card["suggest_label"] = slot
+        return {"date": today.isoformat(), "now": now.isoformat(), "cards": cards}
+
+    def _free_slots(self, now: datetime, today: date, busy: list[tuple], n: int) -> list[tuple[str | None, str]]:
+        """n half-hour slots in today's free gaps (8 AM–9 PM, from the next quarter hour)."""
+        tz = self.cfg.tz
+        start = max(now, datetime.combine(today, self.DAY_START, tz))
+        start = start.replace(second=0, microsecond=0) + timedelta(minutes=(15 - start.minute % 15) % 15)
+        end_of_day = datetime.combine(today, self.DAY_END, tz)
+        step = timedelta(minutes=self.SLOT_MIN)
+        out: list[tuple[str | None, str]] = []
+        cur = start
+        while len(out) < n:
+            if cur + step > end_of_day:
+                out.append((None, "Anytime today"))
+                continue
+            clash = next((b for b in busy if b[0] < cur + step and b[1] > cur), None)
+            if clash:
+                cur = max(cur + timedelta(minutes=15), clash[1])
+                cur = cur + timedelta(minutes=(15 - cur.minute % 15) % 15)
+                continue
+            nxt = next((b for b in busy if b[0] >= cur + step and b[2]), None)
+            label = cur.strftime("%-I:%M %p")
+            if nxt and nxt[0] - (cur + step) <= timedelta(hours=2):
+                label += f" · before {nxt[2]}"
+            out.append((cur.isoformat(), label))
+            cur += step
+        return out

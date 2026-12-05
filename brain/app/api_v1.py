@@ -353,6 +353,13 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 "morning_time": cfg.daily.morning_time, "evening_time": cfg.daily.evening_time,
                 "evening_done": bool(plan.get("evening_at"))}
 
+    @r.get("/plan")
+    async def plan_cards():
+        """Plan my day as cards: every loose to-do, best first, each with a suggested free time today."""
+        now = datetime.now(cfg.tz)
+        out = timeline_builder.plan_cards(now, daily.today(), daily.candidates(now, limit=500))
+        return _plain(out)
+
     @r.get("/weekly")
     async def weekly_cards():
         return {"cards": weekly.stale(), "last": weekly.last(), "due": weekly.due()}
