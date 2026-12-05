@@ -132,6 +132,27 @@ impl Api {
         item_from(v)
     }
 
+    // ---- nightly learning: keep / ignore one thing at a time ---------------------------------
+    pub async fn learning(&self) -> Result<Learning> {
+        self.get("/api/v1/learning").await
+    }
+    pub async fn learned_action(&self, id: &str, keep: bool) -> Result<Learning> {
+        self.send(Method::POST, &format!("/api/v1/learning/pending/{}", seg(id)), json!({"action": if keep { "keep" } else { "ignore" }}))
+            .await
+    }
+
+    // ---- removing people (and undo) ---------------------------------------------------------
+    pub async fn remove_person(&self, key: &str) -> Result<RemoveReply> {
+        self.send(Method::DELETE, &format!("/api/v1/people/{}", seg(key)), json!({})).await
+    }
+    pub async fn removed_people(&self) -> Result<RemovedList> {
+        self.get("/api/v1/people/removed").await
+    }
+    pub async fn restore_person(&self, label: &str) -> Result<()> {
+        let _: Value = self.send(Method::POST, "/api/v1/people/restore", json!({"label": label})).await?;
+        Ok(())
+    }
+
     // ---- actions (same endpoints as the iPhone) -----------------------------------------------
     pub async fn capture(&self, text: &str) -> Result<ActionReply> {
         self.post("/api/capture", json!({"text": text})).await

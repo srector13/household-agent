@@ -18,7 +18,8 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | People (profiles, About, gift ideas) | ✅ | ✅ split view | ➖ | ✅ |
 | Lists (smart lists, saved collections) | ✅ | ✅ split view | To-Dos | ✅ |
 | Weather (heads-ups, move suggestions, forecast) | ✅ | ✅ + forecast column | ✅ event heads-up, Week | ✅ |
-| Learned last night | ✅ | ✅ | ➖ | ⏳ |
+| Learned things: keep / ignore one at a time (wait until you decide) | ✅ card deck | ✅ inspector deck | ➖ | ✅ Review → Learned (Keep/Ignore, → / ←) |
+| Remove a person (undo, Removed People list) | ✅ menu | ✅ | ➖ | ✅ person page → Remove…, Undo, Settings → Removed people |
 | Notifications | APNs / feed | APNs / feed | ➖ | toasts (feed + due times) |
 | Offline copy | ✅ | ✅ | ✅ last day | ✅ |
 | Settings (connection, notifications, appearance) | ✅ | ✅ | connection code | ✅ (connection code) |
@@ -27,5 +28,5 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 
 ## Gaps
 
-- Windows: Focus timer, Weekly review and the Learned-last-night card aren't in the first version.
+- Windows: Focus timer and Weekly review aren't in the first version.
 - Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls) are edited from the iPhone/iPad.

@@ -107,6 +107,7 @@ export component FButton inherits Rectangle {
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
     background: kind == "accent" ? (ta.pressed ? Theme.accent.darker(15%) : ta.has-hover ? Theme.accent.darker(7%) : Theme.accent)
+        : kind == "danger" ? (ta.pressed ? Theme.red.darker(15%) : ta.has-hover ? Theme.red.darker(7%) : Theme.red)
         : kind == "subtle" ? (ta.has-hover ? Theme.sel : transparent)
         : (ta.has-hover ? Theme.layer : Theme.ctl);
     border-width: kind == "standard" ? 1px : 0px;
@@ -120,13 +121,13 @@ export component FButton inherits Rectangle {
         if root.glyph != "": Icon {
             glyph: root.glyph;
             size: 14px;
-            color: root.kind == "accent" ? Theme.on-accent : Theme.text;
+            color: root.kind == "accent" ? Theme.on-accent : root.kind == "danger" ? #FFFFFF : Theme.text;
         }
         if root.text != "": Text {
             text: root.text;
             font-size: root.font-size;
-            font-weight: root.kind == "accent" ? 600 : 400;
-            color: root.kind == "accent" ? Theme.on-accent : Theme.text;
+            font-weight: root.kind == "accent" || root.kind == "danger" ? 600 : 400;
+            color: root.kind == "accent" ? Theme.on-accent : root.kind == "danger" ? #FFFFFF : Theme.text;
             vertical-alignment: center;
         }
     }
