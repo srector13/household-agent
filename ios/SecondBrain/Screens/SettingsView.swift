@@ -189,6 +189,7 @@ private struct SettingsRoot: View {
                 }
             } icon: { IconTile(symbol: symbol, color: color, size: 29) }
         }
+        .tint(.primary)   // a row, not a blue link
         .accessibilityIdentifier(id)
     }
 
