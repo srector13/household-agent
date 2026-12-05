@@ -118,4 +118,24 @@ public enum BrainDate {
         f.dateFormat = "EEEE, MMMM d"
         return f.string(from: d)
     }
+
+    /// "Dec 10" for a "2026-12-10" day.
+    public static func shortDay(_ s: String?) -> String? {
+        guard let d = day(s) else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = "MMM d"
+        return f.string(from: d)
+    }
+
+    /// "today", "yesterday", "Tue" (this week), "Nov 24".
+    public static func relativeDay(_ d: Date, now: Date = Date()) -> String {
+        let cal = Calendar.current
+        if cal.isDate(d, inSameDayAs: now) { return "today" }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(d, inSameDayAs: y) { return "yesterday" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = abs(now.timeIntervalSince(d)) < 6 * 86400 ? "EEE" : "MMM d"
+        return f.string(from: d)
+    }
 }

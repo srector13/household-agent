@@ -380,8 +380,55 @@ public final class BrainAPI: @unchecked Sendable {
     }
 
     /// Ask your brain: a short answer from what's saved, and where it came from.
-    public func ask(_ question: String) async throws -> AskAnswer {
-        try await send("POST", "/api/v1/ask", json: .object(["question": .string(question)]))
+    public func ask(_ question: String, person: String? = nil) async throws -> AskAnswer {
+        var o: [String: JSONValue] = ["question": .string(question)]
+        if let person { o["person"] = .string(person) }
+        return try await send("POST", "/api/v1/ask", json: .object(o))
+    }
+
+    // MARK: People v2
+
+    /// People with Needs attention and sections.
+    public func peopleHome() async throws -> PeopleList { try await get("/api/v1/people") }
+
+    /// Keep in touch every `days` days (nil = off).
+    public func setCadence(_ key: String, days: Int?) async throws -> ActionReply {
+        try await send("PUT", "/api/v1/people/\(Self.seg(key))/cadence", json: .object(["days": days.map { JSONValue.number(Double($0)) } ?? JSONValue.null]))
+    }
+
+    /// Makes "Call/Text <name>" (due today unless `due`).
+    public func checkin(_ key: String, how: String = "call", due: String? = nil, dueTime: String? = nil) async throws -> ActionReply {
+        var o: [String: JSONValue] = ["how": .string(how)]
+        if let due { o["due"] = .string(due) }
+        if let dueTime { o["due_time"] = .string(dueTime) }
+        return try await post("/api/v1/people/\(Self.seg(key))/checkin", json: .object(o))
+    }
+
+    // MARK: Lists v2
+
+    public func listsHome() async throws -> ListsHome { try await get("/api/v1/lists") }
+    public func smartList(_ key: String) async throws -> SmartListPage { try await get("/api/v1/lists/smart/" + Self.seg(key)) }
+    public func myList(_ name: String) async throws -> ListDetail { try await get("/api/v1/lists/mine/" + Self.seg(name)) }
+
+    public func setListHidden(_ name: String, _ hidden: Bool) async throws -> ActionReply {
+        try await send("PUT", "/api/v1/lists/mine/" + Self.seg(name), json: .object(["hidden": .bool(hidden)]))
+    }
+
+    /// Adds to the list unless something like it is already there (`merged`); `force` adds anyway.
+    public func addToList(_ name: String, title: String, force: Bool = false) async throws -> ListAddReply {
+        try await send("POST", "/api/v1/lists/mine/\(Self.seg(name))/items",
+                       json: .object(["title": .string(title), "force": .bool(force)]))
+    }
+
+    public func setAisle(_ name: String, title: String, aisle: String) async throws -> ActionReply {
+        try await post("/api/v1/lists/mine/\(Self.seg(name))/aisle", json: .object(["title": .string(title), "aisle": .string(aisle)]))
+    }
+
+    public func savedCards(_ key: String) async throws -> SavedCards { try await get("/api/v1/lists/saved/" + Self.seg(key)) }
+
+    /// want / done / loved
+    public func setSavedStatus(_ itemId: String, _ status: String) async throws -> ActionReply {
+        try await post("/api/v1/items/\(Self.seg(itemId))/saved_status", json: .object(["status": .string(status)]))
     }
 
     // MARK: Apple push

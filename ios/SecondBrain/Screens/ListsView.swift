@@ -5,10 +5,11 @@ struct ListsView: View {
     @State private var query = ""
 
     var body: some View {
-        Loader(saveAs: "lists", { api -> ListsOverview in
+        Loader(saveAs: "lists.v2", { api -> ListsOverview in
+            async let home = api.listsHome()
             async let todos = api.items(tab: "todos")
             async let cols = api.items(tab: "collections")
-            return ListsOverview(todos: try await todos, collections: try await cols)
+            return ListsOverview(home: try await home, todos: try await todos, collections: try await cols)
         }) { o in
             ListTiles(o: o, query: query)
         }
@@ -18,20 +19,24 @@ struct ListsView: View {
 }
 
 private struct ListsOverview: Codable {
+    var home: ListsHome
     var todos: ItemsPage
     var collections: ItemsPage
 }
 
-/// Like Reminders' smart lists: two big tiles, then a tile per collection saved from your messages.
+/// Every list in one place: smart lists across everything, your own Reminders lists (Groceries, Household …),
+/// and what you saved from your messages.
 private struct ListTiles: View {
     @Environment(AppModel.self) private var app
     let o: ListsOverview
     var query = ""
+    @State private var showHidden = false
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
-        let open = o.todos.items.filter { $0.status != "proposed" }
-        let scheduled = open.filter { $0.due != nil || $0.start != nil }
+        let mine = o.home.mine.filter { !$0.hidden }
+        let hidden = o.home.mine.filter(\.hidden)
+        let saved = o.home.saved.filter { $0.count > 0 }
         List {
             if let q = query.nonEmpty {
                 let hits = matches(q)
@@ -45,45 +50,79 @@ private struct ListTiles: View {
                 }
                 .headerProminence(.increased)
             } else {
-            Section {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    Tile(key: "scheduled", title: "Scheduled", count: scheduled.count, symbol: "calendar", color: .red)
-                    Tile(key: "all", title: "All To-Dos", count: open.count, symbol: "tray.fill", color: .slate)
-                    Tile(key: "waiting", title: "Waiting On", count: open.filter { $0.category == "waiting" }.count,
-                         symbol: "hourglass", color: .blue)
-                    Tile(key: "done", title: "Done", count: nil, symbol: "checkmark", color: .green)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
-            if !o.collections.groups.isEmpty {
                 Section {
-                    ForEach(o.collections.groups) { g in
-                        let all = g.people.flatMap(\.items)
-                        Button { app.navigate(.list("col:" + g.key), in: .lists) } label: {
-                            HStack(spacing: 12) {
-                                IconTile(symbol: symbol(g.key), color: color(g.key), size: 32)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(g.label ?? g.key)
-                                    Text(preview(g)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                Text("\(all.count)").foregroundStyle(.secondary).monospacedDigit()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            }
-                            .contentShape(.rect)
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(o.home.smart) { s in
+                            Tile(key: "smart:" + s.key, id: s.key, title: s.title, count: s.count, symbol: s.symbol, color: color(smart: s.key))
                         }
-                        .tint(.primary)
                     }
-                } header: {
-                    HeaderRow("Saved From Your Messages")
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
                 }
-                .headerProminence(.increased)
-            }
+                if !o.home.mine.isEmpty {
+                    Section {
+                        ForEach(mine) { l in MyListRow(l: l) }
+                        if !hidden.isEmpty {
+                            DisclosureGroup(isExpanded: $showHidden) {
+                                ForEach(hidden) { l in MyListRow(l: l) }
+                            } label: {
+                                Text("\(hidden.count) hidden").foregroundStyle(.secondary)
+                            }
+                        }
+                    } header: {
+                        HeaderRow("Your Lists", detail: "from Reminders")
+                    }
+                    .headerProminence(.increased)
+                }
+                if !saved.isEmpty {
+                    Section {
+                        ForEach(saved) { c in
+                            Button { app.navigate(.list("saved:" + c.key), in: .lists) } label: {
+                                HStack(spacing: 12) {
+                                    IconTile(symbol: ListStyle.symbol(c.key), color: ListStyle.color(c.key), size: 32)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(c.label)
+                                        Text(c.preview.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Text("\(c.count)").foregroundStyle(.secondary).monospacedDigit()
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .contentShape(.rect)
+                            }
+                            .tint(.primary)
+                            .accessibilityIdentifier("saved-\(c.key)")
+                        }
+                    } header: {
+                        HeaderRow("Saved From Your Messages")
+                    }
+                    .headerProminence(.increased)
+                }
+                Section {
+                    Button { app.navigate(.list("done"), in: .lists) } label: {
+                        HStack(spacing: 12) {
+                            IconTile(symbol: "checkmark", color: .green, size: 32)
+                            Text("Done")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .tint(.primary)
+                }
             }
         }
         .listStyle(.insetGrouped)
         .accessibilityIdentifier("lists-tiles")
+    }
+
+    private func color(smart key: String) -> Color {
+        switch key {
+        case "today": .blue
+        case "upcoming": .red
+        case "waiting": .orange
+        default: .slate
+        }
     }
 
     /// Everything open or saved whose title, person, list or notes mention every word typed.
@@ -98,14 +137,46 @@ private struct ListTiles: View {
             return words.allSatisfy { hay.contains($0) }
         }
     }
+}
 
-    private func preview(_ g: ItemsPage.Group) -> String {
-        let people = g.people.map(\.person).filter { $0 != "Unassigned" }
-        if g.key == "gift_ideas" || g.key == "about_person", !people.isEmpty { return people.joined(separator: ", ") }
-        return g.people.flatMap(\.items).prefix(3).map(\.title).joined(separator: ", ")
+/// Groceries · 9 · "Shopping · by aisle · 2 from texts"
+private struct MyListRow: View {
+    @Environment(AppModel.self) private var app
+    let l: ListsHome.MyList
+
+    var body: some View {
+        Button { app.navigate(.list("mine:" + l.name), in: .lists) } label: {
+            HStack(spacing: 12) {
+                IconTile(symbol: l.shopping ? "cart.fill" : "list.bullet", color: Color(hex: l.color) ?? .blue, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.name).foregroundStyle(l.hidden ? .secondary : .primary)
+                    if let s = sub { Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer()
+                Text("\(l.count)").foregroundStyle(.secondary).monospacedDigit()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .tint(.primary)
+        .accessibilityIdentifier("mylist-\(l.name)")
+        .contextMenu {
+            Button(l.hidden ? "Show on Lists" : "Hide List", systemImage: l.hidden ? "eye" : "eye.slash") {
+                Task { await app.run(l.hidden ? "\(l.name) is back" : "\(l.name) hidden") { _ = try await $0.setListHidden(l.name, !l.hidden) } }
+            }
+        }
     }
 
-    private func symbol(_ key: String) -> String {
+    private var sub: String? {
+        var parts: [String] = []
+        if l.shopping { parts.append("By aisle") }
+        if l.fromMessages > 0 { parts.append("\(l.fromMessages) from your messages") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+enum ListStyle {
+    static func symbol(_ key: String) -> String {
         switch key {
         case "gift_ideas": return "gift.fill"
         case "about_person": return "person.text.rectangle.fill"
@@ -117,7 +188,7 @@ private struct ListTiles: View {
         }
     }
 
-    private func color(_ key: String) -> Color {
+    static func color(_ key: String) -> Color {
         switch key {
         case "gift_ideas": return .orange
         case "about_person": return .teal
@@ -132,6 +203,7 @@ private struct ListTiles: View {
 private struct Tile: View {
     @Environment(AppModel.self) private var app
     let key: String
+    var id: String = ""
     let title: String
     let count: Int?
     let symbol: String
@@ -152,7 +224,7 @@ private struct Tile: View {
             .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("tile-\(key)")
+        .accessibilityIdentifier("tile-\(id.isEmpty ? key : id)")
     }
 }
 
@@ -161,10 +233,18 @@ struct ListDetailView: View {
     let key: String
 
     var body: some View {
-        Loader({ [key] api in try await api.items(tab: Self.tab(key)) }) { page in
-            ItemsList(page: filtered(page), tab: Self.tab(key), mode: key)
+        if key.hasPrefix("smart:") {
+            SmartListPage(key: String(key.dropFirst(6)))
+        } else if key.hasPrefix("mine:") {
+            MyListPage(name: String(key.dropFirst(5)))
+        } else if key.hasPrefix("saved:") {
+            SavedCardsPage(key: String(key.dropFirst(6)))
+        } else {
+            Loader({ [key] api in try await api.items(tab: Self.tab(key)) }) { page in
+                ItemsList(page: filtered(page), tab: Self.tab(key), mode: key)
+            }
+            .navigationTitle(title)
         }
-        .navigationTitle(title)
     }
 
     static func tab(_ key: String) -> String {

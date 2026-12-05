@@ -194,6 +194,10 @@ struct CaptureSheet: View {
                 }
             }
             .onAppear {
+                if let seed = app.captureSeed {
+                    app.captureSeed = nil
+                    text = seed
+                }
                 if app.captureDictate {
                     app.captureDictate = false
                     startListening()

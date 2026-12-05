@@ -142,8 +142,17 @@ final class ScreenshotTests: XCTestCase {
                 if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
                 sleep(1)
             }
+            if tap(app.buttons["person-ask"]) {
+                sleep(2)
+                shot("39-ask-person")
+                if app.buttons["Close"].exists { app.buttons["Close"].tap() } else { app.swipeDown() }
+                sleep(1)
+            }
             app.swipeUp()
             shot("10-person-scrolled")
+            app.swipeUp()
+            app.swipeUp()
+            shot("10b-person-timeline")
             back(app)
             sleep(1)
         }
@@ -167,12 +176,12 @@ final class ScreenshotTests: XCTestCase {
         tab(app, "Lists")
         sleep(2)
         shot("11-lists")
-        if tap(app.buttons["tile-scheduled"]) {
+        if tap(app.buttons["tile-upcoming"]) {
             sleep(2)
-            shot("12-list-scheduled")
+            shot("12-list-upcoming")
             let cell = app.staticTexts["Do our taxes"].firstMatch
             if cell.waitForExistence(timeout: 3) {
-                cell.swipeLeft()
+                cell.swipeRight()
                 sleep(1)
                 shot("12b-list-swipe")
                 app.tap()
@@ -180,9 +189,15 @@ final class ScreenshotTests: XCTestCase {
             back(app)
             sleep(1)
         }
-        if tap(app.collectionViews.cells.element(boundBy: 1)) {
+        if tap(app.buttons["mylist-Groceries"]) {
             sleep(2)
-            shot("13-collection")
+            shot("13b-groceries")
+            back(app)
+            sleep(1)
+        }
+        if tap(app.buttons["saved-places"]) {
+            sleep(3)
+            shot("13-saved-cards")
             back(app)
             sleep(1)
         }
@@ -291,7 +306,7 @@ final class ScreenshotTests: XCTestCase {
                 let faces = app.buttons.matching(NSPredicate(format: "label CONTAINS ' open'"))
                 if faces.count > 0 { faces.element(boundBy: 0).tap(); sleep(2); shot("64-ipad-person") }
             }
-            if name == "Lists", tap(app.buttons["tile-all"]) { sleep(2); shot("66-ipad-list") }
+            if name == "Lists", tap(app.buttons["mylist-Groceries"]) { sleep(2); shot("66-ipad-list") }
         }
 
         // Hold ⌘: the menu bar's Item and Go menus.

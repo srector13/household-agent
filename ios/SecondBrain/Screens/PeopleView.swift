@@ -7,12 +7,8 @@ struct PeopleView: View {
     @State private var query = ""
 
     var body: some View {
-        Loader(saveAs: "people", { api -> PeopleAndItems in
-            async let people = api.people()
-            async let page = api.items(tab: "todos")
-            return PeopleAndItems(people: try await people, items: try await page.items)
-        }) { d in
-            PeopleGrid(people: filter(d.people), items: d.items.filter { matches($0) })
+        Loader(saveAs: "people.v2", { api in try await api.peopleHome() }) { d in
+            PeopleHome(d: d, query: query)
         }
         .navigationTitle("People")
         .searchable(text: $query, prompt: "Search people")
@@ -25,75 +21,57 @@ struct PeopleView: View {
         }
         .sheet(item: $picked) { c in AddPersonSheet(contact: c) }
     }
-
-    private func filter(_ people: [Person]) -> [Person] {
-        guard let q = query.nonEmpty?.lowercased() else { return people }
-        return people.filter { ($0.label + " " + ($0.contactName ?? "")).lowercased().contains(q) }
-    }
-
-    private func matches(_ it: Item) -> Bool {
-        guard let q = query.nonEmpty?.lowercased() else { return true }
-        return (it.title + " " + (it.person ?? "")).lowercased().contains(q)
-    }
 }
 
-private struct PeopleAndItems: Codable {
-    var people: [Person]
-    var items: [Item]
-}
-
-/// Faces first, like a Contacts favorites row, then what's open between you and them.
-private struct PeopleGrid: View {
+/// Needs attention first (owed replies, late promises, birthdays, keep-in-touch), then everyone by group:
+/// family as faces, the rest as rows that say why they matter right now.
+private struct PeopleHome: View {
     @Environment(AppModel.self) private var app
-    let people: [Person]
-    let items: [Item]
+    let d: PeopleList
+    var query = ""
 
     private let columns = [GridItem(.adaptive(minimum: 78, maximum: 110), spacing: 8)]
 
     var body: some View {
+        let people = filtered
         let watched = people.filter { !$0.mentioned }
         let mentioned = people.filter(\.mentioned)
-        let between = items.filter { ($0.category == "promise" || $0.category == "waiting") && $0.person != nil }
         List {
-            if people.isEmpty {
+            if d.people.isEmpty {
                 ContentUnavailableView {
                     Label("No one yet", systemImage: "person.2")
                 } description: {
                     Text("Tap + to pick someone from Contacts. Second Brain starts reading your texts with them right away.")
                 }
             }
-            if !watched.isEmpty {
+            if query.isEmpty, let att = d.attention, !att.isEmpty {
                 Section {
-                    LazyVGrid(columns: columns, alignment: .center, spacing: 16) {
-                        ForEach(watched) { p in Face(p: p) }
-                    }
-                    .padding(.vertical, 8)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
-                }
-            }
-            if !between.isEmpty {
-                Section {
-                    ForEach(between) { it in ReminderRow(item: it, showPerson: true) }
+                    ForEach(att) { a in AttentionRow(a: a, person: d.people.first { $0.key == a.key }) }
                 } header: {
-                    HeaderRow("Between You")
+                    HeaderRow("Needs Attention", detail: "\(att.count)")
+                }
+                .headerProminence(.increased)
+            }
+            ForEach(sections(watched), id: \.0.key) { sec, ps in
+                Section {
+                    if sec.key == "family" {
+                        LazyVGrid(columns: columns, alignment: .center, spacing: 16) {
+                            ForEach(ps) { p in Face(p: p) }
+                        }
+                        .padding(.vertical, 8)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                    } else {
+                        ForEach(ps) { p in PersonLine(p: p) }
+                    }
+                } header: {
+                    HeaderRow(sec.title)
                 }
                 .headerProminence(.increased)
             }
             if !mentioned.isEmpty {
                 Section {
-                    ForEach(mentioned) { p in
-                        Button { app.navigate(.person(p.key), in: .people) } label: {
-                            HStack(spacing: 12) {
-                                AvatarView(name: p.label, photo: p.photo, size: 34)
-                                Text(p.label)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .tint(.primary)
-                    }
+                    ForEach(mentioned) { p in PersonLine(p: p) }
                 } header: {
                     HeaderRow("Also Mentioned")
                 }
@@ -102,6 +80,115 @@ private struct PeopleGrid: View {
         }
         .listStyle(.insetGrouped)
         .accessibilityIdentifier("people-grid")
+    }
+
+    private var filtered: [Person] {
+        guard let q = query.nonEmpty?.lowercased() else { return d.people }
+        return d.people.filter { ($0.label + " " + ($0.contactName ?? "") + " " + ($0.relationship ?? "")).lowercased().contains(q) }
+    }
+
+    /// The brain's sections in order (older brains: everyone in one "Watched" group).
+    private func sections(_ people: [Person]) -> [(PeopleSection, [Person])] {
+        let secs = d.sections ?? [PeopleSection(key: "other", title: "Watched")]
+        return secs.compactMap { sec in
+            let ps = people.filter { ($0.section ?? "other") == sec.key }
+            return ps.isEmpty ? nil : (sec, ps)
+        }
+    }
+}
+
+/// "Sarah asked you something · Reply", "Mom's birthday in 9 days · Gifts", "Call Mom? · Call".
+private struct AttentionRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+    let a: PeopleAttention
+    let person: Person?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { app.navigate(.person(a.key), in: .people) } label: {
+                HStack(spacing: 12) {
+                    AvatarView(name: a.label, photo: a.photo ?? person?.photo, size: 38)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: a.symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 18, height: 18).background(tint, in: .circle)
+                                .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
+                                .offset(x: 3, y: 3)
+                        }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(a.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        if let s = a.subtitle { Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if let action = a.action {
+                Button(action) { act() }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).tint(tint)
+                    .accessibilityIdentifier("attention-\(a.kind)")
+            }
+        }
+    }
+
+    private var tint: Color {
+        switch a.kind {
+        case "reply": .blue
+        case "waiting": .orange
+        case "date": .pink
+        default: .green
+        }
+    }
+
+    /// Reply / Call open Messages or the phone; everything else opens their page.
+    private func act() {
+        let h = person?.handle
+        switch a.kind {
+        case "reply" where h != nil:
+            if let u = URL(string: "sms:\(h!.filter { !$0.isWhitespace })") { openURL(u) }
+        case "checkin" where h != nil && !h!.contains("@"):
+            if let u = URL(string: "tel:\(h!.filter { $0.isNumber || $0 == "+" })") { openURL(u) }
+        default:
+            app.navigate(.person(a.key), in: .people)
+        }
+    }
+}
+
+/// A row under School / Providers / Others: who, and the one thing that matters about them now.
+private struct PersonLine: View {
+    @Environment(AppModel.self) private var app
+    let p: Person
+
+    var body: some View {
+        Button { app.navigate(.person(p.key), in: .people) } label: {
+            HStack(spacing: 12) {
+                AvatarView(name: p.label, photo: p.photo, size: 34, symbol: p.group ? "person.3.fill" : nil)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.label)
+                    if let s = PersonCaption.line(p) { Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer()
+                let open = p.promises + p.waiting + p.todos
+                if open > 0 { Text("\(open)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .tint(.primary)
+    }
+}
+
+enum PersonCaption {
+    /// "Emma's teacher · birthday in 5 days", "Last talked 3 days ago".
+    static func line(_ p: Person) -> String? {
+        var parts: [String] = []
+        if let r = p.relationship?.nonEmpty { parts.append(r) }
+        if let nd = p.nextDate, let days = nd.days, days <= 30 { parts.append("\(nd.label.lowercased()) \(nd.whenText)") }
+        else if let t = p.lastTalked ?? p.last { parts.append("talked \(BrainDate.ago(t))") }
+        else if p.mentioned { parts.append("mentioned in messages") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -113,7 +200,7 @@ private struct Face: View {
         let open = p.promises + p.waiting + p.todos
         // A button, not a NavigationLink: inside a List a link would draw a chevron next to each face.
         Button { app.navigate(.person(p.key), in: .people) } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 AvatarView(name: p.label, photo: p.photo, size: 64, symbol: p.group ? "person.3.fill" : nil)
                     .overlay(alignment: .topTrailing) {
                         if open > 0 {
@@ -125,6 +212,9 @@ private struct Face: View {
                         }
                     }
                 Text(p.label).font(.footnote.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                if let t = p.lastTalked ?? p.last {
+                    Text(BrainDate.ago(t)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity)
         }
@@ -417,130 +507,3 @@ struct AddPersonSheet: View {
     }
 }
 
-/// Like a Contacts card: big photo and name, quick actions, then everything you're tracking.
-private struct PersonDetailList: View {
-    @Environment(AppModel.self) private var app
-    let d: PersonDetail
-
-    var body: some View {
-        let p = d.person
-        List {
-            Section {
-                VStack(spacing: 10) {
-                    EditablePhoto(hasPhoto: p.photo != nil, save: { data in
-                        _ = await app.run(data == nil ? "Photo removed" : "Photo updated") {
-                            _ = try await $0.setPersonPhoto(p.key, photo: data)
-                        }
-                    }) {
-                        AvatarView(name: p.label, photo: p.photo, size: 104, symbol: p.group ? "person.3.fill" : nil)
-                    }
-                    Text(p.label).font(.title.bold())
-                    if !caption.isEmpty { Text(caption).font(.subheadline).foregroundStyle(.secondary) }
-                    if let h = p.handle, !p.group {
-                        HStack(spacing: 10) {
-                            ContactAction(title: "Message", symbol: "message.fill", url: URL(string: "sms:\(h.filter { !$0.isWhitespace })"))
-                            if !h.contains("@") {
-                                ContactAction(title: "Call", symbol: "phone.fill", url: URL(string: "tel:\(h.filter { $0.isNumber || $0 == "+" })"))
-                            } else {
-                                ContactAction(title: "Mail", symbol: "envelope.fill", url: URL(string: "mailto:\(h)"))
-                            }
-                        }
-                        .padding(.top, 4)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-            }
-
-            if !p.group { AboutSection(key: p.key, label: p.label, profile: d.profile) }
-
-            section("You Promised", d.promises)
-            section("Waiting On \(p.label)", d.waiting)
-            section("To-Dos", d.todos)
-            section("Gift Ideas", d.gifts)
-            section("Things to Remember", d.facts)
-            section("Saved", d.other)
-            if [d.promises, d.waiting, d.todos, d.gifts, d.facts, d.other].allSatisfy(\.isEmpty) {
-                Section { Text("Nothing open with \(p.label) right now.").foregroundStyle(.secondary) }
-            }
-            if !d.messages.isEmpty {
-                Section {
-                    ForEach(d.messages) { m in
-                        NavigationLink(value: Route.event(m.eventId)) { Bubble(m: m) }
-                            .listRowSeparator(.hidden)
-                    }
-                } header: {
-                    HeaderRow("Recent Messages")
-                }
-                .headerProminence(.increased)
-            }
-            if !d.done.isEmpty {
-                Section {
-                    ForEach(d.done) { it in ReminderRow(item: it, showPerson: false) }
-                } header: {
-                    HeaderRow("Done Lately")
-                }
-                .headerProminence(.increased)
-            }
-        }
-        .listStyle(.insetGrouped)
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ items: [Item]) -> some View {
-        if !items.isEmpty {
-            Section {
-                ForEach(items) { it in ReminderRow(item: it, showPerson: false) }
-            } header: {
-                HeaderRow(title, detail: "\(items.count)")
-            }
-            .headerProminence(.increased)
-        }
-    }
-
-    private var caption: String {
-        let p = d.person
-        var parts: [String] = []
-        if let c = p.contactName, c != p.label { parts.append(c) }
-        if let last = p.last { parts.append("Last message \(BrainDate.ago(last))") } else if p.mentioned { parts.append("Mentioned in your messages") }
-        return parts.joined(separator: " · ")
-    }
-}
-
-/// The Message / Call buttons under a contact's name.
-private struct ContactAction: View {
-    let title: String
-    let symbol: String
-    let url: URL?
-
-    var body: some View {
-        if let url {
-            Link(destination: url) {
-                VStack(spacing: 4) {
-                    Image(systemName: symbol).font(.title3)
-                    Text(title).font(.caption.weight(.medium))
-                }
-                .frame(width: 84, height: 56)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: 14))
-        }
-    }
-}
-
-private struct Bubble: View {
-    let m: PersonDetail.ChatMessage
-
-    var body: some View {
-        HStack {
-            if m.fromMe { Spacer(minLength: 40) }
-            Text(m.text)
-                .font(.subheadline)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .foregroundStyle(m.fromMe ? Color.white : Color.primary)
-                .background(m.fromMe ? Color.blue : Color(uiColor: .systemGray5), in: .rect(cornerRadius: 18))
-            if !m.fromMe { Spacer(minLength: 40) }
-        }
-    }
-}

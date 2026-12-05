@@ -1127,7 +1127,9 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if not p:
             raise HTTPException(404, "unknown person")
         days = body.get("days")
-        if days is not None and (not isinstance(days, int) or not 1 <= days <= 365):
+        if isinstance(days, float) and days.is_integer():
+            days = int(days)
+        if days is not None and (not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 365):
             raise HTTPException(400, "days must be 1–365 or null")
         social.set_cadence(p["label"], days)
         return {"ok": True, "cadence_days": days}

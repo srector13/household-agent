@@ -7,6 +7,8 @@ struct AskView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     var initial: String = ""
+    /// Ask about one person (their key, name and photo): answers only from what's tied to them.
+    var about: (key: String, label: String, photo: String?)? = nil
 
     @State private var question = ""
     @State private var turns: [Turn] = []
@@ -21,12 +23,14 @@ struct AskView: View {
         var error: String?
     }
 
-    private let suggestions = [
-        "What gift ideas do I have?",
-        "What am I waiting on?",
-        "What did I promise this week?",
-        "What's coming up this weekend?",
-    ]
+    private var suggestions: [String] {
+        if let a = about {
+            return ["What would \(a.label) like as a gift?", "What did \(a.label) say lately?",
+                    "What did I promise \(a.label)?", "What do I know about \(a.label)?"]
+        }
+        return ["What gift ideas do I have?", "What am I waiting on?", "What did I promise this week?",
+                "What's coming up this weekend?"]
+    }
 
     var body: some View {
         NavigationStack {
@@ -35,9 +39,10 @@ struct AskView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         if turns.isEmpty {
                             VStack(spacing: 10) {
-                                LogoMark(size: 56)
-                                Text("Ask your brain").font(.title2.bold())
-                                Text("Anything from your messages, reminders, gift ideas and notes.")
+                                if let a = about { AvatarView(name: a.label, photo: a.photo, size: 56) } else { LogoMark(size: 56) }
+                                Text(about.map { "Ask about \($0.label)" } ?? "Ask your brain").font(.title2.bold())
+                                Text(about.map { "From their texts, what you're tracking with them, and what Second Brain learned about \($0.label)." }
+                                     ?? "Anything from your messages, reminders, gift ideas and notes.")
                                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity)
@@ -72,7 +77,7 @@ struct AskView: View {
             .background(Color(.systemGroupedBackground))
             .safeAreaBar(edge: .bottom) {
                 HStack(spacing: 10) {
-                    TextField("Ask anything…", text: $question, axis: .vertical)
+                    TextField(about.map { "Ask anything about \($0.label)…" } ?? "Ask anything…", text: $question, axis: .vertical)
                         .lineLimit(1...4)
                         .focused($focused)
                         .submitLabel(.send)
@@ -92,7 +97,7 @@ struct AskView: View {
                 .background(.regularMaterial, in: .capsule)
                 .padding(.horizontal, 12).padding(.bottom, 8)
             }
-            .navigationTitle("Ask")
+            .navigationTitle(about.map { "Ask about \($0.label)" } ?? "Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
@@ -112,7 +117,7 @@ struct AskView: View {
         turns.append(Turn(question: text))
         let i = turns.count - 1
         do {
-            turns[i].answer = try await api.ask(text)
+            turns[i].answer = try await api.ask(text, person: about?.key)
         } catch {
             turns[i].error = error.localizedDescription
         }

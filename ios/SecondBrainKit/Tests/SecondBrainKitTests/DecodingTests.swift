@@ -112,6 +112,44 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(old.shortTitle)
     }
 
+    func testPeopleV2() throws {
+        let home: PeopleList = try fixture("people_v2")
+        let wife = try XCTUnwrap(home.people.first { $0.label == "Wife" })
+        XCTAssertEqual(wife.section, "family")
+        XCTAssertEqual(wife.nextDate?.label, "Birthday")
+        XCTAssertEqual(wife.nextDate?.days, 5)
+        XCTAssertEqual(wife.nextDate?.whenText, "in 5 days")
+        XCTAssertEqual(home.attention?.first?.kind, "date")
+        XCTAssertEqual(home.sections?.first?.key, "family")
+        let p: PersonDetail = try fixture("person_v2")
+        XCTAssertEqual(p.dates?.first?.label, "Birthday")
+        XCTAssertEqual(p.comingUp?.first?.kind, "date")
+        XCTAssertFalse(p.timeline?.isEmpty ?? true)
+        XCTAssertNotNil(p.giftsGiven)
+        // older brains: the v2 fields are just missing
+        let old: PersonDetail = try fixture("person")
+        XCTAssertNil(old.timeline)
+    }
+
+    func testListsV2() throws {
+        let home: ListsHome = try fixture("lists_v2")
+        XCTAssertEqual(home.smart.map(\.key), ["today", "upcoming", "waiting", "someday"])
+        XCTAssertEqual(home.mine.first?.name, "Groceries")
+        XCTAssertTrue(home.mine.first?.shopping ?? false)
+        XCTAssertTrue(home.saved.contains { $0.key == "gift_ideas" })
+        let d: ListDetail = try fixture("list_detail")
+        XCTAssertTrue(d.shopping)
+        XCTAssertEqual(d.sections.first?.entries.first?.aisle, d.sections.first?.title)
+        XCTAssertFalse(d.aisles.isEmpty)
+        let line = try XCTUnwrap(d.sections.flatMap(\.entries).first { $0.entry.title == "Milk" })
+        XCTAssertEqual(line.list, "Groceries")
+        XCTAssertEqual(line.entry.appleId, "R-milk")
+        let s: SavedCards = try fixture("saved_cards")
+        XCTAssertEqual(s.cards.first?.site, "FX")
+        XCTAssertEqual(s.cards.first?.who, "Wife")
+        XCTAssertEqual(s.cards.first?.status, "want")
+    }
+
     func testPlanCards() throws {
         let p: PlanCards = try fixture("plan")
         XCTAssertFalse(p.cards.isEmpty)

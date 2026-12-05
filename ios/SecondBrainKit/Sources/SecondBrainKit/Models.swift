@@ -354,16 +354,91 @@ public struct Person: Codable, Hashable, Identifiable, Sendable {
     public var gifts: Int
     public var facts: Int
     public var todos: Int
+    // People v2 (brain ≥ 0.24; nil on older brains)
+    public var relationship: String?
+    /// family / friends / school / providers / groups / other
+    public var section: String?
+    public var lastTalked: String?
+    /// Keep in touch every N days (nil = off).
+    public var cadenceDays: Int?
+    public var nextDate: PersonDate?
     public var id: String { key }
 
     enum CodingKeys: String, CodingKey {
         case key, label, handle, group, photo, contactName = "contact_name", mentioned, last, promises
-        case waiting, gifts, facts, todos
+        case waiting, gifts, facts, todos, relationship, section, lastTalked = "last_talked"
+        case cadenceDays = "cadence_days", nextDate = "next_date"
+    }
+}
+
+/// A birthday, anniversary or other date: `on`/`days` say when it next comes round (nil = a one-off that passed).
+public struct PersonDate: Codable, Hashable, Identifiable, Sendable {
+    public var label: String
+    public var date: String
+    /// "contacts" | "learned"
+    public var source: String?
+    public var on: String?
+    public var days: Int?
+    public var id: String { label + date }
+
+    public init(label: String, date: String, source: String? = nil, on: String? = nil, days: Int? = nil) {
+        self.label = label; self.date = date; self.source = source; self.on = on; self.days = days
+    }
+
+    /// "today", "tomorrow", "in 5 days", "Dec 10"
+    public var whenText: String {
+        guard let days else { return date }
+        switch days {
+        case 0: return "today"
+        case 1: return "tomorrow"
+        case 2...13: return "in \(days) days"
+        case 14...20: return "in 2 weeks"
+        default: return BrainDate.shortDay(on) ?? "in \(days) days"
+        }
     }
 }
 
 public struct PeopleList: Codable, Hashable, Sendable {
     public var people: [Person]
+    /// Needs attention, most urgent first (brain ≥ 0.24).
+    public var attention: [PeopleAttention]?
+    public var sections: [PeopleSection]?
+}
+
+public struct PeopleSection: Codable, Hashable, Identifiable, Sendable {
+    public var key: String
+    public var title: String
+    public var id: String { key }
+
+    public init(key: String, title: String) {
+        self.key = key
+        self.title = title
+    }
+}
+
+/// "Sarah asked you something", "Nick's invoice is late", "Mom's birthday in 5 days", "Call Dad — it's been 3 weeks".
+public struct PeopleAttention: Codable, Hashable, Identifiable, Sendable {
+    /// reply | waiting | date | checkin
+    public var kind: String
+    public var key: String
+    public var label: String
+    public var photo: String?
+    public var title: String
+    public var subtitle: String?
+    /// The button: "Reply", "Nudge", "Gifts", "Call" …
+    public var action: String?
+    public var on: String?
+    public var rank: Int?
+    public var id: String { kind + ":" + key }
+
+    public var symbol: String {
+        switch kind {
+        case "reply": "bubble.left.and.text.bubble.right"
+        case "waiting": "hourglass"
+        case "date": "gift"
+        default: "phone"
+        }
+    }
 }
 
 public struct PersonDetail: Codable, Hashable, Sendable {
@@ -378,6 +453,65 @@ public struct PersonDetail: Codable, Hashable, Sendable {
     public var messages: [ChatMessage]
     /// What the nightly job knows about them (nil until there's something); fields you edited are pinned.
     public var profile: PersonProfile?
+    // People v2 (brain ≥ 0.24; nil on older brains)
+    /// Their last message asked you something and you haven't answered.
+    public var owesReply: OwedReply?
+    public var comingUp: [ComingUp]?
+    public var dates: [PersonDate]?
+    /// Messages, things added, events and done items mixed, newest first.
+    public var timeline: [Moment]?
+    public var giftsGiven: [GiftGiven]?
+
+    enum CodingKeys: String, CodingKey {
+        case person, promises, waiting, todos, gifts, facts, other, done, messages, profile
+        case owesReply = "owes_reply", comingUp = "coming_up", dates, timeline, giftsGiven = "gifts_given"
+    }
+
+    public struct OwedReply: Codable, Hashable, Sendable {
+        public var eventId: String?
+        public var text: String
+        public var at: String?
+        enum CodingKeys: String, CodingKey { case eventId = "event_id", text, at }
+    }
+
+    public struct ComingUp: Codable, Hashable, Identifiable, Sendable {
+        /// date | event
+        public var kind: String
+        public var title: String
+        public var on: String?
+        public var days: Int?
+        public var detail: String?
+        public var id: String { kind + title + (on ?? "") }
+    }
+
+    public struct Moment: Codable, Hashable, Identifiable, Sendable {
+        /// message | sent | added | event | done
+        public var kind: String
+        public var title: String
+        public var at: String?
+        public var eventId: String?
+        public var itemId: String?
+        public var id: String { kind + (at ?? "") + title }
+        enum CodingKeys: String, CodingKey { case kind, title, at, eventId = "event_id", itemId = "item_id" }
+
+        public var symbol: String {
+            switch kind {
+            case "message": "bubble.left"
+            case "sent": "bubble.right"
+            case "added": "sparkles"
+            case "event": "calendar"
+            default: "checkmark.circle"
+            }
+        }
+    }
+
+    public struct GiftGiven: Codable, Hashable, Identifiable, Sendable {
+        public var itemId: String
+        public var title: String
+        public var at: String?
+        public var id: String { itemId }
+        enum CodingKeys: String, CodingKey { case itemId = "item_id", title, at }
+    }
 
     public struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
         public var eventId: String
@@ -1466,10 +1600,12 @@ public struct PersonProfile: Codable, Hashable, Sendable {
     public var giftLikes: [String]
     public var facts: [String]
     public var summary: String?
+    /// "Anniversary: 06-14", "Surgery: 2027-01-08" (brain ≥ 0.24)
+    public var dates: [String] = []
     public var pinned: [String: Bool]
     public var updatedAt: String?
 
-    public var isEmpty: Bool { relationship == nil && alsoCalled.isEmpty && giftLikes.isEmpty && facts.isEmpty && summary == nil }
+    public var isEmpty: Bool { relationship == nil && alsoCalled.isEmpty && giftLikes.isEmpty && facts.isEmpty && summary == nil && dates.isEmpty }
     /// `field` is one of relationship / also_called / gift_likes / facts / summary (the API's names).
     public func isPinned(_ field: String) -> Bool { pinned[field] == true }
 
@@ -1485,7 +1621,7 @@ public struct PersonProfile: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case relationship, alsoCalled = "also_called", giftLikes = "gift_likes", facts, summary, pinned, updatedAt = "updated_at"
+        case relationship, alsoCalled = "also_called", giftLikes = "gift_likes", facts, summary, dates, pinned, updatedAt = "updated_at"
     }
 
     public init(from decoder: Decoder) throws {
@@ -1495,6 +1631,7 @@ public struct PersonProfile: Codable, Hashable, Sendable {
         giftLikes = try c.lenient(.giftLikes, [])
         facts = try c.lenient(.facts, [])
         summary = try c.decodeIfPresent(String.self, forKey: .summary)
+        dates = try c.lenient(.dates, [])
         pinned = try c.lenient(.pinned, [:])
         updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
     }
@@ -1742,10 +1879,13 @@ public struct PlanSuggestion: Codable, Hashable, Identifiable, Sendable {
     public var suggestAt: String?
     /// "10:00 AM · before Lunch with Nick"
     public var suggestLabel: String
+    /// A keep-in-touch card ("Call Mom"): accepting it makes the reminder via /people/{key}/checkin.
+    public var checkinKey: String?
     public var id: String { entry.id }
 
     enum CodingKeys: String, CodingKey {
         case entry, why, firstStep = "first_step", suggestAt = "suggest_at", suggestLabel = "suggest_label"
+        case checkinKey = "checkin_key"
     }
 
     public init(entry: TimelineEntry, why: String? = nil, firstStep: String? = nil, suggestAt: String? = nil,
@@ -1761,7 +1901,172 @@ public struct PlanSuggestion: Codable, Hashable, Identifiable, Sendable {
         firstStep = try c.decodeIfPresent(String.self, forKey: .firstStep)
         suggestAt = try c.decodeIfPresent(String.self, forKey: .suggestAt)
         suggestLabel = try c.lenient(.suggestLabel, "Anytime today")
+        checkinKey = try c.decodeIfPresent(String.self, forKey: .checkinKey)
     }
 
     public var suggestDate: Date? { BrainDate.parse(suggestAt) }
+}
+
+
+// MARK: - Lists v2 (brain ≥ 0.24)
+
+/// GET /api/v1/lists
+public struct ListsHome: Codable, Hashable, Sendable {
+    public var smart: [SmartList]
+    public var mine: [MyList]
+    public var saved: [SavedCollection]
+
+    public struct SmartList: Codable, Hashable, Identifiable, Sendable {
+        /// today | upcoming | waiting | someday
+        public var key: String
+        public var title: String
+        public var count: Int
+        public var id: String { key }
+
+        public var symbol: String {
+            switch key {
+            case "today": "sun.max"
+            case "upcoming": "calendar"
+            case "waiting": "hourglass"
+            default: "tray"
+            }
+        }
+    }
+
+    /// One of your Apple Reminders lists.
+    public struct MyList: Codable, Hashable, Identifiable, Sendable {
+        public var name: String
+        public var color: String?
+        public var count: Int
+        /// How many came from messages.
+        public var fromMessages: Int
+        /// Grouped by aisle.
+        public var shopping: Bool
+        public var hidden: Bool
+        public var id: String { name }
+        enum CodingKeys: String, CodingKey { case name, color, count, fromMessages = "from_messages", shopping, hidden }
+    }
+
+    public struct SavedCollection: Codable, Hashable, Identifiable, Sendable {
+        public var key: String
+        public var label: String
+        public var count: Int
+        public var preview: [String]
+        public var id: String { key }
+    }
+}
+
+/// A to-do on a list: the timeline's entry plus where it came from and (shopping lists) its aisle.
+public struct ListLine: Codable, Hashable, Identifiable, Sendable {
+    public var entry: TimelineEntry
+    public var list: String?
+    public var fromLabel: String?
+    public var fromAt: String?
+    public var aisle: String?
+    public var id: String { entry.id }
+
+    enum CodingKeys: String, CodingKey { case list, fromLabel = "from_label", fromAt = "from_at", aisle }
+
+    public init(entry: TimelineEntry, list: String? = nil, fromLabel: String? = nil, fromAt: String? = nil,
+                aisle: String? = nil) {
+        self.entry = entry; self.list = list; self.fromLabel = fromLabel; self.fromAt = fromAt; self.aisle = aisle
+    }
+
+    public init(from decoder: Decoder) throws {
+        entry = try TimelineEntry(from: decoder)
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        list = try c.decodeIfPresent(String.self, forKey: .list)
+        fromLabel = try c.decodeIfPresent(String.self, forKey: .fromLabel)
+        fromAt = try c.decodeIfPresent(String.self, forKey: .fromAt)
+        aisle = try c.decodeIfPresent(String.self, forKey: .aisle)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try entry.encode(to: encoder)
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(list, forKey: .list)
+        try c.encodeIfPresent(fromLabel, forKey: .fromLabel)
+        try c.encodeIfPresent(fromAt, forKey: .fromAt)
+        try c.encodeIfPresent(aisle, forKey: .aisle)
+    }
+
+    /// "from Sarah · Tue" for things that came from a message.
+    public var fromText: String? {
+        guard let fromLabel else { return nil }
+        if let d = BrainDate.parse(fromAt) { return "from \(fromLabel) · \(BrainDate.relativeDay(d))" }
+        return "from \(fromLabel)"
+    }
+}
+
+/// GET /api/v1/lists/smart/{key}
+public struct SmartListPage: Codable, Hashable, Sendable {
+    public var key: String
+    public var entries: [ListLine]
+}
+
+/// GET /api/v1/lists/mine/{name}
+public struct ListDetail: Codable, Hashable, Sendable {
+    public var name: String
+    public var color: String?
+    public var shopping: Bool
+    public var count: Int
+    public var hidden: Bool
+    public var sections: [Section]
+    /// Ticked off in the last two days, ready to add again.
+    public var checked: [Checked]
+    /// The aisles you can move something to (shopping lists).
+    public var aisles: [String]
+
+    public struct Section: Codable, Hashable, Identifiable, Sendable {
+        public var title: String?
+        public var entries: [ListLine]
+        public var id: String { title ?? "" }
+    }
+
+    public struct Checked: Codable, Hashable, Identifiable, Sendable {
+        public var itemId: String?
+        public var title: String
+        public var at: String?
+        public var id: String { (itemId ?? "") + title }
+        enum CodingKeys: String, CodingKey { case itemId = "item_id", title, at }
+    }
+}
+
+/// POST /api/v1/lists/mine/{name}/items
+public struct ListAddReply: Codable, Hashable, Sendable {
+    public var ok: Bool
+    /// "merged" when something like it was already on the list (nothing added).
+    public var status: String?
+    public var existing: ListLine?
+    public var aisle: String?
+    public var merged: Bool { status == "merged" }
+}
+
+/// GET /api/v1/lists/saved/{key}
+public struct SavedCards: Codable, Hashable, Sendable {
+    public var key: String
+    public var label: String
+    public var cards: [SavedCard]
+}
+
+public struct SavedCard: Codable, Hashable, Identifiable, Sendable {
+    public var itemId: String
+    public var title: String
+    public var url: String?
+    public var image: String?
+    public var site: String?
+    public var linkTitle: String?
+    /// Who sent it.
+    public var who: String?
+    public var person: String?
+    public var quote: String?
+    public var at: String?
+    /// want | done | loved
+    public var status: String
+    public var notes: String?
+    public var id: String { itemId }
+
+    enum CodingKeys: String, CodingKey {
+        case itemId = "item_id", title, url, image, site, linkTitle = "link_title", who, person, quote, at, status, notes
+    }
 }

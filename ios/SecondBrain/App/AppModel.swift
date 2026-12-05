@@ -63,6 +63,8 @@ final class AppModel {
     private(set) var planTick = 0
     /// The next capture sheet opens listening (from the Control Center / Lock Screen control).
     var captureDictate = false
+    /// Text the capture sheet starts with ("For Sarah: ") — from a person's Add button.
+    var captureSeed: String?
 
     /// Today's selected day ("YYYY-MM-DD"), nil for today. Here so the menu bar (⌘[ ⌘] ⌘T) can move it.
     var timelineDay: String?
@@ -246,8 +248,9 @@ final class AppModel {
     // MARK: deep links ("/review", "/?focus=itm_…", "/events/imessage:1", "/people/h-…")
 
     /// Opens the capture sheet, optionally already listening.
-    func startCapture(dictate: Bool) {
+    func startCapture(dictate: Bool, seed: String? = nil) {
         captureDictate = dictate
+        captureSeed = seed
         if showCapture {  // already open: reopen so it starts listening
             showCapture = false
             Task { try? await Task.sleep(for: .milliseconds(350)); showCapture = true }

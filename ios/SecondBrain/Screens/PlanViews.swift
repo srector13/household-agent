@@ -134,7 +134,9 @@ struct PlanTodaySheet: View {
         let day = BrainDate.dayString(date ?? Date())
         let time = date.map { String(BrainDate.timeString($0).prefix(5)) }
         let ok: Bool
-        if let id = c.entry.itemId {
+        if let key = c.checkinKey {   // keep in touch: "Call Mom" becomes a reminder at that time
+            ok = await app.run(nil) { _ = try await $0.checkin(key, due: day, dueTime: time) }
+        } else if let id = c.entry.itemId {
             ok = await app.run(nil) { try await $0.reschedule(id, due: day, dueTime: time) }
         } else if let apple = c.entry.appleId {
             ok = await app.run(nil) { try await $0.appleMove(apple, due: day, dueTime: time) }

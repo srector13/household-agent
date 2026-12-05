@@ -88,7 +88,8 @@ def rules():
         ("kindle", [act("save_to_collection", "Kindle Paperwhite", collection="gift_ideas",
                         url="https://example.com/kindle", summary="Sarah would love one for her birthday.")], .9),
         ("ring size", [act("save_to_collection", "Ring size 6", collection="about_person")], .9),
-        ("taco", [act("save_to_collection", "Taqueria El Sol on Main St", collection="places", summary="Sarah wants to try it.")], .88),
+        ("taco", [act("save_to_collection", "Taqueria El Sol on Main St", collection="places",
+                       url="https://example.com/taqueria", summary="Sarah wants to try it.")], .88),
         ("eggs", [act("create_reminder", "Pick up eggs", due_date=day(1))], .94),
         ("milk and bread", [act("create_reminder", "Pick up milk"), act("create_reminder", "Pick up bread")], .92),
         ("dentist", [act("create_event", "Dentist", start=f"{day(2)}T15:30", location="Main St Dental")], .91),
@@ -278,7 +279,9 @@ def seed(db_path: str):
     heartbeat(c)
     seed_profiles(db_path, datetime.now(TZ))
     c.post("/api/agent/avatars", headers=AUTH, json={"people": [
-        {"handle": SARAH, "name": "Sarah Smith", "image": SARAH_PHOTO, "image_hash": "devhost1"}]})
+        {"handle": SARAH, "name": "Sarah Smith", "image": SARAH_PHOTO, "image_hash": "devhost1",
+         # People v2: her birthday is in 9 days (Needs attention, the person page's Dates)
+         "birthday": "1988-" + (datetime.now(TZ) + timedelta(days=9)).strftime("%m-%d")}]})
     now = datetime.now(TZ)
     msgs = [
         (SARAH, None, False, "Can you pack a bag for the kids?"),
