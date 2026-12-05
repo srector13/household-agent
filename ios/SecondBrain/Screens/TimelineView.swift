@@ -24,10 +24,14 @@ struct TimelineHome: View {
     var body: some View {
         Group {
             if let t = cache[key] {
-                TimelineScroll(t: t, day: dayBinding)
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        if let since = offlineSince { OfflineBar(since: since) { Task { await load(key) } } }
-                    }
+                // The inset only when offline: wrapping the scroll view in it all the time made the title
+                // collapse fight the scroll position at the top (a fast bounce when scrolling back up).
+                if let since = offlineSince {
+                    TimelineScroll(t: t, day: dayBinding)
+                        .safeAreaInset(edge: .top, spacing: 0) { OfflineBar(since: since) { Task { await load(key) } } }
+                } else {
+                    TimelineScroll(t: t, day: dayBinding)
+                }
             } else if let error {
                 ContentUnavailableView {
                     Label("Couldn't load", systemImage: "wifi.exclamationmark")
@@ -50,6 +54,8 @@ struct TimelineHome: View {
         }
         .refreshable { await load(key) }
         .navigationTitle(title)
+        // A big title that stays in the bar: no large-title collapse to oscillate at the top of the list.
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if day != nil {
