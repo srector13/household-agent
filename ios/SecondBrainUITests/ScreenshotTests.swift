@@ -160,16 +160,20 @@ final class ScreenshotTests: XCTestCase {
             sleep(3)
             shot("32-contacts-picker")
             // The simulator ships sample contacts (Kate Bell, John Appleseed …).
-            let kate = app.staticTexts["Kate Bell"].firstMatch
+            // iOS 26 shows the name as a cell (no plain text), and an ✕ instead of Cancel.
+            let kate = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kate Bell'")).firstMatch
             if kate.waitForExistence(timeout: 5) {
                 kate.tap()
                 sleep(2)
                 shot("33-add-person")
                 if app.buttons["Cancel"].firstMatch.exists { app.buttons["Cancel"].firstMatch.tap() }
-            } else if app.buttons["Cancel"].firstMatch.exists {
-                app.buttons["Cancel"].firstMatch.tap()
             }
             sleep(1)
+            // Still in the picker? Close it so the rest of the run isn't stuck behind it.
+            for name in ["Cancel", "Close"] where !app.tabBars.firstMatch.isHittable {
+                if app.buttons[name].firstMatch.exists { app.buttons[name].firstMatch.tap(); sleep(1) }
+            }
+            if !app.tabBars.firstMatch.isHittable { app.swipeDown(velocity: .fast); sleep(1) }
         }
 
         // 6. Lists: tiles, a list (with swipe actions), a collection.

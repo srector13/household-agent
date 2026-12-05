@@ -284,7 +284,9 @@ class Social:
                 if now <= start <= now + timedelta(days=30):
                     out.append({"kind": "event", "title": it["title"].split(" · ")[0], "on": start.isoformat(),
                                 "days": (start.date() - today).days,
-                                "detail": start.astimezone(now.tzinfo).strftime("%a %-I:%M %p"), "item_id": it["item_id"]})
+                                "detail": start.astimezone(now.tzinfo).strftime(
+                                    "%-I:%M %p" if (start.date() - today).days <= 1 else "%a %-I:%M %p"),
+                                "item_id": it["item_id"]})
         return sorted(out, key=lambda x: x["on"])
 
     def gifts_given(self, label: str) -> list[dict[str, Any]]:
