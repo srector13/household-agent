@@ -112,7 +112,7 @@ final class ScreenshotTests: XCTestCase {
         }
 
         // 4. Capture.
-        if tap(app.tabBars.buttons["Capture"].firstMatch) || tap(app.buttons["capture-tab"]) {
+        if tap(app.buttons["capture-button"]) {
             sleep(1)
             let field = app.textViews["capture-text"].exists ? app.textViews["capture-text"] : app.textFields["capture-text"]
             if field.exists { field.typeText("Book the car service next week") }

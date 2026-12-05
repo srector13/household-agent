@@ -72,8 +72,6 @@ final class AppModel {
     var inspectEdit = false
     /// iPad: the learned-things cards in the panel on the right of Today.
     var learnedInline = false
-    /// A reminder is being long-pressed and dragged to a new time: Today stops scrolling meanwhile.
-    var timelineDragging = false
     /// Regular width (iPad full screen or a wide window): sidebars, split views and the inspector.
     var wide = false
 
@@ -392,15 +390,32 @@ final class AppModel {
     }
 }
 
-/// Server address in UserDefaults, password in the Keychain (falls back to UserDefaults where the
-/// Keychain isn't available, e.g. some re-signed builds).
+/// Server address and password. Kept in two places: UserDefaults (fast, but deleted with the app) and a
+/// Keychain backup, which iOS keeps when the app is deleted — so reinstalling through Feather (same
+/// certificate and bundle ID) reconnects on its own. Appearance and similar choices ride along.
 enum Store {
     private static let urlKey = "server.url"
     private static let pwKey = "server.password"
+    private static let backupKey = "secondbrain.backup"
+    /// UserDefaults keys worth keeping across a reinstall (everything else is cache).
+    static let preferenceKeys = ["appearance"]
+
+    private struct Backup: Codable {
+        var url: String
+        var password: String?
+        var prefs: [String: String] = [:]
+    }
 
     static func load() -> ServerConfig? {
-        guard let s = UserDefaults.standard.string(forKey: urlKey), let url = URL(string: s) else { return nil }
-        return ServerConfig(baseURL: url, password: Keychain.get(pwKey) ?? UserDefaults.standard.string(forKey: pwKey))
+        if let s = UserDefaults.standard.string(forKey: urlKey), let url = URL(string: s) {
+            return ServerConfig(baseURL: url, password: Keychain.get(pwKey) ?? UserDefaults.standard.string(forKey: pwKey))
+        }
+        // Fresh install: bring back what the Keychain kept.
+        guard let b = backup(), let url = URL(string: b.url) else { return nil }
+        for (k, v) in b.prefs where UserDefaults.standard.object(forKey: k) == nil { UserDefaults.standard.set(v, forKey: k) }
+        let cfg = ServerConfig(baseURL: url, password: b.password)
+        save(cfg)
+        return cfg
     }
 
     static func save(_ cfg: ServerConfig) {
@@ -411,12 +426,32 @@ enum Store {
             Keychain.delete(pwKey)
             UserDefaults.standard.removeObject(forKey: pwKey)
         }
+        writeBackup(cfg)
+    }
+
+    /// Call after a preference changes (e.g. appearance) so a reinstall keeps it.
+    static func savePreferences() {
+        guard let cfg = load() else { return }
+        writeBackup(cfg)
     }
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: urlKey)
         UserDefaults.standard.removeObject(forKey: pwKey)
         Keychain.delete(pwKey)
+        Keychain.delete(backupKey)   // disconnecting on purpose: don't come back after a reinstall
+    }
+
+    private static func writeBackup(_ cfg: ServerConfig) {
+        var prefs: [String: String] = [:]
+        for k in preferenceKeys { if let v = UserDefaults.standard.string(forKey: k) { prefs[k] = v } }
+        let b = Backup(url: cfg.baseURL.absoluteString, password: cfg.password, prefs: prefs)
+        if let d = try? JSONEncoder().encode(b), let s = String(data: d, encoding: .utf8) { Keychain.set(s, for: backupKey) }
+    }
+
+    private static func backup() -> Backup? {
+        guard let s = Keychain.get(backupKey), let d = s.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(Backup.self, from: d)
     }
 }
 

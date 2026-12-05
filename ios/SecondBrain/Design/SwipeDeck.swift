@@ -1,0 +1,168 @@
+import SwiftUI
+
+/// The one card system for anything you decide on: learned things, approvals, and (later) planning the day.
+/// The top card follows your finger; past the threshold it flies off and `decide` runs (right = yes, left = no).
+/// Buttons and ← / → keys do the same. The parent owns the list and removes an item when `decide` succeeds.
+struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
+    let items: [Item]
+    /// How many were handled already this session (for "3 of 12").
+    var handled: Int = 0
+    var hint = "Swipe right to keep, left to ignore."
+    var yesLabel = "Keep"
+    var yesSymbol = "checkmark"
+    var noLabel = "Ignore"
+    var noSymbol = "xmark"
+    var yesStamp = "KEEP"
+    var noStamp = "IGNORE"
+    var cardHeight: CGFloat = 290
+    var upNextTitle = "Coming up"
+    @ViewBuilder var card: (Item) -> Card
+    @ViewBuilder var row: (Item) -> Row
+    /// Returns true when it worked (the parent drops the item); false puts the card back.
+    var decide: (Item, Bool) async -> Bool
+
+    @State private var offset: CGSize = .zero
+    @State private var busy = false
+    @FocusState private var focused: Bool
+
+    private static var threshold: CGFloat { 110 }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Text(hint)
+                Spacer()
+                Text("\(handled + 1) of \(handled + items.count)").monospacedDigit()
+            }
+            .font(.footnote).foregroundStyle(.secondary)
+            .padding(.horizontal, 20).padding(.top, 10)
+
+            ZStack {
+                ForEach(Array(items.prefix(3).enumerated()).reversed(), id: \.element.id) { i, item in
+                    card(item)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+                        .shadow(color: .black.opacity(i == 0 ? 0.1 : 0.05), radius: 14, y: 6)
+                        .overlay(alignment: .topTrailing) {
+                            if i == 0 { DeckStamp(text: yesStamp, color: .green, amount: (offset.width - 30) / 80, tilt: 12) }
+                        }
+                        .overlay(alignment: .topLeading) {
+                            if i == 0 { DeckStamp(text: noStamp, color: .red, amount: (-offset.width - 30) / 80, tilt: -12) }
+                        }
+                        .scaleEffect(1 - CGFloat(i) * 0.04)
+                        .offset(y: CGFloat(i) * 10)
+                        .opacity(i == 0 ? 1 : 0.85 - Double(i) * 0.25)
+                        .offset(i == 0 ? offset : .zero)
+                        .rotationEffect(.degrees(i == 0 ? Double(offset.width / 22) : 0))
+                        .allowsHitTesting(i == 0)
+                        .gesture(swipe(item), isEnabled: i == 0 && !busy)
+                        .accessibilityAction(named: yesLabel) { go(item, true) }
+                        .accessibilityAction(named: noLabel) { go(item, false) }
+                }
+            }
+            .frame(height: cardHeight)
+            .padding(.horizontal, 16)
+
+            if let top = items.first {
+                HStack(spacing: 12) {
+                    Button { go(top, false) } label: {
+                        Label(noLabel, systemImage: noSymbol).font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).tint(.red)
+                    .accessibilityIdentifier("deck-no")
+                    Button { go(top, true) } label: {
+                        Label(yesLabel, systemImage: yesSymbol).font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).tint(.green)
+                    .accessibilityIdentifier("deck-yes")
+                }
+                .controlSize(.large)
+                .buttonBorderShape(.capsule)
+                .disabled(busy)
+                .padding(.horizontal, 20)
+            }
+
+            if items.count > 1 {
+                List {
+                    Section {
+                        ForEach(items.dropFirst().prefix(20)) { item in row(item) }
+                        if items.count > 21 {
+                            Text("+ \(items.count - 21) more — they wait here until you decide")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text(upNextTitle)
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(.rightArrow) { if let t = items.first { go(t, true) }; return .handled }
+        .onKeyPress(.leftArrow) { if let t = items.first { go(t, false) }; return .handled }
+        .onAppear { focused = true }
+        .sensoryFeedback(.success, trigger: handled)
+        .onChange(of: items.first?.id) { _, _ in offset = .zero }
+    }
+
+    private func swipe(_ item: Item) -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { v in
+                // mostly sideways: vertical drags stay with the sheet / scroll view
+                guard abs(v.translation.width) > abs(v.translation.height) * 0.6 || offset != .zero else { return }
+                offset = CGSize(width: v.translation.width, height: v.translation.height * 0.2)
+            }
+            .onEnded { v in
+                let w = v.translation.width, p = v.predictedEndTranslation.width
+                if w > Self.threshold || (offset != .zero && p > Self.threshold * 2) {
+                    go(item, true)
+                } else if w < -Self.threshold || (offset != .zero && p < -Self.threshold * 2) {
+                    go(item, false)
+                } else {
+                    withAnimation(.spring(duration: 0.3)) { offset = .zero }
+                }
+            }
+    }
+
+    private func go(_ item: Item, _ yes: Bool) {
+        guard !busy else { return }
+        busy = true
+        withAnimation(.easeIn(duration: 0.22)) { offset = CGSize(width: yes ? 700 : -700, height: 40) }
+        Task {
+            let ok = await decide(item, yes)
+            if ok {
+                try? await Task.sleep(for: .milliseconds(120))
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { offset = .zero }
+            } else {
+                withAnimation(.spring(duration: 0.3)) { offset = .zero }
+            }
+            busy = false
+        }
+    }
+}
+
+/// "KEEP" / "IGNORE" stamped on the card as you drag it.
+private struct DeckStamp: View {
+    let text: String
+    let color: Color
+    let amount: CGFloat
+    let tilt: Double
+
+    var body: some View {
+        if amount > 0 {
+            Text(text).font(.title3.weight(.heavy)).foregroundStyle(color)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(color, lineWidth: 3))
+                .rotationEffect(.degrees(tilt))
+                .padding(22)
+                .opacity(min(1, Double(amount)))
+        }
+    }
+}

@@ -187,12 +187,7 @@ struct LearnedDeck: View {
     @Environment(AppModel.self) private var app
     @State private var pending: [LearnedProposal]?
     @State private var error: String?
-    @State private var offset: CGSize = .zero
-    @State private var busy = false
     @State private var handled = 0
-    @FocusState private var focused: Bool
-
-    private static let threshold: CGFloat = 110
 
     var body: some View {
         Group {
@@ -204,7 +199,18 @@ struct LearnedDeck: View {
                         Text("New things from tonight will wait here for you.")
                     }
                 } else {
-                    deck(pending)
+                    SwipeDeck(items: pending, handled: handled) { p in
+                        ProposalCard(p: p)
+                    } row: { p in
+                        HStack(spacing: 10) {
+                            ProposalIcon(p: p, size: 26)
+                            Text(p.text).font(.subheadline).lineLimit(2)
+                            Spacer(minLength: 4)
+                            Text(ProposalCard.night(p.at)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } decide: { p, keep in
+                        await decide(p, keep: keep)
+                    }
                 }
             } else if let error {
                 ContentUnavailableView("Couldn't load", systemImage: "wifi.exclamationmark", description: Text(error))
@@ -215,120 +221,18 @@ struct LearnedDeck: View {
         .task { await load() }
     }
 
-    private func deck(_ ps: [LearnedProposal]) -> some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text("Swipe right to keep, left to ignore.")
-                Spacer()
-                Text("\(handled + 1) of \(handled + ps.count)").monospacedDigit()
-            }
-            .font(.footnote).foregroundStyle(.secondary)
-            .padding(.horizontal, 20).padding(.top, 10)
-
-            ZStack {
-                ForEach(Array(ps.prefix(3).enumerated()).reversed(), id: \.element.id) { i, p in
-                    ProposalCard(p: p, lean: i == 0 ? offset.width : 0)
-                        .scaleEffect(1 - CGFloat(i) * 0.04)
-                        .offset(y: CGFloat(i) * 10)
-                        .opacity(i == 0 ? 1 : 0.85 - Double(i) * 0.25)
-                        .offset(i == 0 ? offset : .zero)
-                        .rotationEffect(.degrees(i == 0 ? Double(offset.width / 22) : 0))
-                        .gesture(swipe, isEnabled: i == 0 && !busy)
-                        .accessibilityAction(named: "Keep") { decide(ps[0], keep: true) }
-                        .accessibilityAction(named: "Ignore") { decide(ps[0], keep: false) }
-                }
-            }
-            .frame(height: 290)
-            .padding(.horizontal, 16)
-
-            HStack(spacing: 12) {
-                Button { decide(ps[0], keep: false) } label: {
-                    Label("Ignore", systemImage: "xmark").font(.headline).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered).tint(.red)
-                .accessibilityIdentifier("learned-ignore")
-                Button { decide(ps[0], keep: true) } label: {
-                    Label("Keep", systemImage: "checkmark").font(.headline).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent).tint(.green)
-                .accessibilityIdentifier("learned-keep")
-            }
-            .controlSize(.large)
-            .buttonBorderShape(.capsule)
-            .disabled(busy)
-            .padding(.horizontal, 20)
-
-            if ps.count > 1 {
-                List {
-                    Section {
-                        ForEach(ps.dropFirst().prefix(20)) { p in
-                            HStack(spacing: 10) {
-                                ProposalIcon(p: p, size: 26)
-                                Text(p.text).font(.subheadline).lineLimit(2)
-                                Spacer(minLength: 4)
-                                Text(ProposalCard.night(p.at)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        if ps.count > 21 {
-                            Text("+ \(ps.count - 21) more — they wait here until you decide")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                    } header: {
-                        Text("Coming up")
-                    }
-                }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
-            } else {
-                Spacer(minLength: 0)
-            }
-        }
-        .focusable()
-        .focused($focused)
-        .focusEffectDisabled()
-        .onKeyPress(.rightArrow) { decide(ps[0], keep: true); return .handled }
-        .onKeyPress(.leftArrow) { decide(ps[0], keep: false); return .handled }
-        .onAppear { focused = true }
-        .sensoryFeedback(.success, trigger: handled)
-    }
-
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { v in offset = CGSize(width: v.translation.width, height: v.translation.height * 0.25) }
-            .onEnded { v in
-                guard let top = pending?.first else { return }
-                if v.translation.width > Self.threshold || v.predictedEndTranslation.width > Self.threshold * 2 {
-                    decide(top, keep: true)
-                } else if v.translation.width < -Self.threshold || v.predictedEndTranslation.width < -Self.threshold * 2 {
-                    decide(top, keep: false)
-                } else {
-                    withAnimation(.spring(duration: 0.3)) { offset = .zero }
-                }
-            }
-    }
-
-    private func decide(_ p: LearnedProposal, keep: Bool) {
-        guard !busy, let api = app.api else { return }
-        busy = true
-        withAnimation(.easeIn(duration: 0.22)) { offset = CGSize(width: keep ? 700 : -700, height: 40) }
-        Task {
-            do {
-                let l = try await api.learned(p.id, keep: keep)
-                try? await Task.sleep(for: .milliseconds(180))
-                var t = Transaction()
-                t.disablesAnimations = true
-                withTransaction(t) {
-                    pending = l.pending
-                    offset = .zero
-                }
-                handled += 1
-                await app.refreshInfo()
-            } catch {
-                withAnimation(.spring(duration: 0.3)) { offset = .zero }
-                app.show(error.localizedDescription, error: true)
-                await load()   // someone else may have handled it
-            }
-            busy = false
+    private func decide(_ p: LearnedProposal, keep: Bool) async -> Bool {
+        guard let api = app.api else { return false }
+        do {
+            let l = try await api.learned(p.id, keep: keep)
+            pending = l.pending
+            handled += 1
+            await app.refreshInfo()
+            return true
+        } catch {
+            app.show(error.localizedDescription, error: true)
+            await load()   // someone else may have handled it
+            return false
         }
     }
 
@@ -341,7 +245,6 @@ struct LearnedDeck: View {
 /// The card: what kind of thing, who it's about, the night it came from, the headline and why.
 private struct ProposalCard: View {
     let p: LearnedProposal
-    var lean: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -360,23 +263,6 @@ private struct ProposalCard: View {
                 .font(.caption.weight(.semibold)).foregroundStyle(.teal)
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
-        .shadow(color: .black.opacity(0.1), radius: 14, y: 6)
-        .overlay(alignment: .topTrailing) { stamp("KEEP", .green, show: lean > 30, opacity: (lean - 30) / 80) }
-        .overlay(alignment: .topLeading) { stamp("IGNORE", .red, show: lean < -30, opacity: (-lean - 30) / 80) }
-    }
-
-    @ViewBuilder
-    private func stamp(_ text: String, _ color: Color, show: Bool, opacity: CGFloat) -> some View {
-        if show {
-            Text(text).font(.title3.weight(.heavy)).foregroundStyle(color)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(color, lineWidth: 3))
-                .rotationEffect(.degrees(text == "KEEP" ? 12 : -12))
-                .padding(22)
-                .opacity(min(1, max(0, Double(opacity))))
-        }
     }
 
     static func kindLabel(_ p: LearnedProposal) -> String {

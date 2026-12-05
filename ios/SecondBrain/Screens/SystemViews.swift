@@ -323,6 +323,24 @@ struct ConnectView: View {
                     .disabled(address.isEmpty || busy)
                     .accessibilityIdentifier("connect")
                 }
+                Section {
+                    // Reinstalled with a different certificate? The Keychain backup can't follow, but the code can:
+                    // copy it on another device (Settings → Widgets & Share) or from Windows, then paste here.
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let code = strings.first, let cfg = WidgetConnection.config(from: code) else {
+                            error = "That isn't a Second Brain connection code."
+                            return
+                        }
+                        address = cfg.baseURL.absoluteString
+                        password = cfg.password ?? ""
+                        Task { await connect() }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                } footer: {
+                    Text("Or paste a connection code — copy it in Settings → Widgets & Share on another device.")
+                        .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                }
             }
             .navigationTitle("Second Brain")
             .navigationBarTitleDisplayMode(.inline)

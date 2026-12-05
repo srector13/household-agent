@@ -75,6 +75,16 @@ private struct SettingsRoot: View {
         List {
             Section { ProfileCard() }
 
+            // What's waiting for a yes or no — the same swipe cards as on Today.
+            Section {
+                waiting("To Review", "tray.fill", .orange, app.info?.reviewCount ?? 0, id: "settings-review") { app.openReview() }
+                waiting("What I Learned", "brain.head.profile", .teal, app.info?.learned?.count ?? 0, id: "settings-learned") {
+                    app.openLearned()
+                }
+            } header: {
+                Text("Waiting for You")
+            }
+
             Section {
                 page("Plan & Wrap Up", "sun.horizon.fill", .orange) { PlanPage(store: store) }
                 page("Weekly Reset", "sparkles", .green) { WeeklyPage(store: store) }
@@ -160,6 +170,26 @@ private struct SettingsRoot: View {
         let appV = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         return "Second Brain \(appV)" + (app.info.map { " · brain \($0.version)" } ?? "")
             + "\nChanges apply right away. Settings from the config file show “from file” until you change them here."
+    }
+
+    private func waiting(_ title: String, _ symbol: String, _ color: Color, _ n: Int, id: String,
+                         action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label {
+                HStack {
+                    Text(title).foregroundStyle(.primary)
+                    Spacer()
+                    if n > 0 {
+                        Text("\(n)").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(color, in: .capsule)
+                    } else {
+                        Text("None").foregroundStyle(.secondary)
+                    }
+                }
+            } icon: { IconTile(symbol: symbol, color: color, size: 29) }
+        }
+        .accessibilityIdentifier(id)
     }
 
     private func page<V: View>(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder _ dest: @escaping () -> V) -> some View {

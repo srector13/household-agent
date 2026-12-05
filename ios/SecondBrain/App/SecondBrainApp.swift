@@ -40,6 +40,7 @@ struct SecondBrainApp: App {
                 .environment(app)
                 .tint(.blue)
                 .preferredColorScheme(scheme)
+                .onChange(of: appearance) { _, _ in Store.savePreferences() }
                 .onOpenURL { app.open(link: $0.absoluteString) }
                 .task {
                     Notifier.shared.onOpen = { [app] link in app.open(link: link) }
@@ -90,12 +91,14 @@ struct RootView: View {
 struct MainTabs: View {
     @Environment(AppModel.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var portrait = true
 
     private var wide: Bool { sizeClass == .regular }
+    /// The floating + : iPhone always; iPad when the sidebar (which has its own Capture) isn't showing.
+    private var floatingCapture: Bool { !wide || portrait }
 
     private var selection: Binding<AppTab> {
         Binding(get: { app.tab }, set: { new in
-            // The + isn't a screen: it opens the capture sheet over whatever you're on.
             if new == .capture { app.startCapture(dictate: false) } else { app.tab = new }
         })
     }
@@ -115,7 +118,6 @@ struct MainTabs: View {
                     TimelineHome().withRoutes()
                 }
             }
-            .badge(wide ? 0 : (app.info?.reviewCount ?? 0))
             Tab("People", systemImage: "person.2", value: AppTab.people) {
                 SplitTab(tab: .people) { PeopleView() } placeholder: { PeoplePlaceholder() }
             }
@@ -124,30 +126,35 @@ struct MainTabs: View {
                     ContentUnavailableView("Pick a list", systemImage: "square.grid.2x2")
                 }
             }
-            Tab("Review", systemImage: "tray", value: AppTab.review) {
-                ReviewSheet(inTab: true)
+            // iPad sidebar only. On iPhone, review lives in Settings (and the card on Today) — a fifth tab
+            // would turn the tab bar's last slot into "More".
+            if wide {
+                Tab("Review", systemImage: "tray", value: AppTab.review) {
+                    ReviewSheet(inTab: true)
+                }
+                .badge(app.info?.reviewCount ?? 0)
+                .tabPlacement(.sidebarOnly)
             }
-            .badge(app.info?.reviewCount ?? 0)
-            .tabPlacement(.sidebarOnly)
             Tab("Settings", systemImage: "gearshape", value: AppTab.more) {
                 NavigationStack(path: app.path(.more)) {
                     SettingsView().withRoutes()
                 }
             }
-            // iOS 26 sets this one apart: a round button at the end of the tab bar. On iPad the sidebar
-            // has Capture and Ask buttons at the bottom instead.
-            if !wide {
-                Tab("Capture", systemImage: "plus", value: AppTab.capture, role: .search) {
-                    Color.clear
-                }
-                .accessibilityIdentifier("capture-tab")
-            }
+            .badge(wide ? 0 : (app.info?.reviewCount ?? 0) + (app.info?.learned?.count ?? 0))
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewSidebarHeader { SidebarHeader() }
         .tabViewSidebarFooter { SidebarShortcuts() }
         .tabViewSidebarBottomBar { SidebarActions() }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // Capture floats above the tab bar (no tab for it: a tab would switch to an empty page first).
+        .overlay(alignment: .bottomTrailing) {
+            if floatingCapture {
+                CaptureButton()
+                    .padding(.trailing, 20)
+                    .padding(.bottom, wide ? 24 : 70)
+            }
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.height >= $0.size.width } action: { portrait = $0 }
     }
 
     var body: some View {
@@ -182,6 +189,28 @@ private struct PeoplePlaceholder: View {
     var body: some View {
         ContentUnavailableView("Pick someone", systemImage: "person.2",
                                description: Text("What's open between you, what your brain knows about them, and recent messages."))
+    }
+}
+
+/// The floating + above the tab bar: capture from anywhere (press and hold to start talking).
+private struct CaptureButton: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button { app.startCapture(dictate: false) } label: {
+            Image(systemName: "plus")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(Color.accentColor, in: .circle)
+                .glassEffect(.regular.tint(.accentColor).interactive(), in: .circle)
+                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in app.startCapture(dictate: true) })
+        .accessibilityLabel("Capture")
+        .accessibilityHint("Press and hold to talk")
+        .accessibilityIdentifier("capture-button")
     }
 }
 

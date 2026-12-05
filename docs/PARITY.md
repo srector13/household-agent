@@ -9,11 +9,12 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Widget layout: one-line header with weather, "N more ›" in section headers, one-line to-dos, countdown | ➖ | ➖ | ✅ Today, To-Dos (all sizes incl. iPad XL) | ✅ tray panel ("N more ›") |
 | Others' overdue to-dos fade off the widget after N days (`rules.fade_others_days`) | ✅ setting (Widgets & Share) | ✅ setting | ✅ counted in "N more" | ✅ tray panel |
 | Week at a glance | week strip | week strip | ✅ Week (medium/large/XL) | week strip |
-| Tick off / move / snooze / edit / delete | ✅ sheet | ✅ inspector + Item menu | ✅ tick | ✅ |
+| Tick off / move / snooze / edit / delete (from the tap menu; no drag-to-move) | ✅ sheet | ✅ inspector + Item menu | ✅ tick | ✅ |
+| Keeps the connection across reinstall | ✅ Keychain backup + paste code | ✅ | connection code | ✅ (%APPDATA%) |
 | Break It Down (steps) | ✅ | ✅ | ➖ | ✅ |
-| Capture (type, dictate, share) | ✅ + share sheet | ✅ + drag & drop | ✅ controls | ✅ Win+Shift+Space |
+| Capture (type, dictate, share) | ✅ floating + (hold to talk) + share sheet | ✅ sidebar / floating + in portrait, drag & drop | ✅ controls | ✅ Win+Shift+Space |
 | Ask your brain | ✅ | ✅ ⌘K | ✅ control | ✅ Ctrl+K |
-| Review queue | ✅ sheet | ✅ sidebar page | ✅ chip | ✅ |
+| Review queue (approvals) — swipe cards like Learned | ✅ cards (Today card, Settings → Waiting for You) | ✅ sidebar page, cards | ✅ chip | ✅ Review → Messages cards |
 | Plan Today / Wrap Up | ✅ | ✅ ⌘⇧P / ⌘⇧W | ➖ | ✅ |
 | People (profiles, About, gift ideas) | ✅ | ✅ split view | ➖ | ✅ |
 | Lists (smart lists, saved collections) | ✅ | ✅ split view | To-Dos | ✅ |

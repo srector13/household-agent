@@ -184,13 +184,12 @@ private struct TimelineScroll: View {
                         .padding(.trailing, 16)
                 }
 
-                Color.clear.frame(height: 40)
+                Color.clear.frame(height: 110)   // room to scroll the last thing above the floating +
             }
             .frame(maxWidth: twoColumns ? .infinity : 760)
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .scrollDisabled(app.timelineDragging)   // only while a reminder is being dragged to a new time
         .background(Color(.systemGroupedBackground))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityIdentifier("timeline")
@@ -405,44 +404,56 @@ struct ReviewSheet: View {
     var inTab = false
     @State private var entries: [ReviewEntry]?
     @State private var people: [String] = []
-    @State private var index = 0
-    @State private var busy = false
+    @State private var handled = 0
     @State private var edits: [String: ProposalEdit] = [:]
+    @State private var editing: ReviewEntry?
 
     var body: some View {
         NavigationStack {
             Group {
                 if let entries {
-                    if index < entries.count {
-                        ReviewPage(e: entries[index], people: people, edits: $edits, busy: busy) { action in
-                            await act(action, entries[index])
-                        }
-                        .id(entries[index].id)
+                    if entries.isEmpty {
+                        ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle",
+                                               description: Text("Anything your brain isn't sure about waits here for a yes or no."))
                     } else {
-                        ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle")
+                        SwipeDeck(items: entries, handled: handled,
+                                  hint: "Swipe right to add, left to skip.",
+                                  yesLabel: "Add", yesSymbol: "plus", noLabel: "Skip", noSymbol: "xmark",
+                                  yesStamp: "ADD", noStamp: "SKIP", cardHeight: 360) { e in
+                            ReviewCard(e: e, people: people, edits: $edits) { editing = e }
+                        } row: { e in
+                            HStack(spacing: 10) {
+                                AvatarView(name: e.event.sender, photo: e.event.photo, size: 26)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(e.proposals.first.map { edits[$0.id]?.title?.nonEmpty ?? $0.title } ?? e.event.text)
+                                        .font(.subheadline).lineLimit(1)
+                                    Text(e.event.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                        } decide: { e, add in
+                            await act(add ? "approve" : "reject", e)
+                        }
                     }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .background(Color(.systemGroupedBackground))
             .navigationBarTitleDisplayMode(.inline)
-            .navigationTitle(inTab ? "Review" : counter)
+            .navigationTitle("To Review")
             .toolbar {
                 if !inTab {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(role: .close) { dismiss() }
                     }
-                } else if !counter.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) { Text(counter).foregroundStyle(.secondary) }
                 }
+            }
+            .sheet(item: $editing) { e in
+                ReviewEditSheet(e: e, people: people, edits: $edits)
+                    .presentationDetents([.medium, .large])
             }
         }
         .task(id: inTab ? app.tick : 0) { await load() }
-    }
-
-    private var counter: String {
-        guard let entries, entries.count > 1, index < entries.count else { return "" }
-        return "\(index + 1) of \(entries.count)"
     }
 
     private func load() async {
@@ -451,12 +462,9 @@ struct ReviewSheet: View {
         async let ppl = try? api.people()
         entries = await list ?? []
         people = (await ppl ?? []).filter { !$0.group }.map(\.label)
-        if index >= (entries?.count ?? 0) { index = 0 }
-        if entries?.isEmpty == true && !inTab { dismiss() }
     }
 
-    private func act(_ action: String, _ e: ReviewEntry) async {
-        busy = true
+    private func act(_ action: String, _ e: ReviewEntry) async -> Bool {
         let mine = edits.filter { id, edit in e.proposals.contains { $0.id == id } && !edit.isEmpty }
         let ok: Bool
         if action == "approve" && !mine.isEmpty {
@@ -464,76 +472,77 @@ struct ReviewSheet: View {
         } else {
             ok = await app.run(action == "approve" ? "Added" : "Skipped") { try await $0.eventAction(action, e.event.id) }
         }
-        busy = false
-        guard ok else { return }
-        if index + 1 < (entries?.count ?? 0) { withAnimation { index += 1 } } else if inTab { index += 1 } else { dismiss() }
+        guard ok else { return false }
+        entries?.removeAll { $0.id == e.id }
+        handled += 1
+        if entries?.isEmpty == true && !inTab {
+            Task { try? await Task.sleep(for: .milliseconds(700)); dismiss() }
+        }
+        return true
     }
 }
 
-private struct ReviewPage: View {
+/// One message waiting for a yes or no: who said it, what it would add, and why it's asking.
+private struct ReviewCard: View {
     let e: ReviewEntry
     let people: [String]
     @Binding var edits: [String: ProposalEdit]
-    let busy: Bool
-    var act: (String) async -> Void
+    var edit: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        AvatarView(name: e.event.sender, photo: e.event.photo, size: 32)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text([e.event.sender, BrainDate.parse(e.event.receivedAt).map(BrainDate.time)].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary).padding(.leading, 12)
-                            Text(e.event.text)
-                                .padding(.horizontal, 13).padding(.vertical, 9)
-                                .background(Color(.systemGray5), in: UnevenRoundedRectangle(
-                                    topLeadingRadius: 18, bottomLeadingRadius: 6, bottomTrailingRadius: 18, topTrailingRadius: 18))
-                        }
-                        Spacer(minLength: 40)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                AvatarView(name: e.event.sender, photo: e.event.photo, size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(e.event.sender ?? "Message").font(.subheadline.weight(.semibold))
+                    if let t = BrainDate.parse(e.event.receivedAt) {
+                        Text(BrainDate.niceDay(t) + ", " + BrainDate.time(t)).font(.caption).foregroundStyle(.secondary)
                     }
-
-                    if !e.proposals.isEmpty {
-                        Text("Add this?").font(.title3.bold()).padding(.top, 24).padding(.bottom, 8).padding(.horizontal, 4)
-                        VStack(spacing: 0) {
-                            ForEach(Array(e.proposals.enumerated()), id: \.element.id) { i, p in
-                                if i > 0 { Divider().padding(.leading, 52) }
-                                ProposalCard(p: p, people: people, edit: Binding(
-                                    get: { edits[p.id] ?? ProposalEdit() },
-                                    set: { edits[p.id] = $0 }))
+                }
+                Spacer()
+                Button("Edit", systemImage: "pencil", action: edit)
+                    .labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                    .accessibilityIdentifier("review-edit")
+            }
+            Text("“\(e.event.text)”")
+                .font(.callout).foregroundStyle(.secondary).lineLimit(3)
+            if !e.proposals.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(e.proposals.prefix(3)) { p in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: p.op == "create_event" ? "calendar" : p.isGiftIdea ? "gift.fill" : p.isSaved ? "bookmark.fill" : "circle")
+                                .foregroundStyle(p.op == "create_event" ? Color.green : p.isSaved ? Color.orange : Color.secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(edits[p.id]?.title?.nonEmpty ?? p.title).font(.title3.weight(.semibold)).lineLimit(2)
+                                if let d = describe(p) { Text(d).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
-                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
                     }
-                    if let why = reasons {
-                        Text(why).font(.footnote).foregroundStyle(.secondary)
-                            .padding(.horizontal, 4).padding(.top, 10)
+                    if e.proposals.count > 3 {
+                        Text("+ \(e.proposals.count - 3) more — tap Edit").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                .padding(16)
             }
-            VStack(spacing: 10) {
-                if !e.proposals.isEmpty {
-                    Button { Task { await act("approve") } } label: {
-                        Text(e.proposals.count == 1 && e.proposals[0].op == "create_event" ? "Add Event" : "Add")
-                            .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("review-add")
-                }
-                Button { Task { await act("reject") } } label: {
-                    Text("Skip").font(.headline).frame(maxWidth: .infinity, minHeight: 34)
-                }
-                .buttonStyle(.bordered)
-                .tint(.primary)
+            Spacer(minLength: 0)
+            if let why = reasons {
+                Label(why, systemImage: "questionmark.circle").font(.caption).foregroundStyle(.secondary).lineLimit(3)
             }
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .disabled(busy)
-            .padding(.horizontal, 16).padding(.bottom, 12)
         }
-        .background(Color(.systemGroupedBackground))
+        .padding(20)
+    }
+
+    private func describe(_ p: Proposal) -> String? {
+        var parts: [String] = []
+        if let s = BrainDate.parse(p.start) {
+            parts.append(p.allDay ? BrainDate.niceDay(s) : "\(BrainDate.niceDay(s)), \(BrainDate.time(s))")
+        } else if let d = BrainDate.due(p.due, p.dueTime) {
+            parts.append(d)
+        }
+        if p.isSaved { parts.append("for " + (edits[p.id]?.person?.nonEmpty ?? p.person ?? "someone")) }
+        if let c = p.collection { parts.append(c) } else if let l = p.list { parts.append(l) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// Why it's asking, in a sentence. Gift ideas ask on purpose, so say that instead of the raw reason.
@@ -542,8 +551,39 @@ private struct ReviewPage: View {
         let rest = e.reasons.filter { !$0.contains("check who this gift is for") }
         var parts: [String] = []
         if !rest.isEmpty { parts.append("Asking because " + rest.joined(separator: "; ").lowercasedFirst + ".") }
-        if gift { parts.append("Gift ideas always ask who they're for. Change it above if it's for someone else.") }
+        if gift { parts.append("Gift ideas always ask who they're for — tap Edit to change it.") }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+}
+
+/// Edit before adding: fix a title, or change who a saved thing is for.
+private struct ReviewEditSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let e: ReviewEntry
+    let people: [String]
+    @Binding var edits: [String: ProposalEdit]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(e.proposals.enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { Divider().padding(.leading, 52) }
+                        ProposalCard(p: p, people: people, edit: Binding(
+                            get: { edits[p.id] ?? ProposalEdit() },
+                            set: { edits[p.id] = $0 }))
+                    }
+                }
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+                .padding(16)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Before Adding")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.bold() }
+            }
+        }
     }
 }
 
@@ -801,7 +841,7 @@ private struct EventBlock: View {
     }
 }
 
-/// A reminder on the line: tick it off (yours or Second Brain's), long-press and drag to move it.
+/// A reminder on the line: tick it off (yours or Second Brain's); tap it to edit, move or snooze.
 private struct ReminderLine: View {
     @Environment(AppModel.self) private var app
     let e: TimelineEntry
@@ -810,17 +850,11 @@ private struct ReminderLine: View {
     let showTime: Bool
 
     @State private var done: Bool?
-    @State private var dragMinutes: Int?
-    @State private var dragging = false
-    /// True only while the long-press-then-drag is held: Today's scroll view pauses for exactly that long.
-    @GestureState private var holding = false
     @State private var showActions = false
     @State private var editing = false
     @State private var detail: Item?
     @State private var pickingTime = false
     @State private var breaking = false
-
-    private static let pointsPerStep: CGFloat = 22   // one 15-minute step per 22 pt of drag
 
     var body: some View {
         let isDone = done ?? e.done
@@ -854,34 +888,11 @@ private struct ReminderLine: View {
             .contentShape(.rect)
             .onTapGesture(perform: tapped)
 
-            if let m = dragMinutes, dragging {
-                Text("→ " + BrainDate.time(target(m)))
-                    .font(.footnote.weight(.semibold)).monospacedDigit()
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.tint, in: .capsule).foregroundStyle(.white)
-                    .transition(.scale.combined(with: .opacity))
-            }
         }
         .frame(minHeight: 54)
         .background(rowBackground, in: .rect(cornerRadius: 14))
-        .scaleEffect(dragging ? 1.02 : 1)
-        .shadow(color: .black.opacity(dragging ? 0.15 : 0), radius: 10, y: 4)
-        .offset(y: dragging ? CGFloat(dragMinutes ?? 0) / 15 * Self.pointsPerStep : 0)
-        .zIndex(dragging ? 1 : 0)
-        // Simultaneous, so a normal swipe over a reminder scrolls the page; only a real long press
-        // (0.35 s without moving) turns into moving the reminder.
-        .simultaneousGesture(drag, isEnabled: !isDone)
-        .onChange(of: holding) { _, h in
-            app.timelineDragging = h
-            if !h {   // cancelled mid-drag (a call, the app went away): don't leave it lifted
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if !holding && dragging { dragging = false; dragMinutes = nil }
-                }
-            }
-        }
-        .sensoryFeedback(.selection, trigger: dragMinutes)
+        // No long-press-to-drag any more: it fought the page's scrolling. Move it from the tap menu instead.
         .sensoryFeedback(.success, trigger: done == true)
-        .animation(.snappy, value: dragging)
         .sheet(isPresented: $showActions) {
             ReminderActionsSheet(e: e, run: { action in
                 showActions = false
@@ -899,14 +910,13 @@ private struct ReminderLine: View {
         .accessibilityAction(named: "Move earlier by an hour") { Task { await move(by: -60) } }
     }
 
-    /// Lifted while dragging; tinted while it's open in the iPad inspector.
+    /// Tinted while it's open in the iPad inspector.
     private func tapped() {
         if app.wide { withAnimation(.snappy) { app.learnedInline = false; app.inspect = e } } else { showActions = true }
     }
 
     private var rowBackground: Color {
-        if dragging { return Color(.secondarySystemGroupedBackground) }
-        return app.inspect?.id == e.id ? Color.accentColor.opacity(0.12) : .clear
+        app.inspect?.id == e.id ? Color.accentColor.opacity(0.12) : .clear
     }
 
     @ViewBuilder
@@ -986,28 +996,7 @@ private struct ReminderLine: View {
         }
     }
 
-    // MARK: drag to reschedule
-
-    private var drag: some Gesture {
-        LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 0))
-            .updating($holding) { v, state, _ in
-                if case .second(true, _) = v { state = true }
-            }
-            .onChanged { v in
-                if case .second(true, let d) = v {
-                    if !dragging { dragging = true; dragMinutes = 0 }
-                    let steps = Int(((d?.translation.height ?? 0) / Self.pointsPerStep).rounded())
-                    dragMinutes = steps * 15
-                }
-            }
-            .onEnded { _ in
-                let m = dragMinutes ?? 0
-                dragging = false
-                dragMinutes = nil
-                if m != 0 { Task { await move(to: target(m)) } }
-            }
-    }
+    // MARK: moving
 
     /// Where it starts from: its time on this day, or now (rounded) for carried and untimed things.
     private var base: Date {
