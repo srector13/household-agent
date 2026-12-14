@@ -62,7 +62,7 @@ jobs:
 
   iphone:
     runs-on: xcode-27   # macOS 27 + Xcode 27 (iOS 27 SDK: the tall iPhone widget)
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
