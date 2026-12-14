@@ -38,6 +38,7 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
             }
             .font(.footnote).foregroundStyle(.secondary)
             .padding(.horizontal, 20).padding(.top, 10)
+            .fixedSize(horizontal: false, vertical: true)
 
             ZStack {
                 ForEach(Array(items.prefix(3).enumerated()).reversed(), id: \.element.id) { i, item in
@@ -62,8 +63,11 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                         .accessibilityAction(named: noLabel) { go(item, false) }
                 }
             }
-            .frame(height: cardHeight)
+            // Shrinks (down to 180) rather than overflowing when the space is short, so the hint
+            // never slides under the title and the buttons never fall off the bottom.
+            .frame(minHeight: 180, idealHeight: cardHeight, maxHeight: cardHeight)
             .padding(.horizontal, 16)
+            .layoutPriority(1) // full height first; the "Coming up" list gets what's left
 
             if let top = items.first {
                 HStack(spacing: 12) {

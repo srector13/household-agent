@@ -171,8 +171,9 @@ struct MainTabs: View {
             }
         }
         .sheet(isPresented: $app.showReview, onDismiss: { app.changed() }) {
+            // Full height: the card deck (hint, card, Skip/Add) doesn't fit in a half sheet.
             ReviewSheet()
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
         }
         .sheet(isPresented: $app.showCapture) {
             CaptureSheet()
