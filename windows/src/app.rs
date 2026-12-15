@@ -88,6 +88,8 @@ struct State {
     removed: Vec<RemovedPerson>,
     /// The banner's Undo restores this person.
     undo_label: Option<String>,
+    /// … or brings back this snoozed / dismissed nudge.
+    undo_nudge: Option<String>,
     people: Vec<Person>,
     person: Option<PersonDetail>,
     /// People v2: needs attention (most urgent first) and the sections, in order.
@@ -417,13 +419,19 @@ fn update_badge(ctx: &Rc<Ctx>) {
     };
     let n = msgs + learned;
     ctx.main.set_review_count(n as i32);
-    let tip = match (msgs, learned) {
+    let mut tip = match (msgs, learned) {
         (0, 0) => "Second Brain".to_string(),
         (m, 0) => format!("Second Brain — {m} to review"),
         (0, l) => format!("Second Brain — {l} learned to look at"),
         (m, l) => format!("Second Brain — {m} to review, {l} learned"),
     };
-    ctx.platform.set_tooltip(&tip);
+    // "Next: 3:00 PM Plumber sink" — the short form, so it fits the tooltip's one line
+    if let Some(next) = ctx.st.borrow().today.as_ref().and_then(|t| present::upcoming(t).next) {
+        let time = present::next_sub(&next.0).split(" · ").next().unwrap_or("").to_string();
+        let title = present::fit(&next.0, present::TOOLTIP_NEXT);
+        tip = format!("{tip}\nNext: {}", [time, title].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "));
+    }
+    ctx.platform.set_tooltip(&tip.chars().take(127).collect::<String>());
 }
 
 // =====================================================================================================
@@ -528,6 +536,7 @@ fn refresh_today(ctx: &Rc<Ctx>) {
                 fill_flyout(ctx);
             }
             due_toasts(ctx);
+            update_badge(ctx);   // the tooltip's "Next: …"
         }
     });
 }
@@ -651,7 +660,7 @@ fn remove_person(ctx: &Rc<Ctx>, key: &str) {
     run(async move { api.remove_person(&key).await }, |ctx, r| match r {
         Ok(reply) => {
             let label = reply.removed.map(|x| x.label).unwrap_or_else(|| ctx.main.get_p_label().to_string());
-            { let mut st = ctx.st.borrow_mut(); st.undo_label = Some(label.clone()); st.force_add = None; }
+            { let mut st = ctx.st.borrow_mut(); st.undo_label = Some(label.clone()); st.force_add = None; st.undo_nudge = None; }
             ctx.main.set_person_key(ss(""));
             load_people(ctx);
             load_removed(ctx);
@@ -929,7 +938,7 @@ fn show_today(ctx: &Rc<Ctx>) {
         Some(s) => {
             let day = present::day(&s.suggest_due).map(|d| d.format("%A").to_string()).unwrap_or_else(|| "then".into());
             ctx.main.set_tip_id(ss(s.id.clone()));
-            ctx.main.set_tip_text(ss(format!("{}. Move “{}”? {}.", s.reason, s.title, s.suggest_reason.trim_end_matches('.'))));
+            ctx.main.set_tip_text(ss(present::weather_tip(&s.reason, &s.title, &s.suggest_reason)));
             ctx.main.set_tip_button(ss(format!("Move to {day}")));
         }
         None => ctx.main.set_tip_id(ss("")),
@@ -1070,6 +1079,8 @@ fn show_people(ctx: &Rc<Ctx>) {
             title: ss(a.title.clone()),
             sub: ss(a.subtitle.clone()),
             red: a.kind == "reply" || a.kind == "waiting",
+            id: ss(a.nudge_id.clone().unwrap_or_default()),
+            dismiss: ss(if a.kind == "checkin" { "Not this time" } else { "Dismiss" }),
         })
         .collect();
     ctx.main.set_people(model(rows));
@@ -1093,6 +1104,7 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
     if ctx.main.get_person_key().as_str() != key {
         ctx.main.set_p_ask_answer(ss(""));
         ctx.main.set_p_ask_busy(false);
+        ctx.main.set_p_open_all(false);
     }
     ctx.main.set_person_key(ss(key));
     let Some(api) = api(ctx) else { return };
@@ -1202,6 +1214,48 @@ fn set_cadence(ctx: &Rc<Ctx>, index: i32) {
                 Some(d) => format!("You'll be reminded to check in with {label} every {d} days."),
                 None => format!("Keep in touch is off for {label}."),
             });
+            load_people(ctx);
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+/// Not now: snooze a Needs attention nudge for `days`, or dismiss it (a keep-in-touch one comes back
+/// next cycle). It leaves People and Plan my day; the banner offers Undo.
+fn nudge(ctx: &Rc<Ctx>, id: String, action: &str, days: Option<u32>) {
+    let Some(api) = api(ctx) else { return };
+    let action = action.to_string();
+    let checkin = id.starts_with("checkin:");
+    let (id2, act2) = (id.clone(), action.clone());
+    run(async move { api.nudge(&id2, &act2, days).await }, move |ctx, r| match r {
+        Ok(_) => {
+            let msg = if action == "snooze" {
+                format!("Snoozed until {}.", present::snooze_until(days.unwrap_or(1), Local::now().date_naive()))
+            } else if checkin {
+                "Okay — it'll come back next cycle.".to_string()
+            } else {
+                "Dismissed.".to_string()
+            };
+            {
+                let mut st = ctx.st.borrow_mut();
+                st.undo_nudge = Some(id.clone());
+                st.undo_label = None;
+                st.force_add = None;
+                st.attention.retain(|a| a.nudge_id.as_deref() != Some(id.as_str()));
+            }
+            show_people(ctx);
+            show_note_action(ctx, &msg, "Undo");
+            load_people(ctx);
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
+fn undo_nudge(ctx: &Rc<Ctx>, id: String) {
+    let Some(api) = api(ctx) else { return };
+    run(async move { api.nudge(&id, "clear", None).await }, |ctx, r| match r {
+        Ok(_) => {
+            show_note(ctx, "It's back.");
             load_people(ctx);
         }
         Err(e) => show_error(ctx, &e.to_string()),
@@ -1420,6 +1474,7 @@ fn add_to_list(ctx: &Rc<Ctx>, text: String, force: bool) {
                 let mut st = ctx.st.borrow_mut();
                 st.force_add = Some((name.clone(), text.clone()));
                 st.undo_label = None;
+                st.undo_nudge = None;
             }
             show_note_action(ctx, &format!("Already on the list: {have}"), "Add anyway");
         }
@@ -1514,7 +1569,7 @@ fn fill_flyout(ctx: &Rc<Ctx>) {
         Some((e, when)) => {
             f.set_has_next(true);
             f.set_next_id(ss(e.id.clone()));
-            f.set_next_title(ss(e.title.clone()));
+            f.set_next_title(ss(present::fit(e, present::FLYOUT_NEXT)));
             f.set_next_when(ss(when.clone()));
             f.set_next_sub(ss(present::next_sub(e)));
         }
@@ -2124,6 +2179,9 @@ fn wire_main(ctx: &Rc<Ctx>) {
     });
     m.on_plan_keep(|id| with_ctx(|ctx| plan_keep(ctx, &id)));
     m.on_plan_leave(|id| with_ctx(|ctx| plan_leave(ctx, &id)));
+    m.on_plan_nudge(|id, action, days| {
+        with_ctx(|ctx| plan_nudge(ctx, &id, action.as_str(), (action == "snooze").then_some(days.max(1) as u32)))
+    });
     m.on_plan_break(|id| with_ctx(|ctx| plan_break(ctx, &id)));
     m.on_plan_pick(|id| with_ctx(|ctx| plan_pick(ctx, &id)));
     m.on_plan_pick_set(|| with_ctx(plan_pick_set));
@@ -2208,6 +2266,11 @@ fn wire_main(ctx: &Rc<Ctx>) {
                 }
                 return;
             }
+            let nudge = ctx.st.borrow_mut().undo_nudge.take();
+            if let Some(id) = nudge {
+                undo_nudge(ctx, id);
+                return;
+            }
             let label = ctx.st.borrow_mut().undo_label.take();
             if let Some(l) = label {
                 restore_person(ctx, &l);
@@ -2243,6 +2306,9 @@ fn wire_main(ctx: &Rc<Ctx>) {
 
     // People, Lists, Ask
     m.on_select_person(|k| with_ctx(|ctx| select_person(ctx, &k)));
+    m.on_attention_nudge(|id, action, days| {
+        with_ctx(|ctx| nudge(ctx, id.to_string(), action.as_str(), (action == "snooze").then_some(days.max(1) as u32)))
+    });
     m.on_toggle_item(|id| with_ctx(|ctx| toggle_item(ctx, &id)));
     m.on_open_item(|id| with_ctx(|ctx| open_item(ctx, &id)));
     m.on_select_list(|k| with_ctx(|ctx| select_list(ctx, &k)));
@@ -2475,6 +2541,9 @@ fn show_plan(ctx: &Rc<Ctx>) {
     let st = ctx.st.borrow();
     let m = &ctx.main;
     m.set_plan_has(!st.plan.is_empty());
+    if st.plan.first().map(|c| c.entry.id.as_str()) != Some(m.get_plan_top().id.as_str()) {
+        m.set_plan_nudge_open(false);   // a new card: its Not now choices start closed
+    }
     if let Some(c) = st.plan.first() {
         let e = &c.entry;
         let who = e.person.as_ref().map(|p| p.label.clone());
@@ -2491,6 +2560,7 @@ fn show_plan(ctx: &Rc<Ctx>) {
             steps: model(steps.into_iter().map(ss).collect()),
             first_step: ss(c.first_step.clone().unwrap_or_default()),
             can_break: e.item_id.is_some(),
+            nudge: ss(c.nudge_id.clone().unwrap_or_default()),
         });
         m.set_plan_position(ss(format!("{} of {}", st.plan_handled + 1, st.plan_handled + st.plan.len())));
     }
@@ -2517,6 +2587,34 @@ fn plan_keep(ctx: &Rc<Ctx>, id: &str) {
         None => (today, None),
     };
     plan_schedule(ctx, c, day, time);
+}
+
+/// Not now on a "Call Mom" card: snooze / dismiss the nudge, and the card leaves the deck.
+fn plan_nudge(ctx: &Rc<Ctx>, id: &str, action: &str, days: Option<u32>) {
+    let Some(c) = ctx.st.borrow().plan.iter().find(|c| c.entry.id == id).cloned() else { return };
+    let Some(nid) = c.nudge_id.clone() else { return };
+    let Some(api) = api(ctx) else { return };
+    let (action, card) = (action.to_string(), id.to_string());
+    let a2 = action.clone();
+    run(async move { api.nudge(&nid, &a2, days).await }, move |ctx, r| match r {
+        Ok(_) => {
+            {
+                let mut st = ctx.st.borrow_mut();
+                st.plan.retain(|c| c.entry.id != card);
+                st.plan_handled += 1;
+                st.plan_picking = None;
+            }
+            ctx.main.set_plan_pick_open(false);
+            show_plan(ctx);
+            show_note(ctx, &if action == "snooze" {
+                format!("Snoozed until {}.", present::snooze_until(days.unwrap_or(1), Local::now().date_naive()))
+            } else {
+                "Okay — it'll come back next cycle.".to_string()
+            });
+            load_people(ctx);
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
 }
 
 /// ← Leave it: no change, and not offered again today (remembered across restarts).

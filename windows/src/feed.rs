@@ -82,7 +82,7 @@ pub fn due_now(t: &Timeline, now: NaiveDateTime, fired: &HashSet<String>) -> Vec
             entry_id: e.id.clone(),
             item_id: e.item_id.clone(),
             apple_id: e.apple_id.clone(),
-            title: e.title.clone(),
+            title: crate::present::fit(e, crate::present::TOAST_TITLE),
             body: parts.join(" · "),
             at,
         });

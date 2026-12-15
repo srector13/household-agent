@@ -108,6 +108,8 @@ pub struct TimelineEntry {
     pub person: Option<PersonRef>,
     pub origin_event_id: Option<String>,
     pub short_title: Option<String>,
+    /// The tightest form (≤ 12 chars) for narrow spots (brain ≥ 0.25); None = the title fits.
+    pub tiny_title: Option<String>,
     pub weather: Option<String>,
     /// Overdue and tied to someone else for a while (brain `rules.fade_others_days`): the tray panel
     /// leaves it out and counts it in "N more", like the iPhone widget. Today still shows it.
@@ -298,6 +300,8 @@ pub struct Item {
     pub notes: Option<String>,
     pub my_notes: Option<String>,
     pub short_title: Option<String>,
+    /// The tightest form (≤ 12 chars), brain ≥ 0.25.
+    pub tiny_title: Option<String>,
     #[serde(rename = "repeat")]
     pub repeat_rule: Option<RepeatRule>,
     pub origin_event_id: Option<String>,
@@ -385,6 +389,8 @@ pub struct PlanSuggestion {
     pub suggest_label: String,
     /// A keep-in-touch card (brain 0.24): accepting it makes "Call <name>" (POST /people/{key}/checkin).
     pub checkin_key: Option<String>,
+    /// The same nudge as in People's Needs attention, for Snooze / Not this time (brain 0.25).
+    pub nudge_id: Option<String>,
 }
 
 /// POST /api/items/{id}/breakdown → the tiny first step and the rest.
@@ -467,6 +473,20 @@ pub struct Attention {
     pub on: Option<String>,
     #[serde(deserialize_with = "nn")]
     pub rank: i64,
+    /// What snooze / dismiss refer to ("checkin:mom", "date:sarah:2026-12-22"); brain ≥ 0.25.
+    #[serde(rename = "id")]
+    pub nudge_id: Option<String>,
+}
+
+/// POST /api/v1/people/attention → hidden until (YYYY-MM-DD, "9999-12-31" = for good; None after clear).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NudgeReply {
+    #[serde(deserialize_with = "nn")]
+    pub ok: bool,
+    #[serde(deserialize_with = "nn")]
+    pub id: String,
+    pub hidden_until: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1011,6 +1031,11 @@ mod tests {
         assert!(!p.sections.is_empty() && p.sections[0].key == "family");
         let a = p.attention.iter().find(|a| a.kind == "date").expect("a birthday in attention");
         assert!(!a.key.is_empty() && !a.title.is_empty() && a.subtitle.contains("gift"));
+        assert!(a.nudge_id.as_deref().unwrap_or("").starts_with("date:"));   // brain ≥ 0.25
+        let r: NudgeReply = serde_json::from_str(r#"{"ok":true,"id":"checkin:mom","hidden_until":"2026-12-29"}"#).unwrap();
+        assert!(r.ok && r.hidden_until.as_deref() == Some("2026-12-29"));
+        let old: Attention = serde_json::from_str(r#"{"kind":"checkin","key":"k","label":"Mom","title":"Call Mom?"}"#).unwrap();
+        assert!(old.nudge_id.is_none());
         let w = p.people.iter().find(|x| x.label == "Wife").unwrap();
         assert_eq!(w.section.as_deref(), Some("family"));
         let nd = w.next_date.as_ref().unwrap();
@@ -1045,8 +1070,9 @@ mod tests {
         assert!(c.image.as_deref().unwrap().starts_with("https://"));
         let r: ListAddReply = serde_json::from_str(r#"{"ok": true, "status": "merged", "existing": {"id": "apple:R", "title": "Milk"}}"#).unwrap();
         assert!(r.merged() && r.existing.unwrap().title == "Milk");
-        let plan: PlanCards = serde_json::from_str(r#"{"cards": [{"entry": {"id": "checkin:p1", "title": "Call Mom"}, "checkin_key": "p1"}]}"#).unwrap();
+        let plan: PlanCards = serde_json::from_str(r#"{"cards": [{"entry": {"id": "checkin:p1", "title": "Call Mom"}, "checkin_key": "p1", "nudge_id": "checkin:mom"}]}"#).unwrap();
         assert_eq!(plan.cards[0].checkin_key.as_deref(), Some("p1"));
+        assert_eq!(plan.cards[0].nudge_id.as_deref(), Some("checkin:mom"));
     }
 
     #[test]

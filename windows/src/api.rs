@@ -258,6 +258,15 @@ impl Api {
             .await?;
         Ok(())
     }
+    /// Needs attention / a "Call Mom" card: `snooze` for `days` (default 1), `dismiss` (a keep-in-touch
+    /// nudge waits one cycle; anything else is gone for good) or `clear` to bring it back. Brain 0.25.
+    pub async fn nudge(&self, id: &str, action: &str, days: Option<u32>) -> Result<NudgeReply> {
+        let mut body = json!({"id": id, "action": action});
+        if let Some(d) = days {
+            body["days"] = json!(d);
+        }
+        self.send(Method::POST, "/api/v1/people/attention", body).await
+    }
 
     // ---- Lists v2 (brain 0.24) ---------------------------------------------------------------
     pub fn smart_list_path(key: &str) -> String {

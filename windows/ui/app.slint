@@ -23,6 +23,10 @@ export struct AttnRow {
     title: string,
     sub: string,
     red: bool,
+    // the nudge id for Snooze / Dismiss ("" on brains before 0.25: no controls)
+    id: string,
+    // "Not this time" for keep-in-touch, else "Dismiss"
+    dismiss: string,
 }
 
 export struct ListRow {
@@ -130,6 +134,8 @@ export struct PlanCardView {
     steps: [string],
     first-step: string,
     can-break: bool,
+    // keep-in-touch ("Call Mom") cards: the nudge id for Not now ("" = none)
+    nudge: string,
 }
 
 /// A line in NEXT (title + time) and in the end-of-plan summary (time + title).
@@ -540,6 +546,9 @@ export component MainWindow inherits Window {
     callback plan-pick(string);
     callback plan-pick-set();
     callback plan-pick-cancel();
+    // a "Call Mom" card: (card id, "snooze" | "dismiss", days)
+    callback plan-nudge(string, string, int);
+    in-out property <bool> plan-nudge-open;
 
     // Wrap up: what's left from today, one card at a time (Done → / ← Tomorrow)
     in property <bool> wrap-open;
@@ -565,6 +574,8 @@ export component MainWindow inherits Window {
     in property <string> p-facts;
     in property <string> p-learned;
     in property <[Todo]> p-open;
+    // a long "Open between you" folds after five until you ask for all of it
+    in-out property <bool> p-open-all;
     in property <[Todo]> p-gifts;
     in property <[Todo]> p-recent;
     in property <bool> p-watched;
@@ -575,6 +586,10 @@ export component MainWindow inherits Window {
     callback open-item(string);
     // People v2: needs attention, overview / timeline / about, keep in touch, ask about them
     in property <[AttnRow]> attention;
+    // which Needs attention row has its Snooze / Dismiss choices open ("" = none)
+    in-out property <string> attn-open;
+    // (nudge id, "snooze" | "dismiss", days)
+    callback attention-nudge(string, string, int);
     in-out property <string> p-tab: "overview";
     in property <string> p-owes;
     in property <[Todo]> p-coming;
@@ -1227,10 +1242,15 @@ export component MainWindow inherits Window {
                                                     font-weight: 600;
                                                     color: Theme.text;
                                                 }
-                                                for a in root.attention: Rectangle {
+                                                for a in root.attention: VerticalLayout {
+                                                  Rectangle {
                                                     min-height: 22px;
                                                     border-radius: 4px;
-                                                    background: ata.has-hover ? Theme.hover : transparent;
+                                                    background: ata.has-hover || (root.attn-open == a.id && a.id != "") ? Theme.hover : transparent;
+                                                    ata := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.select-person(a.key); }
+                                                    }
                                                     HorizontalLayout {
                                                         spacing: 4px;
                                                         Text {
@@ -1249,11 +1269,36 @@ export component MainWindow inherits Window {
                                                             max-width: 110px;
                                                             vertical-alignment: center;
                                                         }
+                                                        // Not now: snooze or dismiss (shown on hover, or while open)
+                                                        if a.id != "": Rectangle {
+                                                            width: 22px;
+                                                            border-radius: 4px;
+                                                            background: mta.has-hover ? Theme.sel : transparent;
+                                                            opacity: ata.has-hover || mta.has-hover || root.attn-open == a.id ? 1 : 0;
+                                                            accessible-role: button;
+                                                            accessible-label: "Snooze or dismiss";
+                                                            Icon { glyph: Glyph.more; size: 12px; }
+                                                            mta := TouchArea {
+                                                                mouse-cursor: pointer;
+                                                                clicked => { root.attn-open = root.attn-open == a.id ? "" : a.id; }
+                                                            }
+                                                        }
                                                     }
-                                                    ata := TouchArea {
-                                                        mouse-cursor: pointer;
-                                                        clicked => { root.select-person(a.key); }
-                                                    }
+                                                  }
+                                                  if root.attn-open == a.id && a.id != "": HorizontalLayout {
+                                                    padding-top: 2px;
+                                                    padding-bottom: 4px;
+                                                    spacing: 4px;
+                                                    alignment: start;
+                                                    FButton { text: "Tomorrow"; height: 24px; font-size: 12px; glyph: Glyph.clock;
+                                                              clicked => { root.attn-open = ""; root.attention-nudge(a.id, "snooze", 1); } }
+                                                    FButton { text: "3 days"; height: 24px; font-size: 12px;
+                                                              clicked => { root.attn-open = ""; root.attention-nudge(a.id, "snooze", 3); } }
+                                                    FButton { text: "Next week"; height: 24px; font-size: 12px;
+                                                              clicked => { root.attn-open = ""; root.attention-nudge(a.id, "snooze", 7); } }
+                                                    FButton { text: a.dismiss; height: 24px; font-size: 12px; kind: "subtle"; glyph: Glyph.close;
+                                                              clicked => { root.attn-open = ""; root.attention-nudge(a.id, "dismiss", 0); } }
+                                                  }
                                                 }
                                             }
                                         }
@@ -1502,10 +1547,22 @@ export component MainWindow inherits Window {
                                                             color: Theme.sub;
                                                         }
                                                     }
-                                                    for t in root.p-open: ItemLine {
-                                                        item: t;
-                                                        toggled => { root.toggle-item(t.id); }
-                                                        clicked => { root.open-item(t.id); }
+                                                    for t[i] in root.p-open: VerticalLayout {
+                                                        if root.p-open-all || root.p-open.length <= 6 || i < 5: ItemLine {
+                                                            item: t;
+                                                            toggled => { root.toggle-item(t.id); }
+                                                            clicked => { root.open-item(t.id); }
+                                                        }
+                                                    }
+                                                    if !root.p-open-all && root.p-open.length > 6: HorizontalLayout {
+                                                        padding-left: 14px;
+                                                        padding-bottom: 6px;
+                                                        alignment: start;
+                                                        FButton {
+                                                            kind: "subtle";
+                                                            text: "Show all " + root.p-open.length;
+                                                            clicked => { root.p-open-all = true; }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -3089,6 +3146,25 @@ export component MainWindow inherits Window {
                                             text: "Day & time";
                                             clicked => { root.plan-pick(root.plan-top.id); }
                                         }
+                                        if root.plan-top.nudge != "": FButton {
+                                            kind: "subtle";
+                                            glyph: Glyph.clock;
+                                            text: "Not now";
+                                            clicked => { root.plan-nudge-open = !root.plan-nudge-open; }
+                                        }
+                                    }
+                                    // Not now (keep in touch): snooze, or wait until the next cycle
+                                    if root.plan-top.nudge != "" && root.plan-nudge-open: HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+                                        FButton { text: "Tomorrow"; height: 28px; font-size: 13px;
+                                                  clicked => { root.plan-nudge-open = false; root.plan-nudge(root.plan-top.id, "snooze", 1); } }
+                                        FButton { text: "In 3 days"; height: 28px; font-size: 13px;
+                                                  clicked => { root.plan-nudge-open = false; root.plan-nudge(root.plan-top.id, "snooze", 3); } }
+                                        FButton { text: "Next week"; height: 28px; font-size: 13px;
+                                                  clicked => { root.plan-nudge-open = false; root.plan-nudge(root.plan-top.id, "snooze", 7); } }
+                                        FButton { text: "Not this time"; height: 28px; font-size: 13px; kind: "subtle"; glyph: Glyph.close;
+                                                  clicked => { root.plan-nudge-open = false; root.plan-nudge(root.plan-top.id, "dismiss", 0); } }
                                     }
                                 }
                             }

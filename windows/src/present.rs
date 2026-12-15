@@ -146,12 +146,60 @@ pub struct Upcoming {
 
 /// The tray panel: what's next, later today and anytime to-dos. Faded entries (others' overdue to-dos)
 /// are left out and counted in `more`, the same rule as the iPhone widget.
+/// Character budgets for the tight spots (Segoe UI at the flyout's sizes; approximate on purpose — the
+/// text still elides if a wide title slips past).
+pub const FLYOUT_NEXT: usize = 32;
+pub const FLYOUT_ROW: usize = 34;
+pub const FLYOUT_TODO: usize = 40;
+pub const TOAST_TITLE: usize = 40;
+pub const TOOLTIP_NEXT: usize = 24;
+
+/// The longest of title / short (≤ 21) / tiny (≤ 12) that fits `max` characters, else the shortest
+/// one there is. Titles are only shortened when they'd otherwise be cut off (same rule as the iPhone
+/// widgets' ViewThatFits).
+pub fn fit_title(full: &str, short: Option<&str>, tiny: Option<&str>, max: usize) -> String {
+    let mut forms: Vec<&str> = vec![full];
+    for f in [short, tiny].into_iter().flatten().map(str::trim) {
+        if !f.is_empty() && !forms.contains(&f) {
+            forms.push(f);
+        }
+    }
+    forms.iter().find(|f| f.chars().count() <= max).unwrap_or(forms.last().unwrap()).to_string()
+}
+
+/// `fit_title` for a timeline entry.
+pub fn fit(e: &TimelineEntry, max: usize) -> String {
+    fit_title(&e.title, e.short_title.as_deref(), e.tiny_title.as_deref(), max)
+}
+
+/// "tomorrow" / "Thursday" / "Mon, Dec 21" for a snooze toast.
+pub fn snooze_until(days: u32, today: NaiveDate) -> String {
+    let d = today + chrono::Duration::days(days as i64);
+    match days {
+        0 | 1 => "tomorrow".into(),
+        2..=6 => d.format("%A").to_string(),
+        _ => d.format("%a, %b %-d").to_string(),
+    }
+}
+
 pub fn upcoming(t: &Timeline) -> Upcoming {
     let faded = t.entries.iter().filter(|e| e.faded && !e.done).count();
     let mut visible = t.clone();
     visible.entries.retain(|e| !e.faded);
     let mut up = upcoming_all(&visible);
     up.more += faded;
+    // The flyout is 380px wide: rows get the form that fits.
+    let by_id = |id: &str| t.entries.iter().find(|e| e.id == id);
+    for r in &mut up.later {
+        if let Some(e) = by_id(r.id.as_str()) {
+            r.title = s(fit(e, FLYOUT_ROW));
+        }
+    }
+    for r in &mut up.anytime {
+        if let Some(e) = by_id(r.id.as_str()) {
+            r.title = s(fit(e, FLYOUT_TODO));
+        }
+    }
     up
 }
 
@@ -521,13 +569,28 @@ pub fn person_line(p: &Person, now: NaiveDateTime) -> String {
     if parts.is_empty() { person_sub(p, None) } else { parts.join(" · ") }
 }
 
-/// "today", "tomorrow", "in 5 days".
+/// "Today", "Tomorrow", "In 5 days" (it starts a line on the person page).
 pub fn in_days(n: i64) -> String {
     match n {
-        0 => "today".into(),
-        1 => "tomorrow".into(),
-        n => format!("in {n} days"),
+        0 => "Today".into(),
+        1 => "Tomorrow".into(),
+        n => format!("In {n} days"),
     }
+}
+
+/// The weather card: "Rain 70% Monday. Move “Mow the lawn” to tomorrow? Dry, 61°."
+/// (`suggest_reason` is "Tomorrow — dry, 61°".)
+pub fn weather_tip(reason: &str, title: &str, suggest_reason: &str) -> String {
+    let (day, detail) = match suggest_reason.split_once(" — ") {
+        Some((d, rest)) => (d.trim(), rest.trim().trim_end_matches('.')),
+        None => (suggest_reason.trim().trim_end_matches('.'), ""),
+    };
+    let day = if ["today", "tomorrow", "tonight"].contains(&day.to_lowercase().as_str()) { day.to_lowercase() } else { day.to_string() };
+    let mut out = format!("{}. Move “{title}” to {day}?", reason.trim().trim_end_matches('.'));
+    if !detail.is_empty() {
+        out.push_str(&format!(" {}.", sentence(detail)));
+    }
+    out
 }
 
 /// "1985-12-10" / "12-10" → "Dec 10".
@@ -785,7 +848,7 @@ mod tests {
         assert_eq!(month_day("06-14"), "Jun 14");
         let d = PersonDate { label: "Birthday".into(), date: "1985-12-10".into(), source: "contacts".into(), on: Some("2026-12-10".into()), days: Some(5) };
         let r = date_row(&d);
-        assert_eq!((r.title.as_str(), r.sub.as_str()), ("Birthday · Dec 10", "in 5 days · Contacts"));
+        assert_eq!((r.title.as_str(), r.sub.as_str()), ("Birthday · Dec 10", "In 5 days · Contacts"));
         let gone = PersonDate { label: "Surgery".into(), date: "2026-12-01".into(), source: "learned".into(), on: None, days: None };
         assert_eq!(date_row(&gone).sub.as_str(), "learned");
         assert_eq!(cadence_index(None), 0);
@@ -800,6 +863,44 @@ mod tests {
         assert_eq!(person_line(&p, now), "Wife · 2h");
         let old = Person { label: "Nick".into(), todos: 2, ..Default::default() };
         assert_eq!(person_line(&old, now), "2 open");
+    }
+
+    #[test]
+    fn fit_title_picks_the_longest_form_that_fits() {
+        let (full, short, tiny) = ("Call the plumber about the sink", Some("Call plumber re: sink"), Some("Plumber sink"));
+        assert_eq!(fit_title(full, short, tiny, 40), full);
+        assert_eq!(fit_title(full, short, tiny, 21), "Call plumber re: sink");
+        assert_eq!(fit_title(full, short, tiny, 15), "Plumber sink");
+        assert_eq!(fit_title(full, short, tiny, 5), "Plumber sink");          // nothing fits: the shortest
+        assert_eq!(fit_title("Milk", None, None, 2), "Milk");                 // no forms: the title
+        assert_eq!(fit_title(full, Some("  "), Some(full), 10), full);       // blanks / repeats ignored
+        assert_eq!(fit_title("Soccer practice", None, Some("Soccer"), 8), "Soccer"); // older brain: no short
+        let e = TimelineEntry { title: full.into(), short_title: short.map(Into::into), tiny_title: tiny.map(Into::into), ..Default::default() };
+        assert_eq!(fit(&e, TOOLTIP_NEXT), "Call plumber re: sink");
+    }
+
+    #[test]
+    fn flyout_rows_use_the_short_forms() {
+        let mut t = Timeline { date: "2026-12-05".into(), today: "2026-12-05".into(), now: "2026-12-05T08:00".into(), ..Default::default() };
+        t.entries.push(TimelineEntry {
+            id: "a".into(), kind: "reminder".into(), title: "Remember to pick up the dry cleaning from Main Street".into(),
+            short_title: Some("Get the dry cleaning".into()), tiny_title: Some("Dry cleaning".into()), ..Default::default()
+        });
+        let up = upcoming(&t);
+        assert_eq!(up.anytime[0].title.as_str(), "Get the dry cleaning");
+    }
+
+    #[test]
+    fn weather_tip_and_snooze_wording() {
+        assert_eq!(weather_tip("Rain 70% Monday", "Mow the lawn", "Tomorrow — dry, 61°"),
+                   "Rain 70% Monday. Move “Mow the lawn” to tomorrow? Dry, 61°.");
+        assert_eq!(weather_tip("Frost Friday.", "Plant bulbs", "Thursday"), "Frost Friday. Move “Plant bulbs” to Thursday?");
+        let d = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();   // a Tuesday
+        assert_eq!(snooze_until(1, d), "tomorrow");
+        assert_eq!(snooze_until(3, d), "Friday");
+        assert_eq!(snooze_until(7, d), "Tue, Dec 22");
+        assert_eq!(in_days(0), "Today");
+        assert_eq!(in_days(9), "In 9 days");
     }
 
     #[test]
@@ -973,10 +1074,12 @@ mod tests {
         // untimed reminders, even carried ones, are Anytime — not timeline rows
         assert!(anytime.iter().any(|t| t.title == "Return library books" && t.sub.contains("Was due")));
         assert!(rows.iter().all(|r| r.title != "Return library books"));
-        let w = week(&t, &["2026-12-02".to_string()]);
+        // the fixture is regenerated with real dates: take a rainy day from its own week
+        let rainy = t.week[2].date.clone();
+        let w = week(&t, std::slice::from_ref(&rainy));
         assert_eq!(w.len(), 7);
         assert!(w.iter().any(|d| d.selected && d.today));
-        assert!(w.iter().any(|d| d.rain && d.date == "2026-12-02"));
+        assert!(w.iter().any(|d| d.rain && d.date == rainy.as_str()));
     }
 
     #[test]
