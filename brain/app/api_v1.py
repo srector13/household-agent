@@ -110,6 +110,12 @@ class CheckinBody(BaseModel):
     how: str = "call"               # call | text
 
 
+class NudgeBody(BaseModel):
+    id: str = Field(..., min_length=3, max_length=200)   # the attention entry's "id" (e.g. "checkin:mom")
+    action: str = Field(..., pattern="^(snooze|dismiss|clear)$")
+    days: int | None = Field(None, ge=1, le=365)          # snooze only (default 1)
+
+
 class APNsDevice(BaseModel):
     token: str = Field(min_length=32, max_length=400)
     bundle_id: str = Field(min_length=3, max_length=200)
@@ -188,6 +194,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     from .social import GROUPS, Social
     social = Social(cfg, db, people, items, profiles, external)
     daily.social = social          # birthday heads-ups in the morning
+    daily.shorts = shorts          # short titles so the morning notification fits more on the Lock Screen
     timeline_builder.social = social   # keep-in-touch cards in Plan my day
     from .lists import STATUSES, Lists
     lists = Lists(cfg, db, items, external, people, timeline_builder, getattr(pipeline, "llm", None))
@@ -221,6 +228,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             "steps_done": st.get("steps_done") or [], "repeat": st.get("repeat"),
             "notes": st.get("notes"), "my_notes": st.get("my_notes"),
             "short_title": shorts.for_item(it["title"], st) if shorts else st.get("short_title"),
+            "tiny_title": shorts.tiny_for(it["title"], st) if shorts else None,
             "short_title_mine": bool(st.get("short_title")),
             "outdoor": (weather.is_outdoor(it["title"], st) if weather is not None
                         else st.get("outdoor") if isinstance(st.get("outdoor"), bool) else None),
@@ -1133,6 +1141,17 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             raise HTTPException(400, "days must be 1–365 or null")
         social.set_cadence(p["label"], days)
         return {"ok": True, "cadence_days": days}
+
+    @r.post("/people/attention")
+    async def people_attention_nudge(body: NudgeBody):
+        """Snooze or dismiss something in Needs attention (and its Plan my day card). Dismissing a
+        keep-in-touch nudge waits one whole cycle; anything else is gone for good. "clear" brings it back."""
+        now = datetime.now(cfg.tz)
+        cadence = None
+        if body.id.startswith("checkin:"):
+            cadence = social.cadence().get(body.id.split(":", 1)[1])
+        until = social.set_nudge(body.id, body.action, now.date(), days=body.days, cadence=cadence)
+        return {"ok": True, "id": body.id, "hidden_until": until}
 
     @r.post("/people/{key}/checkin")
     async def person_checkin(key: str, body: CheckinBody):

@@ -909,7 +909,7 @@ private struct ReminderLine: View {
         .sheet(item: $detail) { it in ItemDetailSheet(item: it) }
         .sheet(isPresented: $pickingTime) {
             TimePickSheet(title: e.title) { date in await move(to: date) }
-                .presentationDetents([.medium])
+                .presentationDetents([.large])   // the calendar + time don't fit a half sheet
         }
         .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
         .accessibilityAction(named: "Move later by an hour") { Task { await move(by: 60) } }

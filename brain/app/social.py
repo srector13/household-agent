@@ -87,6 +87,8 @@ def next_occurrence(s: str, today: date, label: str = "") -> date | None:
 class Social:
     """Reads people's threads and items; keeps two small settings: keep-in-touch rhythm and your dates."""
     CADENCE = "people_cadence"
+    NUDGES = "people_nudges"     # nudge id → hidden until (YYYY-MM-DD)
+    FOREVER = "9999-12-31"
 
     def __init__(self, cfg, db, people, items=None, profiles=None, external=None):
         self.cfg = cfg
@@ -148,6 +150,31 @@ class Social:
         else:
             c.pop(label.strip().lower(), None)
         self.db.kv_set(self.CADENCE, c)
+
+    # ---- snooze / dismiss what needs attention ---------------------------------------------------
+    def nudges(self, today: date) -> dict[str, str]:
+        return {k: v for k, v in (self.db.kv_get(self.NUDGES, {}) or {}).items() if v > today.isoformat()}
+
+    def set_nudge(self, nudge_id: str, action: str, today: date, *, days: int | None = None,
+                  cadence: int | None = None) -> str | None:
+        """snooze: hide for `days`. dismiss: a keep-in-touch nudge waits a whole new cycle (you said every N
+        days, so N days from now); anything else (a reply, a date, a late waiting-on) is gone for good.
+        clear: show it again. Returns the date it's hidden until (None after clear)."""
+        n = self.nudges(today)   # also drops the expired ones
+        if action == "clear":
+            n.pop(nudge_id, None)
+            until = None
+        elif action == "snooze":
+            until = (today + timedelta(days=max(1, min(int(days or 1), 365)))).isoformat()
+        elif action == "dismiss":
+            until = ((today + timedelta(days=cadence)).isoformat() if nudge_id.startswith("checkin:") and cadence
+                     else self.FOREVER)
+        else:
+            raise ValueError(action)
+        if until:
+            n[nudge_id] = until
+        self.db.kv_set(self.NUDGES, n)
+        return until
 
     # ---- dates -----------------------------------------------------------------------------------
     def dates(self, p: dict[str, Any]) -> list[dict[str, Any]]:
@@ -243,8 +270,24 @@ class Social:
                             "subtitle": (f"{gap} days · you said every {days}" if gap is not None
                                          else f"You said every {days} days"),
                             "action": "Call", "rank": 3})
+        hidden = self.nudges(today)
+        for a in out:
+            a["id"] = self.nudge_id(a)
+        out = [a for a in out if a["id"] not in hidden]
         out.sort(key=lambda a: (a["rank"], a.get("on") or "", a["label"]))
         return out
+
+    @staticmethod
+    def nudge_id(a: dict[str, Any]) -> str:
+        """Stable per nudge: a new question, a new year's birthday or a new late item is a new nudge."""
+        who = a["label"].strip().lower()
+        if a["kind"] == "reply":
+            return f"reply:{a['event_id']}"
+        if a["kind"] == "waiting":
+            return f"waiting:{a['item_id']}"
+        if a["kind"] == "date":
+            return f"date:{who}:{a['on']}"
+        return f"checkin:{who}"
 
     # ---- one person ------------------------------------------------------------------------------
     def timeline(self, p: dict[str, Any], limit: int = 40) -> list[dict[str, Any]]:

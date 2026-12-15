@@ -66,7 +66,7 @@ class Timeline:
                 "due_time": None, "all_day": False, "done": False, "late": False, "carried": False, "past": False,
                 "ours": False, "item_id": None, "apple_id": None, "color": None, "calendar": None,
                 "location": None, "category": None, "person": None, "origin_event_id": None, "source_at": None,
-                "short_title": None, "weather": None, "faded": False}
+                "short_title": None, "tiny_title": None, "weather": None, "faded": False}
         base.update(kw)
         return base
 
@@ -183,9 +183,7 @@ class Timeline:
         rows = self._ours(day, today, now, people) + self._theirs(day, today, now)
         times = self._source_times({r["origin_event_id"] for r in rows if r["origin_event_id"]})
         if self.shorts is not None:
-            cache = self.shorts.cache()
-            for r in rows:
-                r["short_title"] = r["short_title"] or self.shorts.for_item(r["title"], None, cache)
+            self.shorts.annotate(rows)
         for r in rows:
             r["source_at"] = times.get(r["origin_event_id"]) if r["origin_event_id"] else None
         self._weather(rows)
@@ -270,7 +268,8 @@ class Timeline:
             out.append(self._entry(id=f"item:{it['item_id']}", title=it["title"], ours=True, item_id=it["item_id"],
                                    apple_id=it.get("apple_item_id"), category=it.get("category") or "todo",
                                    person=person, origin_event_id=it.get("origin_event_id"), calendar=lst,
-                                   color=self.external.color_of("reminder", lst)))
+                                   color=self.external.color_of("reminder", lst),
+                                   short_title=st.get("short_title")))
         return out
 
     def widget(self, now: datetime, today: date) -> dict[str, Any]:
@@ -282,11 +281,10 @@ class Timeline:
                     or (e["kind"] == "reminder" and e["due_time"] and not e["carried"])]
         todos = [e for e in open_ if e["kind"] == "reminder" and e not in schedule]
         seen = {e["id"] for e in todos}
-        todos += [e for e in self._undated(people) if e["id"] not in seen]
+        undated = [e for e in self._undated(people) if e["id"] not in seen]
+        todos += undated
         if self.shorts is not None:
-            cache = self.shorts.cache()
-            for e in todos:
-                e["short_title"] = e["short_title"] or self.shorts.for_item(e["title"], None, cache)
+            self.shorts.annotate(undated)   # the day's rows have theirs already
         # overdue first, then promises, then the rest as they came
         todos.sort(key=lambda e: (0 if e["late"] else 1, 0 if e["category"] == "promise" else 1))
         overdue = sum(1 for e in todos if e["late"])
@@ -375,7 +373,8 @@ class Timeline:
                     continue
                 e = self._entry(id=f"checkin:{a['key']}", title=f"Call {a['label']}", category="todo",
                                 person=people.get(a["label"]))
-                cards.append({"entry": e, "why": a["subtitle"], "first_step": None, "checkin_key": a["key"]})
+                cards.append({"entry": e, "why": a["subtitle"], "first_step": None, "checkin_key": a["key"],
+                              "nudge_id": a["id"]})
         busy = []
         for e in got["entries"]:
             if e["done"] or e["all_day"] or e["carried"]:

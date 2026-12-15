@@ -108,8 +108,14 @@ final class DecodingTests: XCTestCase {
         let json = ##"{"id":"item:1","kind":"reminder","title":"Check rattling noise in the car","short_title":"Car rattling noise"}"##
         let e = try BrainAPI.decoder.decode(TimelineEntry.self, from: Data(json.utf8))
         XCTAssertEqual(e.shortTitle, "Car rattling noise")
+        XCTAssertEqual(e.titleForms, ["Check rattling noise in the car", "Car rattling noise"])   // older brain: no tiny
         let old = try BrainAPI.decoder.decode(TimelineEntry.self, from: Data(##"{"id":"x","title":"Milk"}"##.utf8))
         XCTAssertNil(old.shortTitle)
+        XCTAssertEqual(old.titleForms, ["Milk"])
+        let v2 = ##"{"id":"i","title":"Call the plumber about the sink","short_title":"Call plumber re: sink","tiny_title":"Plumber sink"}"##
+        let t = try BrainAPI.decoder.decode(TimelineEntry.self, from: Data(v2.utf8))
+        XCTAssertEqual(t.titleForms, ["Call the plumber about the sink", "Call plumber re: sink", "Plumber sink"])
+        XCTAssertEqual(TitleForms.of("Soccer practice", nil, "Soccer"), ["Soccer practice", "Soccer"])
     }
 
     func testPeopleV2() throws {
@@ -120,7 +126,14 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(wife.nextDate?.days, 5)
         XCTAssertEqual(wife.nextDate?.whenText, "in 5 days")
         XCTAssertEqual(home.attention?.first?.kind, "date")
+        XCTAssertTrue(home.attention?.first?.nudgeId?.hasPrefix("date:") ?? false)   // brain ≥ 0.25
         XCTAssertEqual(home.sections?.first?.key, "family")
+        let reply = try BrainAPI.decoder.decode(NudgeReply.self, from: Data(##"{"ok":true,"id":"checkin:mom","hidden_until":"2026-12-29"}"##.utf8))
+        XCTAssertEqual(reply.hiddenUntil, "2026-12-29")
+        let oldAttention = ##"{"kind":"checkin","key":"k","label":"Mom","title":"Call Mom?"}"##
+        let a = try BrainAPI.decoder.decode(PeopleAttention.self, from: Data(oldAttention.utf8))
+        XCTAssertNil(a.nudgeId)
+        XCTAssertEqual(a.id, "checkin:k:Call Mom?")
         let p: PersonDetail = try fixture("person_v2")
         XCTAssertEqual(p.dates?.first?.label, "Birthday")
         XCTAssertEqual(p.comingUp?.first?.kind, "date")

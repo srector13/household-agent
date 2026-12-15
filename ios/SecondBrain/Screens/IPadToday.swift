@@ -94,7 +94,7 @@ struct EntryInspector: View {
         .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
         .sheet(isPresented: $picking) {
             TimePickSheet(title: e.title) { date in await app.move(e, to: date) }
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])   // the calendar + time don't fit a half sheet
         }
         .onChange(of: app.inspectEdit) { _, on in
             if on { editing = e.itemId != nil; app.inspectEdit = false }

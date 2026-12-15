@@ -43,6 +43,8 @@ struct PlanTodaySheet: View {
                                 Task { await breakDown(c) }
                             } pick: {
                                 picking = c
+                            } nudge: { action, days in
+                                Task { await nudge(c, action, days) }
                             }
                         } row: { c in
                             HStack(spacing: 10) {
@@ -75,7 +77,7 @@ struct PlanTodaySheet: View {
                 TimePickSheet(title: c.entry.title, initial: c.suggestDate) { date in
                     _ = await schedule(c, at: date)
                 }
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])   // the calendar + time don't fit a half sheet
             }
         }
         .task { await load() }
@@ -117,6 +119,17 @@ struct PlanTodaySheet: View {
             cards = try await api.plan().cards.filter { !left.contains($0.id) }
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// "Call Mom": snooze it or dismiss it (until the next keep-in-touch cycle), and it leaves the deck.
+    private func nudge(_ c: PlanSuggestion, _ action: NudgeAction, _ days: Int?) async {
+        guard let id = c.nudgeId else { return }
+        let msg = action == .snooze ? "Snoozed until " + NudgeMenu.until(days ?? 1) : "Okay — it'll come back next cycle"
+        if await app.run(msg, undo: { await app.run(nil) { try await $0.nudge(id, .clear) } }, {
+            try await $0.nudge(id, action, days: days)
+        }) {
+            withAnimation { drop(c) }
         }
     }
 
@@ -180,6 +193,8 @@ private struct PlanSuggestionCard: View {
     let breaking: Bool
     var breakDown: () -> Void
     var pick: () -> Void
+    /// Keep-in-touch cards only: snooze / dismiss.
+    var nudge: (NudgeAction, Int?) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -224,6 +239,14 @@ private struct PlanSuggestionCard: View {
                 }
                 Button(action: pick) { Label("Day & time", systemImage: "calendar.badge.clock") }
                     .accessibilityIdentifier("plan-pick-time")
+                if c.nudgeId != nil {
+                    Menu {
+                        NudgeMenu(dismissLabel: "Not This Time", act: nudge)
+                    } label: {
+                        Label("Not now", systemImage: "moon.zzz")
+                    }
+                    .accessibilityIdentifier("plan-nudge")
+                }
             }
             .font(.subheadline.weight(.semibold))
             .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)

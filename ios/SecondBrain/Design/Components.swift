@@ -436,3 +436,28 @@ struct CheckCircle: View {
 extension String {
     var nonEmpty: String? { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : self }
 }
+
+/// Snooze (tomorrow / 3 days / next week) and Dismiss for a nudge — People's Needs attention and the
+/// "Call Mom" card in Plan my day. Use inside a Menu or a context menu.
+struct NudgeMenu: View {
+    var dismissLabel = "Dismiss"
+    var act: (NudgeAction, Int?) -> Void
+
+    var body: some View {
+        Menu {
+            Button("Tomorrow") { act(.snooze, 1) }
+            Button("In 3 Days") { act(.snooze, 3) }
+            Button("Next Week") { act(.snooze, 7) }
+        } label: {
+            Label("Snooze", systemImage: "moon.zzz")
+        }
+        Button(role: .destructive) { act(.dismiss, nil) } label: { Label(dismissLabel, systemImage: "xmark") }
+    }
+
+    /// "Thursday" / "tomorrow" for a toast.
+    static func until(_ days: Int) -> String {
+        if days == 1 { return "tomorrow" }
+        let d = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
+        return days < 7 ? d.formatted(.dateTime.weekday(.wide)) : d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+}

@@ -241,12 +241,12 @@ class Daily:
         if self.cfg.daily.discord and (self.cfg.push.discord_too or not self.push):
             await self.alerter.send("daily", self.morning_text(day, plan))
         if self.push:
-            lines = ([("Ideas: " + ", ".join(p["title"] for p in plan["picks"][:3]))] if plan["picks"]
+            lines = ([("Ideas: " + ", ".join(self._short(p["title"]) for p in plan["picks"][:3]))] if plan["picks"]
                      else ["Nothing open — enjoy the day."])
             picked = {p["item_id"] for p in plan["picks"]}
             follow = [f for f in self.followups_due(day) if f["item_id"] not in picked] if self.cfg.push.followups else []
             if follow:
-                lines.append("⏳ Follow up: " + ", ".join(f"{f['person']} ({f['title']})" for f in follow[:3]))
+                lines.append("⏳ Follow up: " + ", ".join(f"{f['person']} ({self._short(f['title'])})" for f in follow[:3]))
             url = "/plan"
             for line in self.date_lines(day):
                 lines.append(line)
@@ -262,6 +262,13 @@ class Daily:
         return plan
 
     social = None   # set by the API: people's dates (social.Social)
+    shorts = None   # set by the API: short titles (short.ShortTitles)
+
+    def _short(self, title: str) -> str:
+        """A notification shows ~2 lines on the Lock Screen: three short titles fit where one long one did."""
+        if self.shorts is None:
+            return title
+        return self.shorts.for_item(title, None) or title
 
     def date_lines(self, day: date) -> list[str]:
         """🎂 Two weeks out (time to get a gift), the day before, and the day itself."""

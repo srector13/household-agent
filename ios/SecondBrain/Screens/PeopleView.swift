@@ -14,7 +14,7 @@ struct PeopleView: View {
         .searchable(text: $query, prompt: "Search people")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { ContactPicker.present { picked = $0 } } label: { Image(systemName: "plus") }
+                Button { ContactPicker.present { picked = $0 } } label: { Image(systemName: "person.badge.plus") }
                     .accessibilityLabel("Add someone from Contacts")
                     .accessibilityIdentifier("add-person")
             }
@@ -130,6 +130,33 @@ private struct AttentionRow: View {
                     .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).tint(tint)
                     .accessibilityIdentifier("attention-\(a.kind)")
             }
+        }
+        // Not now: snooze it, or dismiss it (a keep-in-touch nudge comes back next cycle).
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if a.nudgeId != nil {
+                Button { Task { await nudge(.dismiss) } } label: { Label(dismissLabel, systemImage: "xmark") }
+                    .tint(.gray)
+                Button { Task { await nudge(.snooze, days: 3) } } label: { Label("Snooze", systemImage: "moon.zzz") }
+                    .tint(.blue)
+            }
+        }
+        .contextMenu {
+            if a.nudgeId != nil { NudgeMenu(dismissLabel: dismissLabel) { action, days in Task { await nudge(action, days: days) } } }
+        }
+    }
+
+    private var dismissLabel: String { a.kind == "checkin" ? "Not This Time" : "Dismiss" }
+
+    private func nudge(_ action: NudgeAction, days: Int? = nil) async {
+        guard let id = a.nudgeId else { return }
+        let msg: String
+        switch action {
+        case .snooze: msg = "Snoozed until " + NudgeMenu.until(days ?? 1)
+        case .dismiss: msg = a.kind == "checkin" ? "Okay — it'll come back next cycle" : "Dismissed"
+        case .clear: msg = "Back"
+        }
+        await app.run(msg, undo: { await app.run(nil) { try await $0.nudge(id, .clear) } }) {
+            try await $0.nudge(id, action, days: days)
         }
     }
 

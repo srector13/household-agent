@@ -156,15 +156,7 @@ final class ScreenshotTests: XCTestCase {
             back(app)
             sleep(1)
         }
-        if tap(app.buttons["add-person"]) {
-            sleep(3)
-            shot("32-contacts-picker")
-            // The picker runs in another process: querying inside it can hang the run for minutes,
-            // so just dismiss it (swipe the sheet down) and carry on.
-            app.swipeDown(velocity: .fast)
-            sleep(2)
-            if !app.tabBars.firstMatch.isHittable { app.swipeDown(velocity: .fast); sleep(1) }
-        }
+        // (The Contacts picker for "add person" runs in another process the test can't close, so it isn't shot.)
 
         // 6. Lists: tiles, a list (with swipe actions), a collection.
         tab(app, "Lists")

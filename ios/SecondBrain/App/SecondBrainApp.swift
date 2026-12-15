@@ -148,7 +148,7 @@ struct MainTabs: View {
         .tabViewSidebarBottomBar { SidebarActions() }
         // Capture floats above the tab bar (no tab for it: a tab would switch to an empty page first).
         .overlay(alignment: .bottomTrailing) {
-            if floatingCapture {
+            if floatingCapture && app.tab != .more {   // nothing to capture on Settings; the + only covered rows
                 CaptureButton()
                     .padding(.trailing, 20)
                     .padding(.bottom, wide ? 24 : 70)

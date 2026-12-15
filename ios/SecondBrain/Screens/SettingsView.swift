@@ -390,7 +390,7 @@ private struct PeoplePage: View {
                                     if e["is_me"]?.bool == true { Pill(text: "this is me", color: .blue) }
                                     if e["enabled"]?.bool == false { Pill(text: "paused") }
                                 }
-                                Text(e["handle"]?.string ?? e["chat_id"]?.string ?? "").font(.caption).foregroundStyle(.secondary)
+                                Text(e["handle"]?.string ?? (e["chat_id"]?.string != nil ? "Group chat" : "")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }

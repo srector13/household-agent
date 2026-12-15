@@ -9,6 +9,8 @@ struct ListLineRow: View {
     @Environment(AppModel.self) private var app
     let line: ListLine
     var showList = false
+    /// Off under a day heading ("Tomorrow"): the row shows only its time, not the date again.
+    var showDate = true
     var aisles: [String] = []
     var listName: String?
     @State private var done = false
@@ -60,9 +62,14 @@ struct ListLineRow: View {
     private var sub: String? {
         let e = line.entry
         var parts: [String] = []
-        if let d = BrainDate.due(e.due, e.dueTime) { parts.append(d) }
+        if showDate {
+            if let d = BrainDate.due(e.due, e.dueTime) { parts.append(d) }
+        } else if let t = e.dueTime, let d = BrainDate.parse("\(e.due ?? "")T\(t)") {
+            parts.append(d.formatted(date: .omitted, time: .shortened))
+        }
         if showList, let l = line.list { parts.append(l) }
-        if let f = line.fromText { parts.append(f) }
+        // The avatar on the right already says who it came from.
+        if e.person == nil, let f = line.fromText { parts.append(f) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -107,7 +114,7 @@ struct SmartListPage: View {
                 }
                 ForEach(groups(page.entries, m), id: \.title) { g in
                     Section {
-                        ForEach(g.lines) { l in ListLineRow(line: l, showList: m != .list) }
+                        ForEach(g.lines) { l in ListLineRow(line: l, showList: m != .list, showDate: m != .day) }
                     } header: {
                         HStack(spacing: 8) {
                             if let p = g.person { AvatarView(name: p.label, photo: p.photo, size: 20) }

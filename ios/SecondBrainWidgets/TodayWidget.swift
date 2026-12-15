@@ -306,7 +306,9 @@ private struct DayHeader: View {
             Spacer(minLength: 4)
             ViewThatFits(in: .horizontal) {
                 chips(holiday: true, review: true)
+                chips(holiday: true, review: true, tiny: true)
                 chips(holiday: true, review: false)
+                chips(holiday: true, review: false, tiny: true)
                 chips(holiday: false, review: true)
                 chips(holiday: false, review: false)
                 Color.clear.frame(width: 0, height: 0)
@@ -314,10 +316,11 @@ private struct DayHeader: View {
         }
     }
 
-    private func chips(holiday: Bool, review: Bool) -> some View {
+    private func chips(holiday: Bool, review: Bool, tiny: Bool = false) -> some View {
         HStack(spacing: 4) {
             if holiday, let h = data?.allDay.first {
-                Chip(text: Self.short(h.title), symbol: "calendar", color: Color(widgetHex: h.color) ?? .orange)
+                Chip(text: tiny ? (h.tinyTitle ?? h.shortTitle ?? Self.short(h.title)) : Self.short(h.title),
+                     symbol: "calendar", color: Color(widgetHex: h.color) ?? .orange)
             }
             if let o = data?.counts.overdue, o > 0 { Chip(text: "\(o) overdue", symbol: "exclamationmark", color: .red) }
             if review { ReviewChip(count: data?.review ?? 0) }
@@ -376,7 +379,7 @@ private struct ScheduleRow: View {
             RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4).frame(maxHeight: compact ? 18 : 30)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 3) {
-                    Text(e.title(for: family)).font(.subheadline.weight(e.isEvent ? .semibold : .regular)).lineLimit(1)
+                    FitLine(forms: e.titleForms).font(.subheadline.weight(e.isEvent ? .semibold : .regular))
                     if e.ours { Image(systemName: "sparkle").font(.system(size: 8, weight: .bold)).foregroundStyle(c) }
                 }
                 if !compact, let w = e.weather {
@@ -427,9 +430,8 @@ private struct TodoRow: View {
             }
             .widgetAccentable()
             // One line: the red circle already says overdue; the person is a small tag at the end.
-            (Text(e.title(for: family))
-             + Text(showMeta ? (e.person.map { " · " + $0.label } ?? "") : "").foregroundStyle(Color.secondary))
-                .font(.subheadline).lineLimit(1)
+            FitLine(forms: e.titleForms, tag: showMeta ? e.person.map { " · " + $0.label } : nil)
+                .font(.subheadline)
             Spacer(minLength: 0)
         }
     }
@@ -534,7 +536,7 @@ struct TodayWidgetView: View {
     @ViewBuilder
     private var inline: some View {
         if let n = data?.next, let t = n.widgetTime {
-            Text("\(t) \(n.lockTitle)")
+            FitLine(forms: n.titleForms, before: "\(t) ")
         } else {
             Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s") left")
         }
@@ -555,10 +557,10 @@ struct TodayWidgetView: View {
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
             if let n = data?.next {
-                Text((n.widgetTime.map { $0 + " " } ?? "") + n.lockTitle).font(.headline).lineLimit(1).widgetAccentable()
+                FitLine(forms: n.titleForms, before: n.widgetTime.map { $0 + " " } ?? "").font(.headline).widgetAccentable()
             }
             ForEach(todos.prefix(data?.next == nil ? 3 : 2)) { e in
-                Label(e.lockTitle, systemImage: "circle").font(.caption).lineLimit(1)
+                Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.caption)
             }
             if data?.next == nil && todos.isEmpty { Text("All clear").font(.headline) }
         }
@@ -766,7 +768,9 @@ struct TodosWidgetView: View {
         } else if family == .accessoryRectangular {
             VStack(alignment: .leading, spacing: 1) {
                 Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s")").font(.headline).widgetAccentable()
-                ForEach(todos.prefix(2)) { e in Label(e.lockTitle, systemImage: "circle").font(.caption).lineLimit(1) }
+                ForEach(todos.prefix(2)) { e in
+                    Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.caption)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
@@ -892,9 +896,36 @@ extension SecondBrainKit.TimelineEntry {
     /// The Lock Screen's one-line title (the model's short version, or yours from Edit).
     var lockTitle: String { shortTitle ?? title }
 
-    /// Short where space is tight (Lock Screen, small widget); the full title elsewhere.
+    /// For two-line spots (the big "next" card): short where space is tight, the full title elsewhere.
     func title(for family: WidgetFamily) -> String {
         family.isAccessory || family == .systemSmall ? lockTitle : title
+    }
+}
+
+/// One line that shows the longest form that fits: the full title, else the short (≤ 21), else the tiny
+/// (≤ 12). Titles are only shortened when they'd otherwise be cut off, on every widget size.
+/// `before` ("8:00 ") stays in front of every form; `tag` (" · Sarah") is dropped before the title shrinks.
+struct FitLine: View {
+    let forms: [String]
+    var before = ""
+    var tag: String?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array(candidates.enumerated()), id: \.offset) { _, c in
+                (Text(before + c.main) + Text(c.tag ?? "").foregroundStyle(Color.secondary)).lineLimit(1)
+            }
+        }
+    }
+
+    /// full · tag, full, short · tag, short, tiny — the last one truncates if even that doesn't fit.
+    private var candidates: [(main: String, tag: String?)] {
+        var out: [(main: String, tag: String?)] = []
+        for (i, f) in forms.enumerated() {
+            if let tag, !tag.isEmpty, i < forms.count - 1 { out.append((f, tag)) }
+            out.append((f, nil))
+        }
+        return out.isEmpty ? [("", nil)] : out
     }
 }
 
@@ -1129,7 +1160,15 @@ private struct WeekLine: View {
             RoundedRectangle(cornerRadius: 1.5).fill(c).frame(width: 3)
             VStack(alignment: .leading, spacing: 0) {
                 if let t = e.widgetTime { Text(t).font(.caption2).monospacedDigit().foregroundStyle(.secondary) }
-                Text(e.title).font(.caption.weight(e.isEvent ? .semibold : .regular)).lineLimit(twoLines ? 2 : 1)
+                Group {
+                    if twoLines {
+                        // narrow columns: the short form wraps to two lines better than the long one is cut
+                        Text(e.title.count > 30 ? (e.shortTitle ?? e.title) : e.title).lineLimit(2)
+                    } else {
+                        FitLine(forms: e.titleForms)
+                    }
+                }
+                .font(.caption.weight(e.isEvent ? .semibold : .regular))
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -1195,8 +1234,7 @@ private struct WeekDayRow: View {
                     Text("\(all.count) thing\(all.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
                 } else {
                     ForEach(all.prefix(per)) { e in
-                        Text([e.widgetTime, e.title].compactMap { $0 }.joined(separator: " "))
-                            .font(.caption).lineLimit(1)
+                        FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "").font(.caption)
                     }
                     if all.count > per {
                         Text("+\(all.count - per) more").font(.caption2).foregroundStyle(.secondary)

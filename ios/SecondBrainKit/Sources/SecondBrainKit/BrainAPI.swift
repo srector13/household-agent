@@ -404,6 +404,15 @@ public final class BrainAPI: @unchecked Sendable {
         return try await post("/api/v1/people/\(Self.seg(key))/checkin", json: .object(o))
     }
 
+    /// Needs attention / a "Call Mom" card: snooze for `days`, dismiss (a keep-in-touch one waits a whole
+    /// cycle; anything else is gone), or clear to bring it back. Brain ≥ 0.25.
+    @discardableResult
+    public func nudge(_ id: String, _ action: NudgeAction, days: Int? = nil) async throws -> NudgeReply {
+        var o: [String: JSONValue] = ["id": .string(id), "action": .string(action.rawValue)]
+        if let days { o["days"] = .number(Double(days)) }
+        return try await send("POST", "/api/v1/people/attention", json: .object(o))
+    }
+
     // MARK: Lists v2
 
     public func listsHome() async throws -> ListsHome { try await get("/api/v1/lists") }

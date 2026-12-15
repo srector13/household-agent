@@ -139,13 +139,13 @@ class FakeModel(BaseHTTPRequestHandler):
             notes = body["messages"][-1]["content"].split("Question:", 1)[0].splitlines()
             used = [int(l[1:l.index("]")]) for l in notes if key and l.startswith("[") and key in l.lower()][:2]
             return self._send({"choices": [{"message": {"content": json.dumps({"answer": a, "used": used})}}]})
-        if name == "short_titles":  # Lock Screen titles: keep the last few words
+        if name == "short_titles":  # Lock Screen titles: keep the last few words (the brain checks them)
             lines = [l for l in body["messages"][-1]["content"].splitlines() if ". " in l]
             out = []
             for l in lines:
                 n, _, t = l.partition(". ")
                 words = t.split(" · ")[0].split()
-                out.append({"n": int(n), "short": " ".join(words[-3:])[:20]})
+                out.append({"n": int(n), "short": " ".join(words[-3:])[:20], "tiny": " ".join(words[-2:])[:12]})
             return self._send({"choices": [{"message": {"content": json.dumps({"titles": out})}}]})
         if name == "lessons":  # nightly learning: the corrections confirm the top rule again
             ids = re.findall(r"^\[(L\w+)\]", body["messages"][-1]["content"], flags=re.M)

@@ -8,6 +8,7 @@ struct PersonDetailList: View {
     let d: PersonDetail
     @State private var asking = false
     @State private var addingDate = false
+    @State private var showAllOpen = false
 
     var body: some View {
         let p = d.person
@@ -29,9 +30,15 @@ struct PersonDetailList: View {
             if open > 0 {
                 Section {
                     if let r = d.owesReply { OwedReplyRow(r: r, label: p.label, handle: p.handle) }
-                    ForEach(d.promises) { it in ReminderRow(item: it, showPerson: false) }
-                    ForEach(d.waiting) { it in ReminderRow(item: it, showPerson: false) }
-                    ForEach(d.todos) { it in ReminderRow(item: it, showPerson: false) }
+                    // Promises first, then what they owe you, then the rest; a long list folds after five.
+                    let items = d.promises + d.waiting + d.todos
+                    let shown = showAllOpen || items.count <= 6 ? items : Array(items.prefix(5))
+                    ForEach(shown) { it in ReminderRow(item: it, showPerson: false) }
+                    if shown.count < items.count {
+                        Button("Show all \(items.count)") { withAnimation { showAllOpen = true } }
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityIdentifier("person-open-all")
+                    }
                 } header: {
                     HeaderRow("Open Between You", detail: "\(open)")
                 }
@@ -210,7 +217,7 @@ private struct ComingUpRow: View {
 
     private var days: String? {
         guard let d = c.days else { return nil }
-        return d == 0 ? "today" : d == 1 ? "tomorrow" : "in \(d) days"
+        return d == 0 ? "Today" : d == 1 ? "Tomorrow" : "In \(d) days"
     }
 }
 

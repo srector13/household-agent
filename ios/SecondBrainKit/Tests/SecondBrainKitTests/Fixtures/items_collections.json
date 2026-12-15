@@ -15,7 +15,7 @@
           "person": "Wife",
           "items": [
             {
-              "id": "itm_001a2478267474e681ce0",
+              "id": "itm_001a27828b11ddd6e1383",
               "title": "Kindle",
               "kind": "reminder",
               "category": "collection",
@@ -39,20 +39,21 @@
               "steps": [],
               "steps_done": [],
               "repeat": null,
-              "notes": "👤 Wife · Sat Dec 5\nWife: “I'd love a kindle”\nhttps://example.com/k\n[ha:imessage:2]",
+              "notes": "👤 Wife · Mon Dec 14\nWife: “I'd love a kindle”\nhttps://example.com/k\n[ha:imessage:2]",
               "my_notes": null,
               "short_title": null,
+              "tiny_title": null,
               "short_title_mine": false,
               "outdoor": false,
               "origin_event_id": "imessage:2",
-              "created_at": "2026-12-05T18:40:58.183+00:00",
-              "updated_at": "2026-12-05T18:40:58.197+00:00",
+              "created_at": "2026-12-15T05:24:22.429+00:00",
+              "updated_at": "2026-12-15T05:24:22.442+00:00",
               "completed_at": null,
               "origin": {
                 "text": "I'd love a kindle",
                 "sender": "Wife",
                 "from_me": false,
-                "at": "2026-12-05T12:40:58.178831-06:00"
+                "at": "2026-12-14T23:24:22.424726-06:00"
               }
             }
           ]
@@ -63,13 +64,13 @@
   "upcoming": [
     {
       "title": "Call the plumber",
-      "when": "2026-12-05T15:00:00-06:00",
+      "when": "2026-12-14T15:00:00-06:00",
       "all_day": false,
       "kind": "reminder",
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a24782673f83adfd11",
+      "item_id": "itm_001a27828b116492f49fe",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -78,13 +79,13 @@
     },
     {
       "title": "Send Wife the photos",
-      "when": "2026-12-06T23:59:00-06:00",
+      "when": "2026-12-15T23:59:00-06:00",
       "all_day": true,
       "kind": "reminder",
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2478267402ec2a398",
+      "item_id": "itm_001a27828b117d9248afa",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,

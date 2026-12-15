@@ -1,5 +1,5 @@
 {
-  "id": "itm_001a24782c0842bdfd214",
+  "id": "itm_001a27828fc69a1458075",
   "title": "Water the plants",
   "kind": "reminder",
   "category": "todo",
@@ -7,7 +7,7 @@
   "collection_label": null,
   "person": "Wife",
   "status": "active",
-  "due": "2026-12-06",
+  "due": "2026-12-15",
   "due_time": "09:00",
   "start": null,
   "end": null,
@@ -26,19 +26,20 @@
     "freq": "weekly",
     "interval": 1
   },
-  "notes": "👤 Wife · Sat Dec 5\nWife: “stuff for imessage:r1”\n[ha:imessage:r1]",
+  "notes": "👤 Wife · Mon Dec 14\nWife: “stuff for imessage:r1”\n[ha:imessage:r1]",
   "my_notes": null,
   "short_title": null,
+  "tiny_title": "Water plants",
   "short_title_mine": false,
   "outdoor": false,
   "origin_event_id": "imessage:r1",
-  "created_at": "2026-12-05T18:41:21.028+00:00",
-  "updated_at": "2026-12-05T18:41:21.077+00:00",
+  "created_at": "2026-12-15T05:24:41.705+00:00",
+  "updated_at": "2026-12-15T05:24:41.732+00:00",
   "completed_at": null,
   "origin": {
     "text": "stuff for imessage:r1",
     "sender": "Wife",
     "from_me": false,
-    "at": "2026-12-05T12:41:21.018742-06:00"
+    "at": "2026-12-14T23:24:41.701294-06:00"
   }
 }

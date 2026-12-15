@@ -34,6 +34,8 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     /// The Lock Screen title: yours (from Edit) or the generated one; nil = the title fits.
     public var shortTitle: String?
     public var shortTitleMine: Bool?
+    /// An even shorter form (≤ 12) for the tightest spots; nil = the title fits. Brain ≥ 0.25.
+    public var tinyTitle: String?
     /// Done outdoors (weather-sensitive): yours from Edit, else the model's guess. Older brains don't send it.
     public var outdoor: Bool?
     /// How it repeats (reminders only); nil = doesn't repeat.
@@ -94,7 +96,7 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, kind, category, collection, collectionLabel = "collection_label", person
         case status, due, dueTime = "due_time", start, end, allDay = "all_day", location, list, section
-        case tags, url, firstStep = "first_step", steps, notes, myNotes = "my_notes", shortTitle = "short_title", shortTitleMine = "short_title_mine", originEventId = "origin_event_id"
+        case tags, url, firstStep = "first_step", steps, notes, myNotes = "my_notes", shortTitle = "short_title", shortTitleMine = "short_title_mine", tinyTitle = "tiny_title", originEventId = "origin_event_id"
         case outdoor
         case repeatRule = "repeat", stepsDoneRaw = "steps_done"
         case createdAt = "created_at", updatedAt = "updated_at", completedAt = "completed_at", origin
@@ -429,7 +431,13 @@ public struct PeopleAttention: Codable, Hashable, Identifiable, Sendable {
     public var action: String?
     public var on: String?
     public var rank: Int?
-    public var id: String { kind + ":" + key }
+    /// What snooze / dismiss refer to ("checkin:mom", "date:sarah:2026-12-22"). Brain ≥ 0.25.
+    public var nudgeId: String?
+    public var id: String { nudgeId ?? (kind + ":" + key + ":" + title) }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, key, label, photo, title, subtitle, action, on, rank, nudgeId = "id"
+    }
 
     public var symbol: String {
         switch kind {
@@ -439,6 +447,17 @@ public struct PeopleAttention: Codable, Hashable, Identifiable, Sendable {
         default: "phone"
         }
     }
+}
+
+public enum NudgeAction: String, Sendable { case snooze, dismiss, clear }
+
+/// POST /api/v1/people/attention
+public struct NudgeReply: Codable, Hashable, Sendable {
+    public var ok: Bool
+    public var id: String
+    /// YYYY-MM-DD it's hidden until ("9999-12-31" = for good); nil after clear.
+    public var hiddenUntil: String?
+    enum CodingKeys: String, CodingKey { case ok, id, hiddenUntil = "hidden_until" }
 }
 
 public struct PersonDetail: Codable, Hashable, Sendable {
@@ -1250,8 +1269,10 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
     public var person: PersonRef?
     public var originEventId: String?
     public var sourceAt: String?
-    /// A one-line title for the Lock Screen widgets (nil = the title fits).
+    /// A one-line title for the Lock Screen widgets (≤ 21; nil = the title fits).
     public var shortTitle: String?
+    /// The tightest form (≤ 12) for inline Lock Screen and narrow columns (nil = the title fits). Brain ≥ 0.25.
+    public var tinyTitle: String?
     /// Outdoor events only: a heads-up like "70% rain at 5 PM", "28° at 7 AM" (nil = fine / not outdoors).
     public var weather: String?
     /// Overdue and tied to someone else for a while: the widget leaves it out (counted in "N more").
@@ -1260,7 +1281,8 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, kind, title, at, start, end, due, dueTime = "due_time", allDay = "all_day", done, late, carried, past
         case ours, itemId = "item_id", appleId = "apple_id", color, calendar, location, category, person
-        case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title", weather, faded
+        case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title"
+        case tinyTitle = "tiny_title", weather, faded
     }
 
     public init(id: String, kind: String, title: String, at: String? = nil, start: String? = nil, end: String? = nil,
@@ -1321,11 +1343,14 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
         originEventId = try c.decodeIfPresent(String.self, forKey: .originEventId)
         sourceAt = try c.decodeIfPresent(String.self, forKey: .sourceAt)
         shortTitle = try c.decodeIfPresent(String.self, forKey: .shortTitle)
+        tinyTitle = try c.decodeIfPresent(String.self, forKey: .tinyTitle)
         weather = try c.decodeIfPresent(String.self, forKey: .weather)
         faded = try c.lenient(.faded, false)
     }
 
     public var isEvent: Bool { kind == "event" }
+    /// The title, then the short and tiny forms (only those that differ), longest first — for ViewThatFits.
+    public var titleForms: [String] { TitleForms.of(title, shortTitle, tinyTitle) }
     public var atDate: Date? { BrainDate.parse(at) }
     public var startDate: Date? { BrainDate.parse(start) }
     public var endDate: Date? { BrainDate.parse(end) }
@@ -1881,11 +1906,13 @@ public struct PlanSuggestion: Codable, Hashable, Identifiable, Sendable {
     public var suggestLabel: String
     /// A keep-in-touch card ("Call Mom"): accepting it makes the reminder via /people/{key}/checkin.
     public var checkinKey: String?
+    /// The same nudge as in People's Needs attention, for Snooze / Dismiss on the card. Brain ≥ 0.25.
+    public var nudgeId: String?
     public var id: String { entry.id }
 
     enum CodingKeys: String, CodingKey {
         case entry, why, firstStep = "first_step", suggestAt = "suggest_at", suggestLabel = "suggest_label"
-        case checkinKey = "checkin_key"
+        case checkinKey = "checkin_key", nudgeId = "nudge_id"
     }
 
     public init(entry: TimelineEntry, why: String? = nil, firstStep: String? = nil, suggestAt: String? = nil,
@@ -1902,6 +1929,7 @@ public struct PlanSuggestion: Codable, Hashable, Identifiable, Sendable {
         suggestAt = try c.decodeIfPresent(String.self, forKey: .suggestAt)
         suggestLabel = try c.lenient(.suggestLabel, "Anytime today")
         checkinKey = try c.decodeIfPresent(String.self, forKey: .checkinKey)
+        nudgeId = try c.decodeIfPresent(String.self, forKey: .nudgeId)
     }
 
     public var suggestDate: Date? { BrainDate.parse(suggestAt) }

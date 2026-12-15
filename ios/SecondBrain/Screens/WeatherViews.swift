@@ -16,6 +16,7 @@ struct WeatherSuggestionCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.reason).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                     Text(prompt).font(.subheadline)
+                    if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 0)
             }
@@ -39,10 +40,22 @@ struct WeatherSuggestionCard: View {
         .accessibilityIdentifier("weather-suggestion")
     }
 
+    /// "Tomorrow — dry, 61°" → day "tomorrow", detail "Dry, 61°".
+    private var parts: (day: String, detail: String?) {
+        let bits = s.suggestReason.components(separatedBy: " — ")
+        var day = bits[0].trimmingCharacters(in: .whitespaces)
+        if ["today", "tomorrow", "tonight"].contains(day.lowercased()) { day = day.lowercased() }
+        let rest = bits.dropFirst().joined(separator: " — ").trimmingCharacters(in: .whitespaces)
+        return (day, rest.isEmpty ? nil : rest.prefix(1).uppercased() + rest.dropFirst())
+    }
+
+    private var detail: String? { parts.detail }
+
+    /// Move **Mow the lawn** to tomorrow?
     private var prompt: AttributedString {
         var title = AttributedString(s.title)
         title.font = .subheadline.bold()
-        return AttributedString("Move ") + title + AttributedString(" to \(s.suggestReason)?")
+        return AttributedString("Move ") + title + AttributedString(" to \(parts.day)?")
     }
 
     private var symbol: String {
