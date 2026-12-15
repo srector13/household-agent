@@ -1,13 +1,13 @@
 {
   "enabled": true,
   "time": "03:00",
-  "last_run": "2026-12-15T05:24:29.179226+00:00",
+  "last_run": "2026-12-15T17:05:57.867595+00:00",
   "lessons": [],
   "learned_last": {
-    "at": "2026-12-15T05:24:29.179226+00:00",
+    "at": "2026-12-15T17:05:57.867595+00:00",
     "lessons_added": [
       {
-        "id": "LP4f578db484",
+        "id": "LPca55a1f990",
         "text": "Untimed chores from Wife are for the evening."
       }
     ],
@@ -27,8 +27,8 @@
   },
   "pending": [
     {
-      "id": "LP4f578db484",
-      "at": "2026-12-15T05:24:29.179226+00:00",
+      "id": "LPca55a1f990",
+      "at": "2026-12-15T17:05:57.867595+00:00",
       "detail": "A new house rule, from what you changed lately",
       "person": null,
       "field": null,
@@ -38,8 +38,8 @@
       "text": "Untimed chores from Wife are for the evening."
     },
     {
-      "id": "LP37d08b2c55",
-      "at": "2026-12-15T05:24:29.179226+00:00",
+      "id": "LP0ccc491eae",
+      "at": "2026-12-15T17:05:57.867595+00:00",
       "detail": null,
       "person": {
         "key": "h-3ef3ee7232dc6a96",

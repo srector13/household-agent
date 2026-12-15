@@ -66,5 +66,6 @@
       "account": "iCloud",
       "count": 1
     }
-  ]
+  ],
+  "hide_duplicates": true
 }

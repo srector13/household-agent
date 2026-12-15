@@ -491,6 +491,12 @@ public final class BrainAPI: @unchecked Sendable {
         try await send("POST", "/api/v1/sources", json: ["kind": .string(kind), "name": .string(name), "shown": .bool(shown)])
     }
 
+    /// Hide a shared-calendar event when it duplicates one Second Brain made (brain ≥ 0.26).
+    @discardableResult
+    public func setHideDuplicates(_ hide: Bool) async throws -> Sources {
+        try await send("PUT", "/api/v1/sources/duplicates", json: ["hide": .bool(hide)])
+    }
+
     /// Tick (or untick) one of your own reminders — any list, not only Second Brain's.
     @discardableResult
     public func appleDone(_ appleId: String, done: Bool) async throws -> ActionReply {

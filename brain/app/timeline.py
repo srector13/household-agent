@@ -66,7 +66,7 @@ class Timeline:
                 "due_time": None, "all_day": False, "done": False, "late": False, "carried": False, "past": False,
                 "ours": False, "item_id": None, "apple_id": None, "color": None, "calendar": None,
                 "location": None, "category": None, "person": None, "origin_event_id": None, "source_at": None,
-                "short_title": None, "tiny_title": None, "weather": None, "faded": False}
+                "short_title": None, "tiny_title": None, "weather": None, "faded": False, "also_on": None}
         base.update(kw)
         return base
 
@@ -181,6 +181,8 @@ class Timeline:
     def day(self, day: date, now: datetime, today: date, *, people: dict | None = None) -> dict[str, list]:
         people = self._people_index() if people is None else people
         rows = self._ours(day, today, now, people) + self._theirs(day, today, now)
+        if self.hide_duplicates():
+            rows = drop_duplicates(rows)
         times = self._source_times({r["origin_event_id"] for r in rows if r["origin_event_id"]})
         if self.shorts is not None:
             self.shorts.annotate(rows)
@@ -195,6 +197,15 @@ class Timeline:
         entries.sort(key=lambda r: (r["at"] or "", 0 if r["kind"] == "event" else 1,
                                     (r["due"] or "") + (r["due_time"] or ""), r["title"].lower()))
         return {"all_day": all_day, "entries": entries}
+
+    DUPES_KEY = "hide_calendar_duplicates"
+
+    def hide_duplicates(self) -> bool:
+        """On unless you turned it off (Show on Today → Hide duplicates)."""
+        return bool(self.db.kv_get(self.DUPES_KEY, True))
+
+    def set_hide_duplicates(self, on: bool) -> None:
+        self.db.kv_set(self.DUPES_KEY, bool(on))
 
     def _fade(self, rows: list[dict[str, Any]], today: date) -> None:
         """Overdue to-dos tied to someone else, overdue for `rules.fade_others_days`+ days, leave the widget.
@@ -414,3 +425,74 @@ class Timeline:
             out.append((cur.isoformat(), label))
             cur += step
         return out
+
+
+# ---- the same event on a family calendar and on yours ----------------------------------------------
+# Someone puts "Haircut - Luca" on the family calendar; Second Brain sees the text and puts "Luca's
+# haircut at Legacy Barber Shop" on yours. Today keeps yours (with "also on Family") and leaves the
+# family copy out. Only clean matches: same start (or same day for all-day ones) and the same words.
+
+_DUPE_STOP = {"the", "a", "an", "at", "to", "for", "with", "and", "of", "in", "on", "my", "our", "w", "re",
+              "appt", "appointment", "event", "pickup", "pick", "up", "meet", "meeting", "-", "&"}
+
+
+def _words(title: str) -> set[str]:
+    import re as _re
+    t = _re.sub(r"[’']s\b", "", (title or "").lower())
+    out = set()
+    for w in _re.split(r"[^a-z0-9]+", t):
+        if len(w) < 2 or w in _DUPE_STOP:
+            continue
+        out.add(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
+    return out
+
+
+def _place(loc: str | None) -> str:
+    return " ".join((loc or "").split(",")[0].lower().split())
+
+
+def same_event(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    if ours["kind"] != "event" or theirs["kind"] != "event" or bool(ours["all_day"]) != bool(theirs["all_day"]):
+        return False
+    try:
+        a = datetime.fromisoformat(ours["start"] or ours["at"])
+        b = datetime.fromisoformat(theirs["start"] or theirs["at"])
+    except (TypeError, ValueError):
+        return False
+    if ours["all_day"]:
+        if a.date() != b.date():
+            return False
+        gap = 0.0
+    else:
+        gap = abs((a - b).total_seconds()) / 60
+        if gap > 15:
+            return False
+    wa, wb = _words(ours["title"]), _words(theirs["title"])
+    if not wa or not wb:
+        return False
+    shared = wa & wb
+    small = min(len(wa), len(wb))
+    if len(shared) < max(1, -(-small * 3 // 5)):     # most of the shorter title's words (60%, rounded up)
+        return False
+    pa, pb = _place(ours.get("location")), _place(theirs.get("location"))
+    same_place = bool(pa and pb and (pa in pb or pb in pa))
+    # two shared words are enough; one shared word ("Dentist") needs the same place or the exact same time
+    return len(shared) >= 2 or same_place or (gap == 0 and small == 1)
+
+
+def drop_duplicates(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Leave out a calendar event that's a clean duplicate of one Second Brain made; the kept one lists
+    the calendar(s) it's also on."""
+    ours = [r for r in rows if r["ours"] and r["kind"] == "event"]
+    if not ours:
+        return rows
+    out = []
+    for r in rows:
+        if not r["ours"] and r["kind"] == "event":
+            twin = next((o for o in ours if same_event(o, r)), None)
+            if twin is not None:
+                if r.get("calendar"):
+                    twin["also_on"] = sorted(set((twin.get("also_on") or []) + [r["calendar"]]))
+                continue
+        out.append(r)
+    return out

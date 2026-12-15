@@ -43,6 +43,10 @@ struct EntryInspector: View {
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(Color(.tertiarySystemFill), in: .capsule)
                     }
+                    if let also = e.alsoOnText {
+                        Label(also + " — that copy is hidden", systemImage: "calendar.badge.checkmark")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.vertical, 4)
             }

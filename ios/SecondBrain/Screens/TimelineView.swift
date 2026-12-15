@@ -802,6 +802,10 @@ private struct EventBlock: View {
                     if e.ours { Sparkle(color: c) }
                 }
                 Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                if let also = e.alsoOnText {   // its twin on the family calendar is left out
+                    Label(also, systemImage: "calendar.badge.checkmark")
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
                 if let w = e.weather, !e.past {
                     Label(w, systemImage: w.lowercased().contains("rain") ? "cloud.rain.fill" : "thermometer.medium")
                         .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
@@ -1126,6 +1130,16 @@ struct SourcesSheet: View {
                     } header: {
                         Text("Calendars")
                     }
+                    if let hide = s.hideDuplicates {
+                        Section {
+                            Toggle("Hide Duplicates", isOn: Binding(get: { hide }, set: { on in
+                                Task { await setHide(on) }
+                            }))
+                            .accessibilityIdentifier("hide-duplicates")
+                        } footer: {
+                            Text("When something on a shared calendar is the same event Second Brain put on yours, Today shows yours only, marked “Also on Family”.")
+                        }
+                    }
                     Section {
                         ForEach(s.lists) { l in SourceRow(entry: l) { await set("list", l, $0) } }
                     } header: {
@@ -1152,6 +1166,12 @@ struct SourcesSheet: View {
             guard let api = app.api else { return }
             do { sources = try await api.sources() } catch { self.error = error.localizedDescription }
         }
+    }
+
+    private func setHide(_ on: Bool) async {
+        guard let api = app.api else { return }
+        do { sources = try await api.setHideDuplicates(on) }
+        catch { app.show(error.localizedDescription, error: true) }
     }
 
     private func set(_ kind: String, _ entry: SourceEntry, _ shown: Bool) async {

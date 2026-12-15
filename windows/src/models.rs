@@ -120,6 +120,9 @@ pub struct TimelineEntry {
     pub from_label: Option<String>,
     pub from_at: Option<String>,
     pub aisle: Option<String>,
+    /// Second Brain's event whose twin on a shared calendar was left out, e.g. ["Family"] (brain ≥ 0.26).
+    #[serde(deserialize_with = "nn")]
+    pub also_on: Vec<String>,
 }
 
 impl TimelineEntry {

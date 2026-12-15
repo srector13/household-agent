@@ -1,11 +1,11 @@
 {
-  "date": "2026-12-14",
-  "today": "2026-12-14",
-  "now": "2026-12-14T23:24:47.089478-06:00",
+  "date": "2026-12-15",
+  "today": "2026-12-15",
+  "now": "2026-12-15T11:06:19.933222-06:00",
   "week": [
     {
       "date": "2026-12-13",
-      "count": 2
+      "count": 1
     },
     {
       "date": "2026-12-14",
@@ -13,11 +13,11 @@
     },
     {
       "date": "2026-12-15",
-      "count": 5
+      "count": 2
     },
     {
       "date": "2026-12-16",
-      "count": 0
+      "count": 5
     },
     {
       "date": "2026-12-17",
@@ -39,9 +39,9 @@
       "id": "apple:E-early",
       "kind": "event",
       "title": "Early swim",
-      "at": "2026-12-14T00:00:00-06:00",
-      "start": "2026-12-14T00:00:00-06:00",
-      "end": "2026-12-14T00:01:00-06:00",
+      "at": "2026-12-15T00:00:00-06:00",
+      "start": "2026-12-15T00:00:00-06:00",
+      "end": "2026-12-15T00:01:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -62,16 +62,17 @@
       "short_title": null,
       "tiny_title": null,
       "weather": null,
-      "faded": false
+      "faded": false,
+      "also_on": null
     },
     {
       "id": "apple:R-late",
       "kind": "reminder",
       "title": "Return library books",
-      "at": "2026-12-14T23:24:47.089478-06:00",
+      "at": "2026-12-15T11:06:19.933222-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-12",
+      "due": "2026-12-13",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -91,16 +92,17 @@
       "short_title": null,
       "tiny_title": "Return books",
       "weather": null,
-      "faded": false
+      "faded": false,
+      "also_on": null
     },
     {
-      "id": "item:itm_001a27829114bdec12274",
+      "id": "item:itm_001a27aab5a665d3e0c0d",
       "kind": "reminder",
       "title": "Return the package",
-      "at": "2026-12-14T23:24:47.089478-06:00",
+      "at": "2026-12-15T11:06:19.933222-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-13",
+      "due": "2026-12-14",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -108,7 +110,7 @@
       "carried": true,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a27829114bdec12274",
+      "item_id": "itm_001a27aab5a665d3e0c0d",
       "apple_id": "A1",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -120,19 +122,20 @@
         "photo": "/avatars/3ef3ee7232dc6a96.jpg?v=abc"
       },
       "origin_event_id": "imessage:1",
-      "source_at": "2026-12-14T23:24:47.047810-06:00",
+      "source_at": "2026-12-15T11:06:19.872441-06:00",
       "short_title": null,
       "tiny_title": "Return pkg",
       "weather": null,
-      "faded": false
+      "faded": false,
+      "also_on": null
     },
     {
       "id": "apple:E-late",
       "kind": "event",
       "title": "Call with Dad",
-      "at": "2026-12-14T23:58:00-06:00",
-      "start": "2026-12-14T23:58:00-06:00",
-      "end": "2026-12-14T23:59:00-06:00",
+      "at": "2026-12-15T23:58:00-06:00",
+      "start": "2026-12-15T23:58:00-06:00",
+      "end": "2026-12-15T23:59:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -153,7 +156,8 @@
       "short_title": null,
       "tiny_title": "Call w/ Dad",
       "weather": null,
-      "faded": false
+      "faded": false,
+      "also_on": null
     }
   ],
   "weather_suggestions": [],
@@ -168,7 +172,7 @@
         "from_me": false,
         "text": "maybe get the plumber to look at the sink",
         "subject": null,
-        "received_at": "2026-12-14T23:24:47.082453-06:00",
+        "received_at": "2026-12-15T11:06:19.924750-06:00",
         "status": "needs_review",
         "status_label": "Needs review",
         "reason": "confidence 0.50 < 0.75",
@@ -183,10 +187,10 @@
       },
       "proposals": [
         {
-          "command_id": "cmd_001a27829116f5e33404f5c39",
+          "command_id": "cmd_001a27aab5a9aee6ced6627ea",
           "op": "create_reminder",
           "title": "Call the plumber",
-          "due": "2026-12-15",
+          "due": "2026-12-16",
           "due_time": null,
           "start": null,
           "all_day": false,

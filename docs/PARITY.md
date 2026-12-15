@@ -8,6 +8,7 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Today timeline (events, reminders, now line, week strip) | ✅ | ✅ + inspector, 2 columns | ✅ Today, Up Next | ✅ |
 | Widget layout: one-line header with weather, "N more ›" in section headers, one-line to-dos, countdown | ➖ | ➖ | ✅ Today, To-Dos (all sizes incl. iPad XL) | ✅ tray panel ("N more ›") |
 | Others' overdue to-dos fade off the widget after N days (`rules.fade_others_days`) | ✅ setting (Widgets & Share) | ✅ setting | ✅ counted in "N more" | ✅ tray panel |
+| Hide family-calendar duplicates of Second Brain's events ("Also on Family") | ✅ switch in Show on Today | ✅ + inspector note | ✅ (same timeline) | ✅ "Also on Family" (switch on iPhone/iPad) |
 | Week at a glance | week strip | week strip | ✅ Week (medium/large/XL) | week strip |
 | Tick off / move / snooze / edit / delete (from the tap menu; no drag-to-move) | ✅ sheet | ✅ inspector + Item menu | ✅ tick | ✅ |
 | Keeps the connection across reinstall | ✅ Keychain backup + paste code | ✅ | connection code | ✅ (%APPDATA%) |
@@ -44,4 +45,4 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 - Mac agent 0.12 sends Contacts birthdays/anniversaries; older agents don't, so only learned/added dates show.
 
 - Windows: Focus timer and Weekly review aren't in the first version.
-- Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls) are edited from the iPhone/iPad.
+- Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls, Show on Today incl. Hide duplicates) are edited from the iPhone/iPad.

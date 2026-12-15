@@ -916,16 +916,29 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         return await asyncio.to_thread(mail_check, acct)
 
     # ---- calendars & lists shown on Today ---------------------------------------------------------
+    def _sources() -> dict[str, Any]:
+        return {**external.sources(), "hide_duplicates": timeline_builder.hide_duplicates()}
+
     @r.get("/sources")
     async def sources():
-        return external.sources()
+        return _sources()
 
     @r.post("/sources")
     async def set_source(body: SourceToggle):
         external.set_shown(body.kind, body.name, body.shown)
         if bus:
             bus.publish({"type": "snapshot"})
-        return external.sources()
+        return _sources()
+
+    @r.put("/sources/duplicates")
+    async def set_hide_duplicates(body: dict = Body(...)):
+        """{"hide": bool}: leave out a family-calendar event that's a clean duplicate of one Second Brain made."""
+        if not isinstance(body.get("hide"), bool):
+            raise HTTPException(400, "hide must be true or false")
+        timeline_builder.set_hide_duplicates(body["hide"])
+        if bus:
+            bus.publish({"type": "snapshot"})
+        return _sources()
 
     # ---- your own reminders (not made by Second Brain) ----------------------------------------
     async def _queue_apple(apple_id: str, changes: dict, purpose: str, why: str) -> None:

@@ -55,3 +55,51 @@ def test_morning_notification_uses_short_titles(client):
     assert d._short("Pay bill") == "Pay bill"
     d.shorts = None
     assert d._short("Call the plumber about the sink") == "Call the plumber about the sink"
+
+
+# ---- the same event on a family calendar and on yours ----------------------------------------------
+def test_family_calendar_duplicate_is_left_out(client, llm):
+    from conftest import event, extraction
+    from test_items import day, post, run_mac
+    from test_timeline import snapshot
+    snapshot(client, events=[
+        {"id": "F-cut", "title": "Haircut - Luca", "start": f"{day(1)}T16:00:00-06:00",
+         "end": f"{day(1)}T17:00:00-06:00", "calendar": "Family", "calendar_color": "#FFCC00",
+         "location": "Legacy Barber Shop, 2nd St"},
+        {"id": "F-dentist", "title": "Dentist - Emma", "start": f"{day(1)}T16:00:00-06:00",
+         "end": f"{day(1)}T17:00:00-06:00", "calendar": "Family"},          # same time, different thing
+        {"id": "F-lab", "title": "LMH - Lab/Dr Soule", "start": f"{day(1)}T12:40:00-06:00",
+         "end": f"{day(1)}T14:40:00-06:00", "calendar": "Extended"}])
+    llm.responder = lambda p: extraction(event("Luca's haircut at Legacy Barber Shop", f"{day(1)}T16:00",
+                                               f"{day(1)}T17:00", location="Legacy Barber Shop"))
+    post(client, event_id="imessage:cut", text="Luca haircut tomorrow at 4 at Legacy", is_from_me=False)
+    run_mac(client)
+    t = g(client, f"/api/v1/timeline?day={day(1)}")
+    titles = [e["title"] for e in t["entries"]]
+    assert "Haircut - Luca" not in titles, titles
+    assert "Dentist - Emma" in titles and "LMH - Lab/Dr Soule" in titles
+    mine = next(e for e in t["entries"] if e["title"].startswith("Luca's haircut"))
+    assert mine["ours"] and mine["also_on"] == ["Family"]
+    assert g(client, "/api/v1/sources")["hide_duplicates"] is True
+    # turned off: both show
+    r = client.put("/api/v1/sources/duplicates", headers=J, json={"hide": False})
+    assert r.status_code == 200 and r.json()["hide_duplicates"] is False
+    titles = [e["title"] for e in g(client, f"/api/v1/timeline?day={day(1)}")["entries"]]
+    assert "Haircut - Luca" in titles
+    assert client.put("/api/v1/sources/duplicates", headers=J, json={"hide": "yes"}).status_code == 400
+
+
+def test_only_clean_matches():
+    from app.timeline import same_event
+
+    def ev(title, start, ours, loc=None, all_day=False):
+        return {"kind": "event", "title": title, "start": start, "at": start, "all_day": all_day, "ours": ours,
+                "location": loc}
+    t = "2026-12-15T16:00:00-06:00"
+    assert same_event(ev("Luca's haircut at Legacy Barber Shop", t, True), ev("Haircut - Luca", t, False))
+    assert same_event(ev("Dentist appointment for Emma", t, True), ev("Dentist", t, False))     # exact time
+    assert not same_event(ev("Dentist appointment for Emma", t, True), ev("Dentist", "2026-12-15T16:10:00-06:00", False))
+    assert not same_event(ev("Dentist appointment for Emma", t, True), ev("Dentist - Luca", t, False))
+    assert not same_event(ev("Soccer practice", t, True), ev("Soccer practice", "2026-12-15T17:00:00-06:00", False))
+    assert same_event(ev("Emma's picture day", "2026-12-15T00:00:00-06:00", True, all_day=True),
+                      ev("Picture day - Emma", "2026-12-15T00:00:00-06:00", False, all_day=True))

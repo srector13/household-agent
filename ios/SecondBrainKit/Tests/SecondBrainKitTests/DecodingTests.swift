@@ -118,6 +118,16 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(TitleForms.of("Soccer practice", nil, "Soccer"), ["Soccer practice", "Soccer"])
     }
 
+    func testCalendarDuplicates() throws {
+        let json = ##"{"id":"item:1","kind":"event","title":"Luca's haircut","also_on":["Family"]}"##
+        let e = try BrainAPI.decoder.decode(TimelineEntry.self, from: Data(json.utf8))
+        XCTAssertEqual(e.alsoOnText, "Also on Family")
+        let old = try BrainAPI.decoder.decode(TimelineEntry.self, from: Data(##"{"id":"x","title":"Milk"}"##.utf8))
+        XCTAssertNil(old.alsoOnText)
+        let s: Sources = try fixture("sources")
+        XCTAssertEqual(s.hideDuplicates, true)
+    }
+
     func testPeopleV2() throws {
         let home: PeopleList = try fixture("people_v2")
         let wife = try XCTUnwrap(home.people.first { $0.label == "Wife" })

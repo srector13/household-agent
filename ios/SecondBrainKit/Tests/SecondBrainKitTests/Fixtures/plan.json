@@ -1,16 +1,16 @@
 {
-  "date": "2026-12-14",
-  "now": "2026-12-14T23:24:47.870395-06:00",
+  "date": "2026-12-15",
+  "now": "2026-12-15T11:06:21.395562-06:00",
   "cards": [
     {
       "entry": {
-        "id": "item:itm_001a278291458923dd8de",
+        "id": "item:itm_001a27aab600e512e9990",
         "kind": "reminder",
         "title": "Order the cake",
-        "at": "2026-12-14T23:24:47.870395-06:00",
+        "at": "2026-12-15T11:06:21.395562-06:00",
         "start": null,
         "end": null,
-        "due": "2026-12-14",
+        "due": "2026-12-15",
         "due_time": null,
         "all_day": false,
         "done": false,
@@ -18,7 +18,7 @@
         "carried": true,
         "past": false,
         "ours": true,
-        "item_id": "itm_001a278291458923dd8de",
+        "item_id": "itm_001a27aab600e512e9990",
         "apple_id": "A1",
         "color": "#0A7AFF",
         "calendar": "Household",
@@ -30,26 +30,27 @@
           "photo": null
         },
         "origin_event_id": "imessage:plan",
-        "source_at": "2026-12-14T23:24:47.827617-06:00",
+        "source_at": "2026-12-15T11:06:21.317742-06:00",
         "short_title": null,
         "tiny_title": "Order cake",
         "weather": null,
-        "faded": false
+        "faded": false,
+        "also_on": null
       },
       "why": "due today",
       "first_step": null,
-      "suggest_at": null,
-      "suggest_label": "Anytime today"
+      "suggest_at": "2026-12-15T11:15:00-06:00",
+      "suggest_label": "11:15 AM"
     },
     {
       "entry": {
-        "id": "item:itm_001a2782914586c65747c",
+        "id": "item:itm_001a27aab600f517f079d",
         "kind": "reminder",
         "title": "Book the vet",
         "at": null,
         "start": null,
         "end": null,
-        "due": "2026-12-16",
+        "due": "2026-12-17",
         "due_time": null,
         "all_day": false,
         "done": false,
@@ -57,7 +58,7 @@
         "carried": false,
         "past": false,
         "ours": true,
-        "item_id": "itm_001a2782914586c65747c",
+        "item_id": "itm_001a27aab600f517f079d",
         "apple_id": "A2",
         "color": null,
         "calendar": null,
@@ -73,16 +74,17 @@
         "short_title": null,
         "tiny_title": null,
         "weather": null,
-        "faded": false
+        "faded": false,
+        "also_on": null
       },
-      "why": "due Wed",
+      "why": "due Thu",
       "first_step": null,
-      "suggest_at": null,
-      "suggest_label": "Anytime today"
+      "suggest_at": "2026-12-15T11:45:00-06:00",
+      "suggest_label": "11:45 AM"
     },
     {
       "entry": {
-        "id": "item:itm_001a2782914573bd2fe88",
+        "id": "item:itm_001a27aab600dac810bc5",
         "kind": "reminder",
         "title": "Call the plumber",
         "at": null,
@@ -96,7 +98,7 @@
         "carried": false,
         "past": false,
         "ours": true,
-        "item_id": "itm_001a2782914573bd2fe88",
+        "item_id": "itm_001a27aab600dac810bc5",
         "apple_id": "A0",
         "color": "#0A7AFF",
         "calendar": "Household",
@@ -112,22 +114,23 @@
         "short_title": null,
         "tiny_title": null,
         "weather": null,
-        "faded": false
+        "faded": false,
+        "also_on": null
       },
       "why": "open",
       "first_step": null,
-      "suggest_at": null,
-      "suggest_label": "Anytime today"
+      "suggest_at": "2026-12-15T12:15:00-06:00",
+      "suggest_label": "12:15 PM"
     },
     {
       "entry": {
         "id": "apple:R-late",
         "kind": "reminder",
         "title": "Return library books",
-        "at": "2026-12-14T23:24:47.870395-06:00",
+        "at": "2026-12-15T11:06:21.395562-06:00",
         "start": null,
         "end": null,
-        "due": "2026-12-12",
+        "due": "2026-12-13",
         "due_time": null,
         "all_day": false,
         "done": false,
@@ -147,12 +150,13 @@
         "short_title": null,
         "tiny_title": "Return books",
         "weather": null,
-        "faded": false
+        "faded": false,
+        "also_on": null
       },
       "why": "overdue",
       "first_step": null,
-      "suggest_at": null,
-      "suggest_label": "Anytime today"
+      "suggest_at": "2026-12-15T12:45:00-06:00",
+      "suggest_label": "12:45 PM"
     }
   ]
 }

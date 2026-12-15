@@ -74,6 +74,10 @@ fn entry_sub(e: &TimelineEntry) -> String {
         if let Some(l) = e.location.as_deref().filter(|l| !l.is_empty()) {
             parts.push(l.to_string());
         }
+        if !e.also_on.is_empty() {
+            // its twin on the family calendar is left out of Today
+            parts.push(format!("Also on {}", e.also_on.join(" & ")));
+        }
     }
     if parts.is_empty()
         && let Some(c) = e.calendar.as_deref().filter(|c| !c.is_empty()) {
@@ -833,6 +837,16 @@ mod tests {
 
     fn at(s: &str) -> NaiveDateTime {
         NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap()
+    }
+
+    #[test]
+    fn also_on_family_in_the_event_line() {
+        let e: TimelineEntry = serde_json::from_str(r#"{"id":"item:1","kind":"event","title":"Luca's haircut",
+            "start":"2026-12-15T16:00:00-06:00","end":"2026-12-15T17:00:00-06:00","location":"Legacy Barber Shop",
+            "also_on":["Family"]}"#).unwrap();
+        assert!(entry_sub(&e).ends_with("Legacy Barber Shop · Also on Family"), "{}", entry_sub(&e));
+        let old: TimelineEntry = serde_json::from_str(r#"{"id":"x","kind":"event","title":"Book club"}"#).unwrap();
+        assert!(old.also_on.is_empty());
     }
 
     #[test]

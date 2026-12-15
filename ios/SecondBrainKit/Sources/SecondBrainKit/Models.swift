@@ -1277,12 +1277,14 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
     public var weather: String?
     /// Overdue and tied to someone else for a while: the widget leaves it out (counted in "N more").
     public var faded: Bool = false
+    /// Second Brain's event whose twin on a shared calendar was left out ("Family"). Brain ≥ 0.26.
+    public var alsoOn: [String]?
 
     enum CodingKeys: String, CodingKey {
         case id, kind, title, at, start, end, due, dueTime = "due_time", allDay = "all_day", done, late, carried, past
         case ours, itemId = "item_id", appleId = "apple_id", color, calendar, location, category, person
         case originEventId = "origin_event_id", sourceAt = "source_at", shortTitle = "short_title"
-        case tinyTitle = "tiny_title", weather, faded
+        case tinyTitle = "tiny_title", weather, faded, alsoOn = "also_on"
     }
 
     public init(id: String, kind: String, title: String, at: String? = nil, start: String? = nil, end: String? = nil,
@@ -1346,9 +1348,15 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
         tinyTitle = try c.decodeIfPresent(String.self, forKey: .tinyTitle)
         weather = try c.decodeIfPresent(String.self, forKey: .weather)
         faded = try c.lenient(.faded, false)
+        alsoOn = try? c.decodeIfPresent([String].self, forKey: .alsoOn)
     }
 
     public var isEvent: Bool { kind == "event" }
+    /// "Also on Family" / "Also on Family & Extended" (nil when it isn't).
+    public var alsoOnText: String? {
+        guard let a = alsoOn, !a.isEmpty else { return nil }
+        return "Also on " + a.joined(separator: " & ")
+    }
     /// The title, then the short and tiny forms (only those that differ), longest first — for ViewThatFits.
     public var titleForms: [String] { TitleForms.of(title, shortTitle, tinyTitle) }
     public var atDate: Date? { BrainDate.parse(at) }
@@ -1360,8 +1368,10 @@ public struct TimelineEntry: Codable, Hashable, Identifiable, Sendable {
 public struct Sources: Codable, Hashable, Sendable {
     public var calendars: [SourceEntry]
     public var lists: [SourceEntry]
+    /// Leave out a shared-calendar event that duplicates one Second Brain made (nil = older brain).
+    public var hideDuplicates: Bool?
 
-    enum CodingKeys: String, CodingKey { case calendars, lists }
+    enum CodingKeys: String, CodingKey { case calendars, lists, hideDuplicates = "hide_duplicates" }
 
     public init(calendars: [SourceEntry] = [], lists: [SourceEntry] = []) {
         self.calendars = calendars
@@ -1372,6 +1382,7 @@ public struct Sources: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         calendars = try c.lenient(.calendars, [])
         lists = try c.lenient(.lists, [])
+        hideDuplicates = try? c.decodeIfPresent(Bool.self, forKey: .hideDuplicates)
         for i in calendars.indices { calendars[i].kind = "calendar" }
         for i in lists.indices { lists[i].kind = "list" }
     }
