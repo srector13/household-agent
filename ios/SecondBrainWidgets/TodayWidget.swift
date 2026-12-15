@@ -466,7 +466,6 @@ private struct Chip: View {
 
 /// The next thing, big: title, countdown, where.
 private struct NextCard: View {
-    @Environment(\.widgetFamily) private var family
     let e: TLEntry?
     let now: Date
     var large = false
@@ -474,17 +473,66 @@ private struct NextCard: View {
     var body: some View {
         if let e {
             let c = Color(widgetHex: e.color) ?? .blue
+            let sub = subtitle(e)
             VStack(alignment: .leading, spacing: 3) {
                 countdown(e).font(.caption.weight(.bold)).foregroundStyle(c).widgetAccentable()
-                Text(e.title(for: family)).font(large ? .title3.weight(.bold) : .headline).lineLimit(2)
-                if let sub = e.widgetSubtitle { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                // The longest title that fits whole in the space there is (wrapping onto more lines where
+                // there's room), with the detail line under it while that still fits; the detail goes
+                // before the title is shortened. Nothing is cut off with "…" unless even the tiny form
+                // doesn't fit.
+                ViewThatFits(in: .vertical) {
+                    ForEach(Array(variants(e, hasSub: sub != nil).enumerated()), id: \.offset) { _, v in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(v.title).font(titleFont).fixedSize(horizontal: false, vertical: true)
+                            if v.sub, let sub { FitLine(forms: sub).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                    Text(e.titleForms.last ?? e.title).font(titleFont).lineLimit(1)
+                }
             }
+            .layoutPriority(1)
         } else {
             VStack(alignment: .leading, spacing: 3) {
                 Text("NOTHING ELSE").font(.caption.weight(.bold)).foregroundStyle(.green).widgetAccentable()
                 Text("The rest of today is yours").font(.headline).lineLimit(2)
             }
         }
+    }
+
+    private var titleFont: Font { large ? .title3.weight(.bold) : .headline }
+
+    /// Happening now: the "NOW · until 2:40 PM" line above already says when it ends.
+    private func isNow(_ e: TLEntry) -> Bool {
+        guard let s = e.startDate ?? e.atDate, e.endDate != nil else { return false }
+        return s <= now
+    }
+
+    /// Full title + detail, full title, short + detail, short, tiny + detail, tiny.
+    private func variants(_ e: TLEntry, hasSub: Bool) -> [(title: String, sub: Bool)] {
+        e.titleForms.flatMap { f -> [(title: String, sub: Bool)] in
+            hasSub ? [(title: f, sub: true), (title: f, sub: false)] : [(title: f, sub: false)]
+        }
+    }
+
+    /// The detail line's forms, longest first: "until 5 PM · Legacy Barber Shop, 123 Main St", then just
+    /// the place's name ("Legacy Barber Shop"), then the place alone.
+    private func subtitle(_ e: TLEntry) -> [String]? {
+        var lead: [String] = []
+        if !isNow(e), e.isEvent, e.startDate != nil, let end = e.endDate {
+            lead.append("until \(end.formatted(date: .omitted, time: .shortened))")
+        }
+        var tail: [String] = []
+        if let p = e.person?.label, !e.isEvent { tail.append(p) }
+        let place = e.location ?? e.calendar
+        let name = place.flatMap { $0.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) } }
+        var forms: [String] = []
+        for p in [place, name].compactMap({ $0 }) where !p.isEmpty {
+            let f = (lead + [p] + tail).joined(separator: " · ")
+            if !forms.contains(f) { forms.append(f) }
+        }
+        if let name, !name.isEmpty, !lead.isEmpty || !tail.isEmpty, !forms.contains(name) { forms.append(name) }
+        if forms.isEmpty, !(lead + tail).isEmpty { forms.append((lead + tail).joined(separator: " · ")) }
+        return forms.isEmpty ? nil : forms
     }
 
     @ViewBuilder
@@ -576,7 +624,7 @@ struct TodayWidgetView: View {
                 Spacer()
                 if entry.problem == .offline { Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(.secondary) }
             }
-            NextCard(e: data?.next, now: entry.date)
+            NextCard(e: data?.next, now: entry.date).layoutPriority(1)
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 Chip(text: "\(todos.count)", symbol: "circle", color: .accentColor)
@@ -590,7 +638,7 @@ struct TodayWidgetView: View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 DateHeader(date: entry.date, big: false)
-                NextCard(e: data?.next, now: entry.date)
+                NextCard(e: data?.next, now: entry.date).layoutPriority(1)
                 Spacer(minLength: 0)
                 if let later = schedule.first(where: { $0.id != data?.next?.id }) {
                     ScheduleRow(e: later, compact: true)
@@ -889,16 +937,6 @@ extension WidgetFamily {
         if #available(iOS 27.0, *) { return self == .systemExtraLargePortrait }
         #endif
         return false
-    }
-}
-
-extension SecondBrainKit.TimelineEntry {
-    /// The Lock Screen's one-line title (the model's short version, or yours from Edit).
-    var lockTitle: String { shortTitle ?? title }
-
-    /// For two-line spots (the big "next" card): short where space is tight, the full title elsewhere.
-    func title(for family: WidgetFamily) -> String {
-        family.isAccessory || family == .systemSmall ? lockTitle : title
     }
 }
 
