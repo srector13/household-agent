@@ -21,6 +21,9 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Person v2: Message/Call/Ask/Add, Coming up, Open between you, gifts given, Dates, Keep in touch, Timeline | ✅ | ✅ detail column | ➖ | ✅ tabs (Overview / Timeline / About); Check in instead of Message |
 | Ask about one person | ✅ person → Ask | ✅ | ➖ | ✅ |
 | Keep-in-touch cards in Plan my day; birthday heads-ups (push 2 weeks / 1 day / day of) | ✅ | ✅ | ➖ | ✅ cards; toasts from the feed |
+| Snooze / dismiss what needs attention (call nudges come back next cycle; undo) | ✅ swipe / hold a row; "Not now" on the call card | ✅ same | ➖ | ✅ row menu; "Not now" on the call card |
+| Short titles: full → short (≤ 21) → tiny (≤ 12), whichever fits; rules at once, model checked | ✅ edit yours (Lock Screen title) | ✅ inspector | ✅ every row on every size, Lock Screen inline/rectangular, Week, holiday chip | ✅ tray, toasts, compact rows |
+| Morning notification lists short titles | ✅ | ✅ | ➖ | ✅ toast |
 | Lists (smart lists, saved collections) | ✅ | ✅ split view | To-Dos | ✅ |
 | Lists v2: Today/Upcoming/Waiting/Someday across everything, your Reminders lists (hide), by day/person/list | ✅ | ✅ split view | ➖ | ✅ |
 | Shopping lists by aisle, quick add without duplicates, re-add checked, move to aisle (learned) | ✅ | ✅ (context menu) | ➖ | ✅ aisle cards, ⋯ menu |
