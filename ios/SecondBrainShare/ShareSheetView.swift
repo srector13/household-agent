@@ -92,7 +92,7 @@ private struct ConnectView: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Connect Second Brain").font(.title3.bold())
-                    Text("Open Second Brain → More → Today Widget, tap Copy Connection Code, then come back and paste it here. You only do this once.")
+                    Text("Open Second Brain → Settings → Widgets & Share, tap Copy Connection Code, then come back and paste it here. You only do this once.")
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)

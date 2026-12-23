@@ -9,7 +9,7 @@ struct TodayWidgetConfig: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Second Brain"
     static var description = IntentDescription("Your day from Second Brain.")
 
-    @Parameter(title: "Connection code", description: "Copy it in Second Brain → More → Today Widget. Paste it once; your other Second Brain widgets pick it up.")
+    @Parameter(title: "Connection code", description: "Copy it in Second Brain → Settings → Widgets & Share. Paste it once; your other Second Brain widgets pick it up.")
     var connection: String?
 
     @Parameter(title: "Background", default: .automatic)
@@ -355,7 +355,7 @@ private struct SetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: "link.badge.plus").font(.title2).foregroundStyle(.tint)
             Text("Connect").font(.headline)
-            Text("Copy the code in Second Brain → More → Today Widget, then edit this widget and paste it.")
+            Text("Copy the code in Second Brain → Settings → Widgets & Share, then edit this widget and paste it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

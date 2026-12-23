@@ -118,7 +118,7 @@ targets:
 
   # "Second Brain" in the share sheet: photos and screenshots (read on the phone), web pages, text and
   # PDFs go to the brain like a message from you. Keeps its own connection (no App Group, so Feather can
-  # re-sign it with any certificate): paste the code from More → Today Widget once.
+  # re-sign it with any certificate): paste the code from Settings → Widgets & Share once.
   SecondBrainShare:
     type: app-extension
     platform: iOS

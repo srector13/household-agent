@@ -35,11 +35,11 @@ final class ShareModel {
         WidgetConnection.config(from: UserDefaults.standard.string(forKey: Self.connectionKey))
     }
 
-    /// The code from Second Brain → More → Today Widget, or a plain address like 100.64.0.1:8080.
+    /// The code from Second Brain → Settings → Widgets & Share, or a plain address like 100.64.0.1:8080.
     func connect(with code: String) async {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let cfg = WidgetConnection.config(from: trimmed) else {
-            error = "That isn't a Second Brain code. Copy it in Second Brain → More → Today Widget."
+            error = "That isn't a Second Brain code. Copy it in Second Brain → Settings → Widgets & Share."
             return
         }
         do {
