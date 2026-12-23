@@ -128,6 +128,19 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(s.hideDuplicates, true)
     }
 
+    func testModelSettings() throws {
+        let m: ModelSettings = try fixture("llm")
+        XCTAssertEqual(m.model, "Glimmer")
+        XCTAssertEqual(m.thinking, "low")
+        XCTAssertEqual(ModelSettings.label(m.thinking), "Low")
+        XCTAssertEqual(m.modelFound, true)
+        XCTAssertTrue(m.choices.contains("qwen3-32b"))
+        let down = ##"{"model":"qwen","thinking":"off","levels":["off"],"models":[],"reachable":false,"model_found":null,"latency_ms":null,"error":"refused"}"##
+        let d = try BrainAPI.decoder.decode(ModelSettings.self, from: Data(down.utf8))
+        XCTAssertFalse(d.reachable)
+        XCTAssertEqual(d.choices, ["qwen"])
+    }
+
     func testPeopleV2() throws {
         let home: PeopleList = try fixture("people_v2")
         let wife = try XCTUnwrap(home.people.first { $0.label == "Wife" })

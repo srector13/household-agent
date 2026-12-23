@@ -460,6 +460,38 @@ public struct NudgeReply: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey { case ok, id, hiddenUntil = "hidden_until" }
 }
 
+/// GET/PUT /api/v1/llm (brain ≥ 0.27): the model in use, how hard it thinks, and what the server offers.
+public struct ModelSettings: Codable, Hashable, Sendable {
+    public var model: String
+    /// "off" | "default" | "low" | "medium" | "high"
+    public var thinking: String
+    public var levels: [String]
+    public var models: [String]
+    public var reachable: Bool
+    /// false when the chosen name isn't one the server serves; nil when the server couldn't be asked.
+    public var modelFound: Bool?
+    public var latencyMs: Int?
+    public var error: String?
+    enum CodingKeys: String, CodingKey {
+        case model, thinking, levels, models, reachable, error
+        case modelFound = "model_found", latencyMs = "latency_ms"
+    }
+
+    /// What each level is called in the app.
+    public static func label(_ level: String) -> String {
+        switch level {
+        case "off": return "Off"
+        case "low": return "Low"
+        case "medium": return "Medium"
+        case "high": return "High"
+        default: return "Model's Default"
+        }
+    }
+
+    /// The server's models with the one in use first-class even when the server didn't list it.
+    public var choices: [String] { models.contains(model) ? models : [model] + models }
+}
+
 public struct PersonDetail: Codable, Hashable, Sendable {
     public var person: Person
     public var promises: [Item]

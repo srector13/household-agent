@@ -35,6 +35,7 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Notifications | APNs / feed | APNs / feed | ➖ | toasts (feed + due times) |
 | Offline copy | ✅ | ✅ | ✅ last day | ✅ |
 | Settings (connection, notifications, appearance) | ✅ | ✅ | connection code | ✅ (connection code) |
+| Model: pick from the server's list, Thinking (Off / Low / Medium / High / Model's default) | ✅ Settings → Model | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 
@@ -45,4 +46,4 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 - Mac agent 0.12 sends Contacts birthdays/anniversaries; older agents don't, so only learned/added dates show.
 
 - Windows: Focus timer and Weekly review aren't in the first version.
-- Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls, Show on Today incl. Hide duplicates) are edited from the iPhone/iPad.
+- Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls, Show on Today incl. Hide duplicates, the model and its thinking level) are edited from the iPhone/iPad or the web dashboard.

@@ -116,7 +116,7 @@ class FakeModel(BaseHTTPRequestHandler):
     def do_GET(self):  # /v1/models, and the weather (HA_WEATHER_URL points here)
         if self.path.startswith("/v1/forecast"):
             return self._send(fake_forecast())
-        self._send({"data": [{"id": "Qwen/Qwen3-32B"}]})
+        self._send({"data": [{"id": "Qwen/Qwen3-32B"}, {"id": "glimmer"}, {"id": "gpt-oss-20b"}]})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

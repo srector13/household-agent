@@ -1,0 +1,20 @@
+{
+  "model": "Glimmer",
+  "thinking": "low",
+  "levels": [
+    "off",
+    "default",
+    "low",
+    "medium",
+    "high"
+  ],
+  "models": [
+    "Glimmer",
+    "gpt-oss-20b",
+    "qwen3-32b"
+  ],
+  "reachable": true,
+  "model_found": true,
+  "latency_ms": 42,
+  "error": null
+}

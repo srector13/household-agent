@@ -242,8 +242,12 @@ private struct TextFieldRow: View {
                 .onChange(of: focused) { _, f in if !f { commit() } }
             if let help { Text(help).font(.caption2).foregroundStyle(.secondary) }
         }
-        .onAppear { text = store[path].string ?? store[path].display.replacingOccurrences(of: "—", with: "") }
+        .onAppear { text = shown }
+        // Changed somewhere else (a picker, another device): show it, unless you're typing here.
+        .onChange(of: store[path]) { _, _ in if !focused { text = shown } }
     }
+
+    private var shown: String { store[path].string ?? store[path].display.replacingOccurrences(of: "—", with: "") }
 
     private func commit() {
         let cur = store[path].string ?? ""
@@ -699,39 +703,94 @@ private struct CollectionSheet: View {
 private struct ModelPage: View {
     @Environment(AppModel.self) private var app
     let store: SettingsStore
-    @State private var result: String?
-    @State private var testing = false
+    /// What the server offers, asked live (brain ≥ 0.27). nil while loading, or on an older brain.
+    @State private var info: ModelSettings?
+    @State private var loading = false
+    @State private var unsupported = false
+    @State private var saving = false
 
     var body: some View {
         Form {
+            if let info {
+                Section {
+                    Picker("Model", selection: Binding(get: { info.model }, set: { m in change { try await $0.setModel(m) } })) {
+                        ForEach(info.choices, id: \.self) { Text($0).tag($0) }
+                    }
+                    .accessibilityIdentifier("model-picker")
+                    Picker("Thinking", selection: Binding(get: { info.thinking }, set: { t in change { try await $0.setModel(thinking: t) } })) {
+                        ForEach(info.levels, id: \.self) { Text(ModelSettings.label($0)).tag($0) }
+                    }
+                    .accessibilityIdentifier("model-thinking")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        status(info)
+                        Text("Thinking: Low, Medium and High let the model reason before it answers — slower, and more careful with tricky messages. Off is fastest. A thinking model gets extra room (at least 2k, 4k or 8k tokens) so its answer isn't cut off.")
+                    }
+                }
+            } else if loading {
+                Section { HStack(spacing: 10) { ProgressView(); Text("Asking your model server…").foregroundStyle(.secondary) } }
+            } else if unsupported {
+                Section {
+                    Text("Update the brain to 0.27 to pick the model from a list and set how hard it thinks.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    ToggleField(store: store, path: "llm.disable_thinking", label: "Skip “thinking” (faster)")
+                }
+            }
             Section {
                 TextFieldRow(store: store, path: "llm.base_url", label: "Server (OpenAI-compatible)", keyboard: .URL)
-                TextFieldRow(store: store, path: "llm.model", label: "Model")
-                SecretField(store: store, path: "llm.api_key", label: "API key", help: "Usually empty for your own vLLM.")
-            }
+                TextFieldRow(store: store, path: "llm.model", label: info == nil ? "Model" : "Model name (if it isn't listed)")
+                SecretField(store: store, path: "llm.api_key", label: "API key", help: "Usually empty for your own server.")
+            } header: { Text("Server") }
             Section {
                 NumberField(store: store, path: "llm.temperature", label: "Temperature", decimal: true)
-                ToggleField(store: store, path: "llm.disable_thinking", label: "Skip “thinking” (faster)")
                 NumberField(store: store, path: "llm.timeout_s", label: "Timeout (seconds)", decimal: true)
                 NumberField(store: store, path: "llm.max_tokens", label: "Max tokens")
-            }
-            Section {
-                Button {
-                    testing = true
-                    Task {
-                        defer { testing = false }
-                        guard let api = app.api else { return }
-                        do {
-                            let data = try await api.raw(try api.request("POST", "/api/settings/test-llm", body: Data("{}".utf8)))
-                            let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-                            let models = (obj["models"] as? [String])?.joined(separator: ", ") ?? ""
-                            result = "✅ Reachable · \(obj["latency_ms"] ?? "?") ms · \(models)"
-                        } catch {
-                            result = "❌ " + error.localizedDescription
-                        }
-                    }
-                } label: { Text(testing ? "Testing…" : "Test the model") }
-                if let result { Text(result).font(.caption) }
+            } header: { Text("Advanced") }
+        }
+        .disabled(saving)
+        .task(id: store.string("llm.base_url") + store.string("llm.model")) { await load() }
+        .refreshable { await load() }
+    }
+
+    @ViewBuilder
+    private func status(_ i: ModelSettings) -> some View {
+        if !i.reachable {
+            Label("Can't reach the server — \(i.error ?? "no answer"). Showing what's saved.", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        } else if i.modelFound == false {
+            Label("“\(i.model)” isn't one the server serves. Pick one above.", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        } else {
+            Label("Connected · \(i.latencyMs.map { "\($0) ms · " } ?? "")\(i.models.count) model\(i.models.count == 1 ? "" : "s") available",
+                  systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        }
+    }
+
+    private func load() async {
+        guard let api = app.api else { return }
+        loading = info == nil
+        defer { loading = false }
+        do {
+            info = try await api.modelSettings()
+            unsupported = false
+        } catch {
+            if info == nil { unsupported = true }   // an older brain has no /api/v1/llm
+        }
+    }
+
+    private func change(_ call: @escaping (BrainAPI) async throws -> ModelSettings) {
+        guard let api = app.api else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                info = try await call(api)
+                await store.reload()
+                app.show("Saved")
+                app.changed()
+            } catch {
+                app.show(error.localizedDescription, error: true)
             }
         }
     }

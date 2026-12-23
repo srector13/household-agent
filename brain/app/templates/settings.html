@@ -200,7 +200,14 @@
         {{ text("llm.max_tokens", "Max tokens", "", "number", 'min="64" max="8192"') }}
         {{ text("llm.timeout_s", "Timeout (seconds)", "One retry after a timeout.", "number", 'step="1" min="1" max="300"') }}
         {{ secret("llm.api_key", "API key", "Only if vLLM was started with --api-key.") }}
-        <div class="full">{{ toggle("llm.disable_thinking", "Disable thinking", "Sends enable_thinking=false (Qwen3). Faster, and the JSON schema still guarantees valid output.") }}</div>
+        <label class="f"><span>Thinking{{ src("llm.reasoning") }}</span>
+          <select data-path="llm.reasoning" data-type="str">
+            {% set cur = v["llm.reasoning"] or ("off" if v["llm.disable_thinking"] else "default") %}
+            {% for val, lab in [("off", "Off (fastest)"), ("low", "Low"), ("medium", "Medium"), ("high", "High"), ("default", "The model's default")] %}
+            <option value="{{ val }}" {{ "selected" if cur == val }}>{{ lab }}</option>{% endfor %}
+          </select>
+          <span class="help">How hard the model thinks before answering. Low, Medium and High send reasoning_effort, and give it at least 2k / 4k / 8k tokens and 60 / 120 / 180 s.</span></label>
+        <div class="full">{{ toggle("llm.disable_thinking", "Disable thinking (older setting)", "Used only when Thinking isn't set: sends enable_thinking=false (Qwen3).") }}</div>
       </div>
       {{ foot("model") }}
     </form>

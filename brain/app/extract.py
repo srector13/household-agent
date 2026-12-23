@@ -159,14 +159,20 @@ class VLLMClient:
             "model": cfg.model,
             "messages": messages,
             "temperature": cfg.temperature,
-            "max_tokens": cfg.max_tokens,
+            "max_tokens": cfg.effective_max_tokens,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "extraction", "schema": EXTRACTION_JSON_SCHEMA, "strict": True},
             },
         }
-        if cfg.disable_thinking:
+        level = cfg.thinking
+        if level == "off":
             body["chat_template_kwargs"] = {"enable_thinking": False}
+        elif level in ("low", "medium", "high"):
+            # The OpenAI-style field (vLLM, Ollama, LM Studio, llama.cpp) and the chat-template switch some
+            # templates read instead; servers ignore whichever they don't use.
+            body["reasoning_effort"] = level
+            body["chat_template_kwargs"] = {"reasoning_effort": level}
         return body
 
     async def complete(self, messages: list[dict[str, str]]) -> str:
@@ -175,7 +181,7 @@ class VLLMClient:
         last: Exception | None = None
         for attempt in range(2):  # timeout + 1 retry
             try:
-                r = await self.http.post(url, json=self.request_body(messages), timeout=cfg.timeout_s,
+                r = await self.http.post(url, json=self.request_body(messages), timeout=cfg.effective_timeout_s,
                                          headers=self._headers(cfg.api_key))
             except (httpx.TransportError, httpx.TimeoutException) as e:
                 last = e
@@ -186,7 +192,8 @@ class VLLMClient:
             if r.status_code >= 400:
                 raise LLMError(f"vLLM HTTP {r.status_code}: {r.text[:500]}")
             data = r.json()
-            return data["choices"][0]["message"].get("content") or ""
+            # A model that thinks out loud (<think>…</think> in the answer) still gives clean JSON.
+            return THINK_RE.sub("", data["choices"][0]["message"].get("content") or "").strip()
         raise LLMUnavailable(f"vLLM unreachable after retry: {last!r}")
 
     async def complete_json(self, messages: list[dict[str, str]], schema: dict[str, Any], name: str) -> str:
@@ -196,7 +203,7 @@ class VLLMClient:
                 "response_format": {"type": "json_schema", "json_schema": {"name": name, "schema": schema,
                                                                            "strict": True}}}
         r = await self.http.post(cfg.base_url.rstrip("/") + "/chat/completions", json=body,
-                                 timeout=cfg.timeout_s, headers=self._headers(cfg.api_key))
+                                 timeout=cfg.effective_timeout_s, headers=self._headers(cfg.api_key))
         if r.status_code >= 400:
             raise LLMError(f"vLLM HTTP {r.status_code}: {r.text[:300]}")
         return THINK_RE.sub("", r.json()["choices"][0]["message"].get("content") or "").strip()

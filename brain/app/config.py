@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from zoneinfo import ZoneInfo
 
 import yaml
@@ -17,8 +17,27 @@ class LLMConfig(BaseModel):
     api_key: str | None = None
     temperature: float = 0.0
     disable_thinking: bool = True
+    # How hard the model thinks before answering: "off", "default" (the model's own), "low", "medium"
+    # or "high". Empty = follow disable_thinking (off when it's on, the model's default when it's off).
+    reasoning: Literal["", "off", "default", "low", "medium", "high"] = ""
     timeout_s: float = 30.0
     max_tokens: int = 1024
+
+    @property
+    def thinking(self) -> str:
+        return self.reasoning or ("off" if self.disable_thinking else "default")
+
+    # Thinking spends tokens and time before the answer starts, so a reasoning level never runs with less
+    # than this (a 1024-token cap would cut the answer off mid-way).
+    _FLOORS: ClassVar[dict[str, tuple[int, float]]] = {"low": (2048, 60.0), "medium": (4096, 120.0), "high": (8192, 180.0)}
+
+    @property
+    def effective_max_tokens(self) -> int:
+        return max(self.max_tokens, self._FLOORS.get(self.thinking, (0, 0))[0])
+
+    @property
+    def effective_timeout_s(self) -> float:
+        return max(self.timeout_s, self._FLOORS.get(self.thinking, (0, 0))[1])
 
 
 class AllowEntry(BaseModel):

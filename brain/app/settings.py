@@ -22,7 +22,7 @@ from .models import DB, utcnow
 EDITABLE: dict[str, Any] = {
     "timezone": True,
     "llm": {"base_url": True, "model": True, "api_key": True, "temperature": True,
-            "disable_thinking": True, "timeout_s": True, "max_tokens": True},
+            "disable_thinking": True, "reasoning": True, "timeout_s": True, "max_tokens": True},
     "watch": {
         "imessage": {"allow": True, "allow_self_notes": True},
         "mail": {"enabled": True, "accounts": True, "read_all": True, "skip_marketing": True, "allow_senders": True,

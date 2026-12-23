@@ -491,6 +491,18 @@ public final class BrainAPI: @unchecked Sendable {
         try await send("POST", "/api/v1/sources", json: ["kind": .string(kind), "name": .string(name), "shown": .bool(shown)])
     }
 
+    /// The model, its thinking level and the server's model list (asked live; `reachable` false if it's down).
+    public func modelSettings() async throws -> ModelSettings { try await get("/api/v1/llm") }
+
+    /// Change the model and/or how hard it thinks ("off", "default", "low", "medium", "high").
+    @discardableResult
+    public func setModel(_ model: String? = nil, thinking: String? = nil) async throws -> ModelSettings {
+        var o: [String: JSONValue] = [:]
+        if let model { o["model"] = .string(model) }
+        if let thinking { o["thinking"] = .string(thinking) }
+        return try await send("PUT", "/api/v1/llm", json: .object(o))
+    }
+
     /// Hide a shared-calendar event when it duplicates one Second Brain made (brain ≥ 0.26).
     @discardableResult
     public func setHideDuplicates(_ hide: Bool) async throws -> Sources {

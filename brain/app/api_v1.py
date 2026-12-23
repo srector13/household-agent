@@ -940,6 +940,51 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             bus.publish({"type": "snapshot"})
         return _sources()
 
+    # ---- the model ------------------------------------------------------------------------------
+    LEVELS = ["off", "default", "low", "medium", "high"]
+
+    async def _llm_view() -> dict:
+        """The model in use, how hard it thinks, and what the server offers (asked live, 5 s timeout)."""
+        llm = pipeline.llm
+        out = {"model": cfg.llm.model, "thinking": cfg.llm.thinking, "levels": LEVELS, "models": [],
+               "reachable": False, "model_found": None, "latency_ms": None, "error": None}
+        try:
+            if hasattr(llm, "list_models"):
+                models, ms = await llm.list_models()
+            else:
+                models, ms = [cfg.llm.model], await llm.ping()
+        except Exception as e:  # noqa: BLE001 — shown in the app
+            out["error"] = (str(e) or type(e).__name__)[:300]
+            return out
+        out.update(models=sorted(models, key=str.lower), reachable=True, latency_ms=round(ms),
+                   model_found=cfg.llm.model in models)
+        return out
+
+    @r.get("/llm")
+    async def get_llm():
+        return await _llm_view()
+
+    @r.put("/llm")
+    async def set_llm(body: dict = Body(...)):
+        """{"model"?: str, "thinking"?: off|default|low|medium|high} — saved like any other setting."""
+        patch: dict = {}
+        if "model" in body:
+            m = body["model"]
+            if not isinstance(m, str) or not m.strip():
+                raise HTTPException(400, "model must be a name")
+            patch["model"] = m.strip()
+        if "thinking" in body:
+            if body["thinking"] not in LEVELS:
+                raise HTTPException(400, "thinking must be one of " + ", ".join(LEVELS))
+            patch["reasoning"] = body["thinking"]
+        if not patch:
+            raise HTTPException(400, "nothing to change")
+        try:
+            settings.update({"llm": patch})
+        except SettingsError as e:
+            raise HTTPException(422, str(e)) from e
+        return await _llm_view()
+
     # ---- your own reminders (not made by Second Brain) ----------------------------------------
     async def _queue_apple(apple_id: str, changes: dict, purpose: str, why: str) -> None:
         db.insert_command(f"app:{daily.today().isoformat()}", "update_item",

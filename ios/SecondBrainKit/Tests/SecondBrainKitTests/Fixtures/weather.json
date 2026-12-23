@@ -5,10 +5,10 @@
     "lon": -95.68,
     "label": "Home"
   },
-  "updated_at": "2026-12-15T17:06:14.168026+00:00",
+  "updated_at": "2026-12-23T01:55:44.790258+00:00",
   "days": [
     {
-      "date": "2026-12-15",
+      "date": "2026-12-22",
       "high": 61,
       "low": 48,
       "rain_pct": 5,
@@ -16,7 +16,7 @@
       "summary": "Mostly clear"
     },
     {
-      "date": "2026-12-16",
+      "date": "2026-12-23",
       "high": 61,
       "low": 48,
       "rain_pct": 5,
@@ -24,7 +24,7 @@
       "summary": "Mostly clear"
     },
     {
-      "date": "2026-12-17",
+      "date": "2026-12-24",
       "high": 61,
       "low": 48,
       "rain_pct": 80,
@@ -32,7 +32,7 @@
       "summary": "Rain"
     },
     {
-      "date": "2026-12-18",
+      "date": "2026-12-25",
       "high": 61,
       "low": 48,
       "rain_pct": 5,
@@ -40,7 +40,7 @@
       "summary": "Mostly clear"
     },
     {
-      "date": "2026-12-19",
+      "date": "2026-12-26",
       "high": 61,
       "low": 48,
       "rain_pct": 5,
@@ -48,7 +48,7 @@
       "summary": "Mostly clear"
     },
     {
-      "date": "2026-12-20",
+      "date": "2026-12-27",
       "high": 61,
       "low": 48,
       "rain_pct": 5,
@@ -56,7 +56,7 @@
       "summary": "Mostly clear"
     },
     {
-      "date": "2026-12-21",
+      "date": "2026-12-28",
       "high": 61,
       "low": 48,
       "rain_pct": 5,
@@ -66,14 +66,14 @@
   ],
   "suggestions": [
     {
-      "id": "wx_7ce3dfc87583",
+      "id": "wx_c0663c24434d",
       "item_id": null,
       "apple_id": "R-mow",
       "title": "Mow the lawn",
-      "due": "2026-12-17",
+      "due": "2026-12-24",
       "due_time": null,
       "reason": "Rain 80% Thursday",
-      "suggest_due": "2026-12-16",
+      "suggest_due": "2026-12-23",
       "suggest_reason": "Tomorrow — dry, 61°"
     }
   ]

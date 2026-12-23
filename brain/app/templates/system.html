@@ -100,7 +100,7 @@
         <dt>Model</dt><dd class="mono">{{ h.llm.model }}</dd>
         <dt>Ping</dt><dd>{{ h.llm.latency_ms or "—" }} ms{% if h.llm.fail_streak %} · <span class="badge b-bad">{{ h.llm.fail_streak }} failed</span>{% endif %}</dd>
         <dt>Extraction</dt><dd>p50 {{ latency.p50 or "—" }} ms · p90 {{ latency.p90 or "—" }} ms <span class="faint">({{ latency.n }} in 7d)</span></dd>
-        <dt>Prompt</dt><dd>{{ prompt.version }} · thinking {{ "off" if cfg.llm.disable_thinking else "on" }} · temp {{ cfg.llm.temperature }}</dd>
+        <dt>Prompt</dt><dd>{{ prompt.version }} · thinking {{ cfg.llm.thinking }} · temp {{ cfg.llm.temperature }}</dd>
         {% if h.llm.last_error %}<dt>Last error</dt><dd style="color:var(--bad)">{{ h.llm.last_error }}</dd>{% endif %}
       </dl></div>
     </div>

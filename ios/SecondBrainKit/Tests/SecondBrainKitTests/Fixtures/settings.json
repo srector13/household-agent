@@ -6,6 +6,7 @@
     "llm.api_key": null,
     "llm.temperature": 0.0,
     "llm.disable_thinking": true,
+    "llm.reasoning": "",
     "llm.timeout_s": 30.0,
     "llm.max_tokens": 1024,
     "watch.imessage.allow": [
@@ -146,6 +147,7 @@
     "llm.api_key": "file",
     "llm.temperature": "file",
     "llm.disable_thinking": "file",
+    "llm.reasoning": "file",
     "llm.timeout_s": "file",
     "llm.max_tokens": "file",
     "watch.imessage.allow": "file",

@@ -203,7 +203,8 @@ final class ScreenshotTests: XCTestCase {
         }
         for (label, name) in [("Activity", "16-activity"), ("Plan & Wrap Up", "18-plan"), ("Weekly Reset", "19-weekly"),
                               ("Widgets & Share", "34-widget-setup"),
-                              ("Status", "20-status"), ("Messages", "21-settings"), ("Connection", "23-server")] {
+                              ("Status", "20-status"), ("Messages", "21-settings"), ("Model", "39-model"),
+                              ("Connection", "23-server")] {
             guard tap(app.staticTexts[label].firstMatch) else { continue }
             sleep(2)
             shot(name)
