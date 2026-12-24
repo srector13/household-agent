@@ -111,7 +111,15 @@ final class ScreenshotTests: XCTestCase {
             }
         }
 
-        // 4. Capture: the round + docked at the end of the tab bar opens it as a page.
+        // 4. Capture: the + at the end of the tab bar opens it as a page. (A sheet left open by the step
+        // above would cover the tab bar, so drag any away first.)
+        for _ in 0..<2 where !app.tabBars.buttons["Capture"].isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+            sleep(1)
+        }
+        tab(app, "People")   // so "back where you were" is visibly not Today
+        sleep(1)
         tab(app, "Capture")
         sleep(2)
         shot("07-capture")   // whatever the + shows, even if the field below isn't found
@@ -119,11 +127,13 @@ final class ScreenshotTests: XCTestCase {
         if field.exists {
             field.typeText("Book the car service next week")
             if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap(); sleep(1) }
-            shot("07b-capture-typed")
+            shot("50-capture-typed")
         }
         if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
         sleep(1)
-        shot("07c-after-capture")   // back on the tab you were on
+        shot("51-after-capture")   // back on People
+        tab(app, "Today")
+        sleep(1)
 
         // 4b. The Control Center / Lock Screen route: open capture already listening.
         app.open(URL(string: "secondbrain://capture?dictate=1")!)

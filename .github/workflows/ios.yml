@@ -192,7 +192,7 @@ jobs:
           # Separate folders: each export starts its folder fresh.
           [ -d ui.xcresult ] && python3 scripts/export_screenshots.py ui.xcresult screenshots-all || true
           [ -d ui-ipad.xcresult ] && python3 scripts/export_screenshots.py ui-ipad.xcresult screenshots-ipad || true
-          find screenshots-all screenshots-ipad -name '[0-9][0-9]-*.png' -exec mv {} screenshots/ \; 2>/dev/null || true
+          find screenshots-all screenshots-ipad -name '[0-9][0-9]*.png' -exec mv {} screenshots/ \; 2>/dev/null || true
           ls -la screenshots
 
       - name: Upload screenshots
