@@ -128,6 +128,20 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(s.hideDuplicates, true)
     }
 
+    func testTodayTodosHoldEveryReminder() throws {
+        let w: WidgetData = try fixture("widget")
+        let titles = w.todayTodos.map(\.title)
+        XCTAssertTrue(titles.contains { $0.hasPrefix("Take out the trash") }, "\(titles)")
+        XCTAssertTrue(w.todayTodos.first?.late ?? false)
+        XCTAssertEqual(Set(titles).count, titles.count, "no reminder twice")
+        // An older brain: timed reminders only in schedule — merged in after the overdue ones.
+        var old = w
+        old.todos = w.todos.filter { $0.dueTime == nil || $0.late }
+        let merged = old.todayTodos.map(\.title)
+        XCTAssertTrue(merged.contains { $0.hasPrefix("Take out the trash") }, "\(merged)")
+        XCTAssertFalse(old.todayTodos.contains { $0.isEvent })
+    }
+
     func testAppBuild() throws {
         let b: AppBuild = try fixture("app_build")
         XCTAssertTrue(b.available)

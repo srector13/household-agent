@@ -7,6 +7,7 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 |---|---|---|---|---|
 | Today timeline (events, reminders, now line, week strip) | ✅ | ✅ + inspector, 2 columns | ✅ Today, Up Next | ✅ |
 | Widget layout: one-line header with weather, "N more ›" in section headers, one-line to-dos, countdown | ➖ | ➖ | ✅ Today, To-Dos (all sizes incl. iPad XL) | ✅ tray panel ("N more ›") |
+| Every reminder for today on the to-do list, timed ones with their time ("5:00 Pick up dry cleaning"); Schedule holds events | ➖ (Today shows the timeline) | ➖ | ✅ Today, To-Dos, Lock Screen | ✅ tray panel |
 | Others' overdue to-dos fade off the widget after N days (`rules.fade_others_days`) | ✅ setting (Widgets & Share) | ✅ setting | ✅ counted in "N more" | ✅ tray panel |
 | Hide family-calendar duplicates of Second Brain's events ("Also on Family") | ✅ switch in Show on Today | ✅ + inspector note | ✅ (same timeline) | ✅ "Also on Family" (switch on iPhone/iPad) |
 | Week at a glance | week strip | week strip | ✅ Week (medium/large/XL) | week strip |

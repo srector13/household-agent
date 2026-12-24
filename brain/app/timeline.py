@@ -290,14 +290,21 @@ class Timeline:
         open_ = [e for e in got["entries"] if not e["done"]]
         schedule = [e for e in open_ if (e["kind"] == "event" and not e["past"])
                     or (e["kind"] == "reminder" and e["due_time"] and not e["carried"])]
-        todos = [e for e in open_ if e["kind"] == "reminder" and e not in schedule]
+        # Every reminder for today is a to-do — the ones with a time later today too (brain ≥ 0.29); timed
+        # ones also stay in `schedule` for older widgets, which drop them from their to-do list.
+        todos = [e for e in open_ if e["kind"] == "reminder"]
         seen = {e["id"] for e in todos}
         undated = [e for e in self._undated(people) if e["id"] not in seen]
         todos += undated
         if self.shorts is not None:
             self.shorts.annotate(undated)   # the day's rows have theirs already
-        # overdue first, then promises, then the rest as they came
-        todos.sort(key=lambda e: (0 if e["late"] else 1, 0 if e["category"] == "promise" else 1))
+
+        def order(e):
+            timed = bool(e["due_time"]) and not e["carried"] and not e["late"]
+            return (0 if e["late"] else 1, 0 if timed else 1, (e["at"] or "") if timed else "",
+                    0 if e["category"] == "promise" else 1)
+        # overdue first, then the rest of today by time, then promises, then the rest as they came
+        todos.sort(key=order)
         overdue = sum(1 for e in todos if e["late"])
         faded = [e for e in todos if e.get("faded")]
         todos = [e for e in todos if not e.get("faded")]

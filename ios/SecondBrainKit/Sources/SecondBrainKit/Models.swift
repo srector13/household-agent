@@ -1100,6 +1100,19 @@ public struct WidgetData: Codable, Hashable, Sendable {
     /// Every open to-do, faded ones included (the section header's count).
     public var todoTotal: Int { todos.count + max(counts.faded, faded.count) }
 
+    /// Every reminder for today on one list — the ones with a time later today too: overdue first, then
+    /// the timed ones by time, then the rest. Brain ≥ 0.29 sends them all in `todos`; an older brain kept
+    /// the timed ones in `schedule` only, so they're merged in here.
+    public var todayTodos: [TimelineEntry] {
+        let ids = Set(todos.map(\.id))
+        let timed = schedule.filter { !$0.isEvent && !ids.contains($0.id) }
+        guard !timed.isEmpty else { return todos }
+        return todos.filter(\.late) + timed.sorted { ($0.at ?? "") < ($1.at ?? "") } + todos.filter { !$0.late }
+    }
+
+    /// `todoTotal` for `todayTodos`.
+    public var todayTodoTotal: Int { todayTodos.count + max(counts.faded, faded.count) }
+
     public struct Counts: Codable, Hashable, Sendable {
         public var schedule: Int
         public var todos: Int

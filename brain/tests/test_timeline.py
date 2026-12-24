@@ -294,7 +294,10 @@ def test_widget_has_schedule_and_undated_todos(client, llm):
     assert any(t.startswith("Call the plumber") for t in todos), todos            # undated → to-dos
     assert any(t.startswith("Order the cake") for t in todos), todos              # today, untimed → to-dos
     assert todos[0] == "Return library books" and w["todos"][0]["late"]           # overdue first
-    assert any(t.startswith("Take out the trash") for t in sched), sched          # timed → schedule
+    assert any(t.startswith("Take out the trash") for t in sched), sched          # timed → schedule (older widgets)…
+    trash = next(i for i, t in enumerate(todos) if t.startswith("Take out the trash"))
+    late = sum(1 for e in w["todos"] if e["late"])
+    assert trash == late and w["todos"][trash]["due_time"] == "23:59", todos       # …and a to-do, after the overdue
     assert not any(t.startswith("Call the plumber") for t in sched)
     assert "Milk" not in todos                                                    # your undated lists stay in Reminders
     assert w["counts"]["todos"] == len(w["todos"]) and w["counts"]["overdue"] >= 1

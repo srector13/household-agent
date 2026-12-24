@@ -201,7 +201,7 @@ pub fn upcoming(t: &Timeline) -> Upcoming {
     }
     for r in &mut up.anytime {
         if let Some(e) = by_id(r.id.as_str()) {
-            r.title = s(fit(e, FLYOUT_TODO));
+            r.title = s(todo_title(e, FLYOUT_TODO));
         }
     }
     up
@@ -229,9 +229,10 @@ fn upcoming_all(t: &Timeline) -> Upcoming {
         };
         ((*e).clone(), when)
     });
-    let (rows, anytime, _) = today(t, "");
+    let (rows, _, _) = today(t, "");
     let next_id = next.as_ref().map(|(e, _)| e.id.clone()).unwrap_or_default();
     let mut after = false;
+    // Later today: events. Reminders — timed or not — are all in the to-do list below.
     let later = rows
         .into_iter()
         .filter(|r| r.kind != "now" && !r.done)
@@ -242,11 +243,36 @@ fn upcoming_all(t: &Timeline) -> Upcoming {
             }
             after
         })
+        .filter(|r| r.kind == "event")
         .take(4)
         .collect();
-    let open: Vec<Todo> = anytime.into_iter().filter(|t: &Todo| !t.done).collect();
+    let open: Vec<Todo> = today_todos(t)
+        .into_iter()
+        .filter(|e| e.id != next_id)
+        .map(|e| Todo { id: s(e.id.clone()), title: s(todo_title(e, usize::MAX)), sub: s(entry_sub(e)), done: false })
+        .collect();
     let more = open.len().saturating_sub(5);
     Upcoming { next, later, anytime: open.into_iter().take(5).collect(), more }
+}
+
+/// Every open reminder for the day — the ones with a time later today too — overdue first, then the
+/// timed ones by time, then the rest (the iPhone widget's to-do list, same order).
+pub fn today_todos(t: &Timeline) -> Vec<&TimelineEntry> {
+    let mut v: Vec<&TimelineEntry> = t.entries.iter().filter(|e| !e.is_event() && !e.done).collect();
+    v.sort_by_key(|e| {
+        let timed = e.due_time.is_some() && !e.carried && !e.late;
+        (!e.late, !timed, if timed { e.at.clone().unwrap_or_default() } else { String::new() })
+    });
+    v
+}
+
+/// "5:00 PM Pick up dry cleaning" for a reminder later today, the plain title otherwise; the title gets
+/// the form that fits in `max` characters with the time in front.
+pub fn todo_title(e: &TimelineEntry, max: usize) -> String {
+    match e.due_time.as_deref().filter(|_| !e.carried && !e.late).map(hhmm_label).filter(|t| !t.is_empty()) {
+        Some(time) => format!("{time} {}", fit(e, max.saturating_sub(time.chars().count() + 1))),
+        None => fit(e, max),
+    }
 }
 
 /// "3:00 PM · Sarah asked yesterday" style subtitle for the flyout's next card.
@@ -1059,6 +1085,28 @@ mod tests {
         assert!(up.more >= 1, "…and are counted in \"N more\"");
         let before = upcoming(&fixture());
         assert!(before.anytime.iter().any(|x| x.title == "Return library books"));
+    }
+
+    #[test]
+    fn tray_lists_every_reminder_for_today() {
+        let t = fixture();
+        let up = upcoming(&t);
+        let timed: Vec<&TimelineEntry> = t.entries.iter()
+            .filter(|e| !e.is_event() && !e.done && !e.faded && e.due_time.is_some() && !e.carried && !e.late)
+            .collect();
+        let next = up.next.as_ref().map(|(e, _)| e.id.clone()).unwrap_or_default();
+        for e in timed.iter().filter(|e| e.id != next) {
+            let row = up.anytime.iter().find(|r| r.id.as_str() == e.id);
+            assert!(row.is_some() || up.more > 0, "{} is on the to-do list", e.title);
+            if let Some(r) = row {
+                assert!(r.title.starts_with(&hhmm_label(e.due_time.as_deref().unwrap())), "{}", r.title);
+            }
+        }
+        assert!(up.later.iter().all(|r| r.kind == "event"), "later today holds events only");
+        let order = today_todos(&t);
+        if let Some(first) = order.first() {
+            assert!(first.late || order.iter().all(|e| !e.late), "overdue first");
+        }
     }
 
     #[test]

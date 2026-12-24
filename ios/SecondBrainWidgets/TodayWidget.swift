@@ -176,7 +176,7 @@ struct DayProvider: AppIntentTimelineProvider {
 
 // MARK: - Widgets
 
-/// Today: what's next, the rest of the schedule, and to-dos with no time.
+/// Today: what's next, the day's events, and every reminder for today (timed ones with their time).
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.today", intent: TodayWidgetConfig.self,
@@ -430,7 +430,9 @@ private struct TodoRow: View {
             }
             .widgetAccentable()
             // One line: the red circle already says overdue; the person is a small tag at the end.
-            FitLine(forms: e.titleForms, tag: showMeta ? e.person.map { " · " + $0.label } : nil)
+            // A reminder for later today starts with its time ("5:00 Pick up dry cleaning").
+            FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "",
+                    tag: showMeta ? e.person.map { " · " + $0.label } : nil)
                 .font(.subheadline)
             Spacer(minLength: 0)
         }
@@ -576,8 +578,14 @@ struct TodayWidgetView: View {
     }
 
     private var data: WidgetData? { entry.data }
-    private var todos: [TLEntry] { data?.todos ?? [] }
+    /// Every reminder for today, the ones with a time later today included (overdue first, then by time).
+    private var todos: [TLEntry] { data?.todayTodos ?? [] }
     private var schedule: [TLEntry] { data?.schedule ?? [] }
+    /// The schedule column holds events; reminders, timed or not, are in the to-do list.
+    private var events: [TLEntry] { schedule.filter(\.isEvent) }
+    /// The to-do list without the one the big "next" card already shows.
+    private var listTodos: [TLEntry] { todos.filter { $0.id != data?.next?.id } }
+    private var listTotal: Int { todoTotal - (todos.count - listTodos.count) }
 
     // Lock Screen
 
@@ -592,7 +600,7 @@ struct TodayWidgetView: View {
 
     private var circular: some View {
         let done = data?.counts.doneToday ?? 0
-        let total = done + todos.count + schedule.filter { !$0.isEvent }.count
+        let total = done + todos.count
         return Gauge(value: Double(done), in: 0...Double(max(total, 1))) {
             Image(systemName: "checkmark")
         } currentValueLabel: {
@@ -607,8 +615,10 @@ struct TodayWidgetView: View {
             if let n = data?.next {
                 FitLine(forms: n.titleForms, before: n.widgetTime.map { $0 + " " } ?? "").font(.headline).widgetAccentable()
             }
-            ForEach(todos.prefix(data?.next == nil ? 3 : 2)) { e in
-                Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.caption)
+            ForEach(listTodos.prefix(data?.next == nil ? 3 : 2)) { e in
+                Label { FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "") } icon: {
+                    Image(systemName: "circle")
+                }.font(.caption)
             }
             if data?.next == nil && todos.isEmpty { Text("All clear").font(.headline) }
         }
@@ -640,7 +650,7 @@ struct TodayWidgetView: View {
                 DateHeader(date: entry.date, big: false)
                 NextCard(e: data?.next, now: entry.date).layoutPriority(1)
                 Spacer(minLength: 0)
-                if let later = schedule.first(where: { $0.id != data?.next?.id }) {
+                if let later = events.first(where: { $0.id != data?.next?.id }) {
                     ScheduleRow(e: later, compact: true)
                 }
             }
@@ -648,13 +658,13 @@ struct TodayWidgetView: View {
             ViewThatFits(in: .vertical) {
                 ForEach([4, 3, 2, 1, 0], id: \.self) { n in
                     VStack(alignment: .leading, spacing: 7) {
-                        SectionTitle(title: "To-Dos", symbol: "checklist", count: todoTotal,
-                                     more: todoTotal - min(n, todos.count), url: "secondbrain:///items")
+                        SectionTitle(title: "To-Dos", symbol: "checklist", count: listTotal,
+                                     more: listTotal - min(n, listTodos.count), url: "secondbrain:///items")
                         ReviewChip(count: data?.review ?? 0)
-                        if todoTotal == 0 {
+                        if listTotal == 0 {
                             Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
                         }
-                        ForEach(todos.prefix(n)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
+                        ForEach(listTodos.prefix(n)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
                     }
                 }
             }
@@ -702,12 +712,12 @@ struct TodayWidgetView: View {
             ViewThatFits(in: .vertical) {
                 ForEach([8, 7, 6, 5, 4, 3, 2, 1, 0], id: \.self) { n in
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionTitle(title: "Schedule", symbol: "calendar.day.timeline.left", count: schedule.count,
-                                     more: schedule.count - min(n, schedule.count))
-                        if schedule.isEmpty {
+                        SectionTitle(title: "Schedule", symbol: "calendar.day.timeline.left", count: events.count,
+                                     more: events.count - min(n, events.count))
+                        if events.isEmpty {
                             Text("Nothing else scheduled today").font(.subheadline).foregroundStyle(.secondary)
                         }
-                        ForEach(schedule.prefix(n)) { e in ScheduleRow(e: e, countdownFrom: e.id == nextId ? entry.date : nil) }
+                        ForEach(events.prefix(n)) { e in ScheduleRow(e: e, countdownFrom: e.id == nextId ? entry.date : nil) }
                     }
                 }
             }
@@ -716,12 +726,12 @@ struct TodayWidgetView: View {
             ViewThatFits(in: .vertical) {
                 ForEach([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], id: \.self) { n in
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionTitle(title: "To-Dos", symbol: "checklist", count: todoTotal,
-                                     more: todoTotal - min(n, todos.count), url: "secondbrain:///items")
-                        if todoTotal == 0 {
+                        SectionTitle(title: "To-Dos", symbol: "checklist", count: listTotal,
+                                     more: listTotal - min(n, listTodos.count), url: "secondbrain:///items")
+                        if listTotal == 0 {
                             Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
                         }
-                        ForEach(todos.prefix(n)) { e in TodoRow(e: e, connection: entry.connection) }
+                        ForEach(listTodos.prefix(n)) { e in TodoRow(e: e, connection: entry.connection) }
                     }
                 }
             }
@@ -743,14 +753,14 @@ struct TodayWidgetView: View {
     }
 
     private func largeBody(schedule maxS: Int, todos maxT: Int) -> some View {
-        let shownS = Array(schedule.prefix(maxS))
+        let shownS = Array(events.prefix(maxS))
         let shownT = Array(todos.prefix(maxT))
         return VStack(alignment: .leading, spacing: 8) {
             DayHeader(date: entry.date, data: data, offline: entry.problem == .offline)
                 .padding(.bottom, 2)
-            SectionTitle(title: "Schedule", symbol: "calendar.day.timeline.left", count: schedule.count,
-                         more: schedule.count - shownS.count)
-            if schedule.isEmpty {
+            SectionTitle(title: "Schedule", symbol: "calendar.day.timeline.left", count: events.count,
+                         more: events.count - shownS.count)
+            if events.isEmpty {
                 Text("Nothing else scheduled today").font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(shownS) { e in ScheduleRow(e: e, countdownFrom: e.id == nextId ? entry.date : nil) }
@@ -766,11 +776,11 @@ struct TodayWidgetView: View {
     }
 
     /// Every open to-do, including the ones that faded off the widget.
-    private var todoTotal: Int { data?.todoTotal ?? todos.count }
+    private var todoTotal: Int { data?.todayTodoTotal ?? todos.count }
 
-    /// The first event or timed reminder still ahead: it gets the "in 42 min".
+    /// The first event still ahead: it gets the "in 42 min".
     private var nextId: String? {
-        schedule.first { ($0.startDate ?? $0.atDate ?? .distantPast) > entry.date }?.id
+        events.first { ($0.startDate ?? $0.atDate ?? .distantPast) > entry.date }?.id
     }
 }
 
@@ -794,8 +804,9 @@ struct TodosWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: DayEntry
 
-    private var todos: [TLEntry] { entry.data?.todos ?? [] }
-    private var total: Int { entry.data?.todoTotal ?? todos.count }
+    /// Every reminder for today, timed ones included.
+    private var todos: [TLEntry] { entry.data?.todayTodos ?? [] }
+    private var total: Int { entry.data?.todayTodoTotal ?? todos.count }
 
     /// Rows to try, most first; the first that fits wins (per column on medium).
     private var tries: [Int] {
