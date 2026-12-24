@@ -230,6 +230,7 @@ private struct MakesPage: View {
                         IconTile(symbol: "calendar.day.timeline.left", color: .blue, size: 29)
                     }
                 }
+                .tint(.primary)   // a row like the others, not a blue link
                 .accessibilityIdentifier("more-sources")
                 page("Weather", "cloud.sun.fill", .blue) { WeatherPage(store: store) }
             }
