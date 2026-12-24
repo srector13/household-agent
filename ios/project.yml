@@ -1,5 +1,6 @@
 # XcodeGen spec — generate the project with:  cd ios && xcodegen generate
-# CI builds it unsigned (.github/workflows/build-ipa.yml) for re-signing with Feather.
+# CI builds it unsigned (.github/workflows/build-ipa.yml) for re-signing with Feather, and — when the
+# signing secrets are set (docs/SIGNING.md) — signed for your devices, to install from the brain.
 # To run from Xcode instead: open SecondBrain.xcodeproj, set your team, run on the iPhone.
 name: SecondBrain
 options:
@@ -16,6 +17,9 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_STRICT_CONCURRENCY: minimal
+    # The app's ID; the widgets and Share extension hang off it. The signed release build overrides it
+    # (repo variable IOS_BUNDLE_ID) when Apple won't register this one for your team.
+    SB_BUNDLE_ID: PolarReality.SecondBrain
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   SecondBrain:
@@ -29,7 +33,7 @@ targets:
       - target: SecondBrainShare     # "Second Brain" in the share sheet
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain   # Feather can re-sign under another ID
+        PRODUCT_BUNDLE_IDENTIFIER: $(SB_BUNDLE_ID)   # Feather can re-sign under another ID
         PRODUCT_NAME: SecondBrain
         TARGETED_DEVICE_FAMILY: "1,2"                       # iPhone and iPad
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -95,7 +99,7 @@ targets:
       - package: SecondBrainKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain.Widgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(SB_BUNDLE_ID).Widgets
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_NAME: SecondBrainWidgets
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -131,7 +135,7 @@ targets:
       - sdk: PDFKit.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain.Share
+        PRODUCT_BUNDLE_IDENTIFIER: $(SB_BUNDLE_ID).Share
         PRODUCT_NAME: SecondBrainShare
         TARGETED_DEVICE_FAMILY: "1,2"
         DEVELOPMENT_TEAM: ""
@@ -169,7 +173,7 @@ targets:
       - target: SecondBrain
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain.UITests
+        PRODUCT_BUNDLE_IDENTIFIER: $(SB_BUNDLE_ID).UITests
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: SecondBrain

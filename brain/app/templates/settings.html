@@ -46,6 +46,7 @@
     <a href="#daily"><span class="tile t-yellow">{{ icon("sun") }}</span>Daily rhythm</a>
     <a href="#sources"><span class="tile t-cyan">{{ icon("cloud") }}</span>Screenshots, calls & weather</a>
     <a href="#model"><span class="tile t-mint">{{ icon("sparkles") }}</span>Model</a>
+    <a href="#appupdates"><span class="tile t-blue">{{ icon("download") }}</span>App updates</a>
     <a href="#alerts"><span class="tile t-red">{{ icon("bell") }}</span>Alerts & dashboard</a>
     <a href="#mail"><span class="tile t-blue">{{ icon("mail") }}</span>Mail</a>
     <a href="#general"><span class="tile t-gray">{{ icon("globe") }}</span>General</a>
@@ -210,6 +211,17 @@
         <div class="full">{{ toggle("llm.disable_thinking", "Disable thinking (older setting)", "Used only when Thinking isn't set: sends enable_thinking=false (Qwen3).") }}</div>
       </div>
       {{ foot("model") }}
+    </form>
+
+    <!-- APP UPDATES -->
+    <form class="sec card" id="appupdates" data-section>
+      <div class="card-h"><div><h2>App updates</h2><p>Install the iPhone/iPad app from the brain, signed for your devices by the release pipeline (docs/SIGNING.md).</p></div>
+        <div class="right"><a class="btn sm" href="/install">{{ icon("download", 14) }}Install page</a></div></div>
+      <div class="card-b fields">
+        {{ secret("app_updates.passphrase", "Passphrase", "The same as the IOS_DIST_PASSPHRASE GitHub secret; it decrypts the signed app.") }}
+        {{ text("app_updates.repo", "GitHub repo", "owner/name whose releases carry the signed app.") }}
+      </div>
+      {{ foot("appupdates") }}
     </form>
 
     <!-- ALERTS -->

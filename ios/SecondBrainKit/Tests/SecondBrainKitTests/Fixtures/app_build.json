@@ -1,0 +1,15 @@
+{
+  "available": true,
+  "version": "1.0.40",
+  "build": "40",
+  "bundle_id": "PolarReality.SecondBrain",
+  "tag": "v1.0.40",
+  "published_at": "2026-12-24T10:00:00Z",
+  "latest_tag": "v1.0.40",
+  "latest_signed": true,
+  "install_url": "itms-services://?action=download-manifest&url=https%3A%2F%2Fbrain.example.ts.net%2Fdist%2F3e43fba433f3dc0ef4cdcb1047c2a985%2Fmanifest.plist",
+  "page_url": "https://brain.example.ts.net/install",
+  "problem": null,
+  "error": null,
+  "checked_at": "2026-12-24T04:27:23.297396+00:00"
+}

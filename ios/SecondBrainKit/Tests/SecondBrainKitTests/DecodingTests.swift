@@ -128,6 +128,19 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(s.hideDuplicates, true)
     }
 
+    func testAppBuild() throws {
+        let b: AppBuild = try fixture("app_build")
+        XCTAssertTrue(b.available)
+        XCTAssertEqual(b.version, "1.0.40")
+        XCTAssertTrue(b.installUrl?.hasPrefix("itms-services://") ?? false)
+        XCTAssertTrue(b.isNewer(than: "1.0.9"))
+        XCTAssertFalse(b.isNewer(than: "1.0.40"))
+        let off = ##"{"available":false,"problem":"not_set_up","install_url":null}"##
+        let o = try BrainAPI.decoder.decode(AppBuild.self, from: Data(off.utf8))
+        XCTAssertEqual(o.problem, "not_set_up")
+        XCTAssertFalse(o.isNewer(than: "1.0.1"))
+    }
+
     func testModelSettings() throws {
         let m: ModelSettings = try fixture("llm")
         XCTAssertEqual(m.model, "Glimmer")

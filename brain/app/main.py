@@ -25,6 +25,7 @@ from .backup import backup_if_due
 from .calls import CallReport, Calls
 from .commands import Bus, CommandQueue
 from .daily import Daily
+from .distribute import AppDist
 from .external import External, Snapshot
 from .people import AvatarReport, People
 from .quick import Quick
@@ -61,7 +62,7 @@ AGENT_PATHS = ("/api/agent/", "/api/events")
 
 def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alerter: Alerter | None = None,
                background: bool = True, base_raw: dict | None = None, push_sender=None,
-               apns_sender=None, weather_fetcher=None) -> FastAPI:
+               apns_sender=None, weather_fetcher=None, dist_fetcher=None) -> FastAPI:
     if cfg is None:
         base_raw = load_raw()
         cfg = Config.model_validate(base_raw)
@@ -77,6 +78,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     daily = Daily(cfg, db, pipeline.items, queue, llm, alerter, bus)
     from .push import Push
     push = Push(cfg, db, sender=push_sender, apns_sender=apns_sender)
+    dist = AppDist(cfg, db, Path(cfg.storage.db_path).resolve().parent / "app", fetch=dist_fetcher)
     alerter.push = pipeline.push = daily.push = push
     external = External(cfg, db)
     from .short import ShortTitles
@@ -543,7 +545,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
     app.include_router(build_router(
         cfg=cfg, db=db, pipeline=pipeline, daily=daily, health=health, queue=queue, external=external,
         people=people, weekly=weekly, focus=focus, quick=quick, settings=settings, push=push, shorts=shorts, learning=learning, profiles=profiles, weather=weather,
-        dash_auth=dash_auth, badge_count=badge_count, wake=queue.wake, bus=bus, state=app.state))
+        dash_auth=dash_auth, badge_count=badge_count, wake=queue.wake, bus=bus, state=app.state, dist=dist))
 
     @app.post("/api/weekly/finish", dependencies=[Depends(dash_auth)])
     async def weekly_finish(body: dict = Body(default={})):
@@ -751,6 +753,29 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
                     prompt=pipeline.prompt, dbinfo=views.db_info(db), history=settings.history(25),
                     funnel=views.funnel(db, 24), latency=views.latency(db), settings_version=settings.version,
                     agent_cfg=settings.agent_config())
+
+    # ---- installing the iPhone/iPad app (signed by the release pipeline) -----------------------
+    # No login on /dist: iOS fetches the manifest and the .ipa itself, without cookies. The path's random
+    # token is the key; it's only shown to someone logged in (the Install page, the app's Settings).
+    @app.get("/dist/{token}/manifest.plist")
+    async def dist_manifest(token: str):
+        if not secrets.compare_digest(token, dist.token()):
+            raise HTTPException(404)
+        xml = dist.manifest()
+        if xml is None:
+            raise HTTPException(404)
+        return Response(xml, media_type="text/xml")
+
+    @app.get("/dist/{token}/SecondBrain.ipa")
+    async def dist_ipa(token: str):
+        if not secrets.compare_digest(token, dist.token()) or not dist.build():
+            raise HTTPException(404)
+        from fastapi.responses import FileResponse
+        return FileResponse(dist.ipa_path, media_type="application/octet-stream", filename="SecondBrain.ipa")
+
+    @app.get("/install", response_class=HTMLResponse, dependencies=[Depends(dash_auth)])
+    async def install_page(request: Request):
+        return page(request, "install.html", "settings", d=await dist.check())
 
     @app.get("/settings", response_class=HTMLResponse, dependencies=[Depends(dash_auth)])
     async def settings_page(request: Request):

@@ -460,6 +460,33 @@ public struct NudgeReply: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey { case ok, id, hiddenUntil = "hidden_until" }
 }
 
+/// GET /api/v1/app/build (brain ≥ 0.28): the newest signed build the brain can install, or why it can't.
+public struct AppBuild: Codable, Hashable, Sendable {
+    public var available: Bool
+    public var version: String?
+    public var build: String?
+    public var bundleId: String?
+    public var tag: String?
+    public var publishedAt: String?
+    /// itms-services:// link: opening it installs the app (needs the brain's https:// address).
+    public var installUrl: String?
+    public var pageUrl: String?
+    /// nil, "not_set_up", "not_https", "no_signed_build" or "error".
+    public var problem: String?
+    public var error: String?
+    enum CodingKeys: String, CodingKey {
+        case available, version, build, tag, problem, error
+        case bundleId = "bundle_id", publishedAt = "published_at", installUrl = "install_url", pageUrl = "page_url"
+    }
+
+    /// Newer than the version that's running (1.0.9 < 1.0.10).
+    public func isNewer(than running: String?) -> Bool {
+        guard available, let version else { return false }
+        guard let running, !running.isEmpty else { return true }
+        return version.compare(running, options: .numeric) == .orderedDescending
+    }
+}
+
 /// GET/PUT /api/v1/llm (brain ≥ 0.27): the model in use, how hard it thinks, and what the server offers.
 public struct ModelSettings: Codable, Hashable, Sendable {
     public var model: String

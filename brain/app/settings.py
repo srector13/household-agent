@@ -36,6 +36,7 @@ EDITABLE: dict[str, Any] = {
               "calendars": {"default": True, "default_duration_min": True, "alert_minutes_before": True}},
     "alerts": {"discord_webhook_url": True, "heartbeat_timeout_s": True},
     "dashboard": {"public_url": True, "app_name": True},
+    "app_updates": {"repo": True, "passphrase": True},
     "collections": True,
     "push": {"enabled": True, "daily": True, "review": True, "new_items": True, "followups": True, "weekly": True,
              "system": True, "discord_too": True, "quiet_start": True, "quiet_end": True,
@@ -47,7 +48,7 @@ EDITABLE: dict[str, Any] = {
               "discord": True, "weekly_day": True, "weekly_time": True},
 }
 SECRETS = {("llm", "api_key"), ("watch", "mail", "password"), ("alerts", "discord_webhook_url"),
-           ("push", "apns_key")}
+           ("push", "apns_key"), ("app_updates", "passphrase")}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings_history (

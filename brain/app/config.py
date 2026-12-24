@@ -309,6 +309,12 @@ class DashboardConfig(BaseModel):
     app_name: str = Field("Second Brain", min_length=1, max_length=40)  # home-screen / PWA name
 
 
+class AppUpdatesConfig(BaseModel):
+    """Install the iPhone/iPad app from the brain (the release pipeline signs it; see docs/SIGNING.md)."""
+    repo: str = "srector13/household-agent"   # GitHub repo whose releases carry the signed app
+    passphrase: str | None = None             # the same IOS_DIST_PASSPHRASE the pipeline encrypts it with
+
+
 class SecurityConfig(BaseModel):
     agent_token: str = ""
 
@@ -364,6 +370,7 @@ class Config(BaseModel):
     weather: WeatherConfig = Field(default_factory=WeatherConfig)
     alerts: AlertsConfig = Field(default_factory=AlertsConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
+    app_updates: AppUpdatesConfig = Field(default_factory=AppUpdatesConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
 
@@ -400,6 +407,7 @@ ENV_OVERRIDES: dict[str, tuple[str, ...]] = {
     "HA_DB_PATH": ("storage", "db_path"),
     "HA_LLM_BASE_URL": ("llm", "base_url"),
     "HA_LLM_MODEL": ("llm", "model"),
+    "HA_APP_PASSPHRASE": ("app_updates", "passphrase"),
 }
 
 

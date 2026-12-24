@@ -123,6 +123,7 @@ private struct SettingsRoot: View {
                 NavigationLink(value: Route.server) {
                     Label { Text("Connection") } icon: { IconTile(symbol: "antenna.radiowaves.left.and.right", color: .blue, size: 29) }
                 }
+                page("App Updates", "arrow.down.app.fill", .green) { AppUpdatesPage(store: store) }
             } header: {
                 Text("Notifications & Connection")
             }
@@ -792,6 +793,103 @@ private struct ModelPage: View {
             } catch {
                 app.show(error.localizedDescription, error: true)
             }
+        }
+    }
+}
+
+/// Install the app from the brain: the release pipeline signs it for your devices (app, widgets and Share
+/// each with their own profile), so there's nothing to re-sign in Feather (brain ≥ 0.28, docs/SIGNING.md).
+private struct AppUpdatesPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+    let store: SettingsStore
+    @State private var build: AppBuild?
+    @State private var loading = false
+    @State private var unsupported = false
+
+    private var running: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("This App", value: running.isEmpty ? "—" : running)
+                if let b = build, b.available, let v = b.version {
+                    LabeledContent("Newest Signed Build", value: v)
+                }
+            } footer: {
+                status
+            }
+            if let b = build, b.available, let link = b.installUrl.flatMap({ URL(string: $0) }) {
+                Section {
+                    Button {
+                        openURL(link)
+                    } label: {
+                        Label(b.isNewer(than: running) ? "Install \(b.version ?? "")" : "Reinstall \(b.version ?? "")",
+                              systemImage: "arrow.down.app.fill")
+                    }
+                    .accessibilityIdentifier("install-update")
+                } footer: {
+                    Text("Signed for your devices by the release pipeline, so the widgets, Share and push notifications all work. iOS asks you to confirm, then installs it over this app. The first time, delete any copy you signed with Feather.")
+                }
+            }
+            if !unsupported {
+                Section {
+                    SecretField(store: store, path: "app_updates.passphrase", label: "Passphrase",
+                                help: "The same as the IOS_DIST_PASSPHRASE secret on GitHub; it unlocks the signed app.")
+                    TextFieldRow(store: store, path: "app_updates.repo", label: "GitHub Repo")
+                } header: {
+                    Text("Setup")
+                }
+                Section {
+                    Button(loading ? "Checking…" : "Check for a New Build") { Task { await load(force: true) } }
+                        .disabled(loading)
+                }
+            }
+        }
+        .task { await load(force: false) }
+        .refreshable { await load(force: true) }
+        .onChange(of: store["app_updates.passphrase"]) { _, _ in Task { await load(force: true) } }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        if unsupported {
+            Text("Update the brain to 0.28 to install the app straight from it.")
+        } else if let b = build {
+            switch b.problem {
+            case "not_set_up":
+                Text("Not set up yet: enter the passphrase below — the one you saved as IOS_DIST_PASSPHRASE on GitHub.")
+            case "not_https":
+                Text("iOS only installs apps from a secure address. Set the brain's Dashboard URL (Settings → Alerts) to its https:// Tailscale name.")
+            case "no_signed_build":
+                Text("The newest release has no signed build yet. Add the signing secrets on GitHub and run Build release.")
+            case "error":
+                Label(b.error ?? "Couldn't get the build.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            default:
+                if let e = b.error {
+                    Label(e + " Showing the last build that worked.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                } else if b.isNewer(than: running) {
+                    Label("An update is ready to install.", systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
+                } else {
+                    Label("You're up to date.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+            }
+        } else if loading {
+            Text("Checking…")
+        }
+    }
+
+    private func load(force: Bool) async {
+        guard let api = app.api else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            build = force ? try await api.checkAppBuild() : try await api.appBuild()
+            unsupported = false
+        } catch {
+            if build == nil { unsupported = true }
         }
     }
 }

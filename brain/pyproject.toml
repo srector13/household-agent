@@ -1,6 +1,6 @@
 [project]
 name = "household-brain"
-version = "0.27.0"
+version = "0.28.0"
 description = "Household agent brain: ingest messages, extract tasks with a local LLM, queue Apple Reminders/Calendar commands."
 requires-python = ">=3.12"
 dependencies = [
@@ -14,6 +14,7 @@ dependencies = [
   "imapclient>=3.0",
   "tzdata>=2024.1",
   "pywebpush>=2.0",
+  "cryptography>=42",
 ]
 
 [project.optional-dependencies]

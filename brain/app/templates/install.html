@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Install the app · {{ cfg.dashboard.app_name }}{% endblock %}
+{% block heading %}Install the app{% endblock %}
+{% block subheading %}<div class="sub">The iPhone and iPad app, signed for your devices by the release pipeline — widgets and Share included</div>{% endblock %}
+{% block actions %}
+<button class="btn sm" onclick="checkNow(this)">{{ icon("refresh", 15) }}<span>Check for a new build</span></button>
+{% endblock %}
+{% block content %}
+<div class="stack" style="max-width:720px">
+  {% if d.available %}
+  <div class="card">
+    <div class="card-b" style="display:grid;gap:14px">
+      <div>
+        <div style="font-size:22px;font-weight:700">{{ cfg.dashboard.app_name }} {{ d.version }}</div>
+        <div class="faint" style="font-size:13px">{{ d.tag }}{% if d.published_at %} · built {{ d.published_at[:10] }}{% endif %} · {{ d.bundle_id }}</div>
+      </div>
+      <a class="btn primary" href="{{ d.install_url }}" style="justify-content:center;font-size:17px;padding:14px">{{ icon("download", 18) }}Install on this iPhone or iPad</a>
+      <ol class="faint" style="margin:0;padding-left:20px;font-size:13.5px;display:grid;gap:4px">
+        <li>Open this page in Safari on the iPhone or iPad, then tap Install and confirm.</li>
+        <li>The first time, delete any copy you signed yourself with Feather — iOS won't replace an app signed by someone else.</li>
+        <li>Open the app once, then add the widgets and paste the connection code (Settings → Widgets &amp; Share).</li>
+      </ol>
+      {% if d.error %}<div class="notice warn">{{ icon("alert") }}<span class="body">{{ d.error }} Showing the last build that worked.</span></div>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="card">
+    <div class="card-h"><h2>
+      {% if d.problem == "not_set_up" %}Not set up yet
+      {% elif d.problem == "not_https" %}Needs the brain's https:// address
+      {% elif d.problem == "error" %}Couldn't get the build
+      {% else %}No signed build yet{% endif %}</h2></div>
+    <div class="card-b" style="display:grid;gap:10px;font-size:14px">
+      {% if d.problem == "not_set_up" %}
+        <p>The release pipeline signs the app and encrypts it with a passphrase only you know. Enter the same passphrase you saved as the <span class="mono">IOS_DIST_PASSPHRASE</span> GitHub secret under <a class="link" href="/settings#appupdates">Settings → App updates</a>.</p>
+      {% elif d.problem == "not_https" %}
+        <p>iOS only installs apps from a secure (https) address. Set <a class="link" href="/settings#alerts">Dashboard URL</a> to the brain's Tailscale https:// name, e.g. https://brain.your-tailnet.ts.net, and open this page there.</p>
+      {% elif d.problem == "error" %}
+        <div class="notice bad">{{ icon("alert") }}<span class="body">{{ d.error }}</span></div>
+      {% else %}
+        <p>The newest release{% if d.latest_tag %} ({{ d.latest_tag }}){% endif %} has no signed app. Add the signing secrets to GitHub (docs/SIGNING.md) and run “Build release” again.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+<script>
+async function checkNow(btn) {
+  HA.busy(btn, true);
+  try { await HA.api("POST", "/api/v1/app/build/check"); location.reload(); }
+  catch (e) { HA.toast(e.message, "bad"); } finally { HA.busy(btn, false); }
+}
+</script>
+{% endblock %}

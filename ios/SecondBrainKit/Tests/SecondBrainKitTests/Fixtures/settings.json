@@ -59,6 +59,8 @@
     "alerts.heartbeat_timeout_s": 180,
     "dashboard.public_url": "http://brain:8080",
     "dashboard.app_name": "Second Brain",
+    "app_updates.repo": "srector13/household-agent",
+    "app_updates.passphrase": null,
     "collections": [
       {
         "key": "gift_ideas",
@@ -188,6 +190,8 @@
     "alerts.heartbeat_timeout_s": "file",
     "dashboard.public_url": "file",
     "dashboard.app_name": "file",
+    "app_updates.repo": "file",
+    "app_updates.passphrase": "file",
     "collections": "file",
     "push.enabled": "file",
     "push.daily": "file",

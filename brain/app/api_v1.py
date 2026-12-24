@@ -183,7 +183,7 @@ def _plain(v: Any) -> Any:
 def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, weekly, focus, quick, shorts=None,
                  learning=None, profiles=None, weather=None,
                  settings, push, dash_auth: Callable, badge_count: Callable[[], int],
-                 wake: Callable | None = None, bus=None, state=None) -> APIRouter:
+                 wake: Callable | None = None, bus=None, state=None, dist=None) -> APIRouter:
     r = APIRouter(prefix="/api/v1", dependencies=[Depends(dash_auth)])
 
     def mail_check(acct):
@@ -939,6 +939,20 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if bus:
             bus.publish({"type": "snapshot"})
         return _sources()
+
+    # ---- installing the app (signed by the release pipeline, brain ≥ 0.28) ---------------------
+    @r.get("/app/build")
+    async def app_build():
+        """The newest signed iPhone/iPad build the brain can install, and why not when it can't."""
+        if dist is None:
+            raise HTTPException(404)
+        return await dist.check()
+
+    @r.post("/app/build/check")
+    async def app_build_check():
+        if dist is None:
+            raise HTTPException(404)
+        return await dist.check(force=True)
 
     # ---- the model ------------------------------------------------------------------------------
     LEVELS = ["off", "default", "low", "medium", "high"]

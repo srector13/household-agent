@@ -36,6 +36,7 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Offline copy | ✅ | ✅ | ✅ last day | ✅ |
 | Settings (connection, notifications, appearance) | ✅ | ✅ | connection code | ✅ (connection code) |
 | Model: pick from the server's list, Thinking (Off / Low / Medium / High / Model's default) | ✅ Settings → Model | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
+| Install / update the app from the brain (signed release, docs/SIGNING.md) | ✅ Settings → App Updates | ✅ | ➖ (signed with the app) | ➖ (the .exe comes from the release) |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 

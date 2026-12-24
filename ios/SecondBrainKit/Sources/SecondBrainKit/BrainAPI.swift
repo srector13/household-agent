@@ -491,6 +491,12 @@ public final class BrainAPI: @unchecked Sendable {
         try await send("POST", "/api/v1/sources", json: ["kind": .string(kind), "name": .string(name), "shown": .bool(shown)])
     }
 
+    /// The newest signed build the brain can install (checked against GitHub at most every 30 minutes).
+    public func appBuild() async throws -> AppBuild { try await get("/api/v1/app/build") }
+
+    /// Check GitHub for a new signed build now.
+    public func checkAppBuild() async throws -> AppBuild { try await send("POST", "/api/v1/app/build/check") }
+
     /// The model, its thinking level and the server's model list (asked live; `reachable` false if it's down).
     public func modelSettings() async throws -> ModelSettings { try await get("/api/v1/llm") }
 
