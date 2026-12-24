@@ -278,14 +278,27 @@ jobs:
               | sed -E 's/[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{16,}//g' | sort -u | head -40 || true
             exit 1
           }
-          xcodebuild archive \
-            -project ios/SecondBrain.xcodeproj -scheme "$SCHEME" -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -derivedDataPath ./dd-signed \
-            -skipPackagePluginValidation -skipMacroValidation "${AUTH[@]}" \
-            DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGN_STYLE=Automatic SB_BUNDLE_ID="$IOS_BUNDLE_ID" \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-            OTHER_CODE_SIGN_FLAGS="--keychain $KC" > "$RUNNER_TEMP/archive.log" 2>&1 \
-            || fail "Signing the archive failed" "$RUNNER_TEMP/archive.log"
+          # Xcode saves the profiles it creates here; on a fresh runner the folder doesn't exist yet and a
+          # target can be built before its new profile is on disk ("Build input file cannot be found").
+          mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+                   "$HOME/Library/MobileDevice/Provisioning Profiles"
+          archive() {
+            rm -rf "$ARCHIVE"
+            xcodebuild archive \
+              -project ios/SecondBrain.xcodeproj -scheme "$SCHEME" -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -derivedDataPath ./dd-signed \
+              -skipPackagePluginValidation -skipMacroValidation "${AUTH[@]}" \
+              DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGN_STYLE=Automatic SB_BUNDLE_ID="$IOS_BUNDLE_ID" \
+              MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+              OTHER_CODE_SIGN_FLAGS="--keychain $KC" > "$1" 2>&1
+          }
+          if ! archive "$RUNNER_TEMP/archive.log"; then
+            # The profiles made on the first try are on disk now; one more try picks them up.
+            grep -q "Build input file cannot be found.*Provisioning Profiles" "$RUNNER_TEMP/archive.log" \
+              || fail "Signing the archive failed" "$RUNNER_TEMP/archive.log"
+            echo "New profiles weren't on disk in time; building again with them."
+            archive "$RUNNER_TEMP/archive2.log" || fail "Signing the archive failed" "$RUNNER_TEMP/archive2.log"
+          fi
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
