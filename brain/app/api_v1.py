@@ -469,7 +469,25 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     async def activity(q: str | None = None, status: str | None = None, source: str | None = None, limit: int = 150):
         evs = views.search_events(db, q=q, status=status or None, source=source or None, limit=min(limit, 500))
         return {"events": [event_dto(e) for e in evs], "counts": views.status_counts(db),
+                "failed_reads": len(pipeline.failed_reads(14)),
                 "statuses": [{"key": k, "label": v} for k, v in STATUS_LABEL.items()]}
+
+    @r.get("/activity/failed")
+    async def failed_reads(days: int = 14):
+        """Messages the model couldn't read in the last `days` (they can be read again)."""
+        rows = pipeline.failed_reads(max(1, min(days, 90)))
+        return {"count": len(rows), "days": days, "last_error": rows[-1]["last_error"] if rows else None}
+
+    @r.post("/activity/retry-failed")
+    async def retry_failed(body: dict = Body(default={})):
+        """Read them all again with today's model; returns how many went back in the queue."""
+        days = body.get("days", 14)
+        if not isinstance(days, int) or not 1 <= days <= 90:
+            raise HTTPException(400, "days must be 1–90")
+        n = await pipeline.retry_failed(days)
+        if bus and n:
+            bus.publish({"type": "snapshot"})
+        return {"ok": True, "retried": n}
 
     @r.get("/events/{event_id:path}")
     async def event_detail(event_id: str):
@@ -493,7 +511,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         its = [item_dto(i) for i in db.all("SELECT * FROM items WHERE origin_event_id=? ORDER BY seq", (event_id,))
                for i in [items._decode(i)]]
         ex = ev["extraction"]
-        return {"event": event_dto(ev), "context": ev["recent_context"], "can": can, "trace": trace,
+        # Which model read it (brain ≥ 0.30 records it with every read).
+        read = next((t["data"] for t in reversed(db.get_trace(event_id)) if t["step"] in ("extract", "extract_error")
+                     and isinstance(t["data"], dict) and t["data"].get("model")), None)
+        read_by = {"model": read["model"], "thinking": read.get("thinking")} if read else None
+        return {"event": event_dto(ev), "context": ev["recent_context"], "can": can, "trace": trace, "read_by": read_by,
                 "commands": commands, "items": its, "proposals": proposals(ev), "reasons": review_reasons(ev)
                 if ev["status"] == m.NEEDS_REVIEW else [],
                 "reasoning": (ex or {}).get("reasoning_brief"), "prompt_version": ev.get("prompt_version"),
@@ -939,6 +961,24 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         if bus:
             bus.publish({"type": "snapshot"})
         return _sources()
+
+    # ---- the MCP connector (brain ≥ 0.30) ----------------------------------------------------
+    @r.get("/connector")
+    async def connector_status():
+        """Muse/Claude connector: on/off, what it may do, its private URL and when it was last used."""
+        c = getattr(state, "connector", None)
+        if c is None:
+            raise HTTPException(404)
+        return c.status()
+
+    @r.post("/connector/rotate")
+    async def connector_rotate():
+        """A new private URL; the old one stops working (re-add the connector in Muse)."""
+        c = getattr(state, "connector", None)
+        if c is None:
+            raise HTTPException(404)
+        c.rotate()
+        return c.status()
 
     # ---- installing the app (signed by the release pipeline, brain ≥ 0.28) ---------------------
     @r.get("/app/build")

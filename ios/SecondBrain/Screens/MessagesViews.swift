@@ -14,6 +14,9 @@ struct ActivityView: View {
     var body: some View {
         Loader({ [status, debounced] api in try await api.activity(query: debounced, status: status) }) { a in
             List {
+                if let n = a.failedReads, n > 0, debounced.isEmpty, status == nil || status == "failed" {
+                    RetryFailedRow(count: n)
+                }
                 if a.events.isEmpty {
                     if debounced.isEmpty { ContentUnavailableView("No Messages", systemImage: "tray") }
                     else { ContentUnavailableView.search(text: debounced) }
@@ -46,6 +49,51 @@ struct ActivityView: View {
             }
         }
         .onAppear { if !appeared { status = initialStatus; appeared = true } }
+    }
+}
+
+/// "3 messages the model couldn't read · Retry" — after a model outage or a wrong model name, read them
+/// again with today's model (brain ≥ 0.30).
+private struct RetryFailedRow: View {
+    @Environment(AppModel.self) private var app
+    let count: Int
+    @State private var busy = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.clockwise.circle.fill")
+                .font(.title3).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(count == 1 ? "1 message the model couldn't read" : "\(count) messages the model couldn't read")
+                    .font(.subheadline.weight(.semibold))
+                Text("Read them again with today's model.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button {
+                retry()
+            } label: {
+                if busy { ProgressView() } else { Text("Retry").bold() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy)
+            .accessibilityIdentifier("retry-failed")
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func retry() {
+        guard let api = app.api else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let r = try await api.retryFailed()
+                app.show(r.retried == 1 ? "Reading 1 message again" : "Reading \(r.retried) messages again")
+                app.changed()
+            } catch {
+                app.show(error.localizedDescription, error: true)
+            }
+        }
     }
 }
 
@@ -157,7 +205,10 @@ private struct EventDetailList: View {
                 Text("How It Was Handled")
             } footer: {
                 let total = d.trace.compactMap(\.durationMs).reduce(0, +)
-                Text("\(d.trace.count) steps" + (total > 0 ? " · \(total) ms" : "") + (d.promptVersion.map { " · \($0)" } ?? ""))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(d.trace.count) steps" + (total > 0 ? " · \(total) ms" : "") + (d.promptVersion.map { " · \($0)" } ?? ""))
+                    if let r = d.readBy { Text("Read by \(r.text)") }
+                }
             }
 
             if !d.commands.isEmpty {

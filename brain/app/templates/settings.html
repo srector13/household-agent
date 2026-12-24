@@ -46,6 +46,7 @@
     <a href="#daily"><span class="tile t-yellow">{{ icon("sun") }}</span>Daily rhythm</a>
     <a href="#sources"><span class="tile t-cyan">{{ icon("cloud") }}</span>Screenshots, calls & weather</a>
     <a href="#model"><span class="tile t-mint">{{ icon("sparkles") }}</span>Model</a>
+    <a href="#connector"><span class="tile t-blue">{{ icon("sparkles") }}</span>Assistants &amp; glasses</a>
     <a href="#appupdates"><span class="tile t-blue">{{ icon("download") }}</span>App updates</a>
     <a href="#alerts"><span class="tile t-red">{{ icon("bell") }}</span>Alerts & dashboard</a>
     <a href="#mail"><span class="tile t-blue">{{ icon("mail") }}</span>Mail</a>
@@ -211,6 +212,29 @@
         <div class="full">{{ toggle("llm.disable_thinking", "Disable thinking (older setting)", "Used only when Thinking isn't set: sends enable_thinking=false (Qwen3).") }}</div>
       </div>
       {{ foot("model") }}
+    </form>
+
+    <!-- ASSISTANTS (MCP connector) -->
+    <form class="sec card" id="connector" data-section>
+      <div class="card-h"><div><h2>Assistants &amp; glasses</h2><p>Let Muse (Meta glasses), Claude or any assistant that takes a custom MCP connector read your day, add things and ask (docs/CONNECTOR.md). What you ask goes through that assistant's servers.</p></div></div>
+      <div class="card-b fields">
+        <div class="full">{{ toggle("connector.enabled", "Let assistants use Second Brain") }}</div>
+        <div class="full">{{ toggle("connector.allow_changes", "Make changes", "Add reminders and notes, add to lists, tick off to-dos.") }}</div>
+        <div class="full">{{ toggle("connector.allow_ask", "Ask & people", "Answer questions from what's saved, and look people up.") }}</div>
+        {{ text("connector.public_url", "Public address", "Leave empty for https://<brain>:8443 (Tailscale Funnel).", "url") }}
+        <div class="f full" id="conn-box" style="display:grid;gap:6px">
+          <span style="font-weight:600;font-size:13px">Private address</span>
+          <div class="row-flex"><span class="mono" id="conn-url" style="word-break:break-all;flex:1">…</span>
+            <button class="btn sm" type="button" onclick="copyConn('conn-url', this)">Copy</button>
+            <button class="btn sm danger" type="button" onclick="rotateConn(this)">New address</button></div>
+          <span class="help">Paste it in Muse → Settings → Connectors → Add custom connector (or Claude → Connectors). Anyone with it can use what's on above.</span>
+          <span style="font-weight:600;font-size:13px;margin-top:6px">Make it reachable (once, on the brain's computer)</span>
+          <div class="row-flex"><span class="mono" id="conn-cmd" style="flex:1"></span>
+            <button class="btn sm" type="button" onclick="copyConn('conn-cmd', this)">Copy</button></div>
+          <span class="help" id="conn-used"></span>
+        </div>
+      </div>
+      {{ foot("connector") }}
     </form>
 
     <!-- APP UPDATES -->
@@ -500,6 +524,25 @@ async function testAlert(btn) {
   try { await HA.api("POST", "/api/system/test-alert"); HA.toast("Test alert sent — check Discord"); }
   catch (e) { HA.toast(e.message + " (save the webhook first)", "bad"); } finally { HA.busy(btn, false); }
 }
+
+/* ---------- connector ---------- */
+async function loadConn() {
+  try {
+    const d = await HA.api("GET", "/api/v1/connector");
+    document.getElementById("conn-url").textContent = d.url || "Set the Dashboard URL to the brain's https:// Tailscale name first.";
+    document.getElementById("conn-cmd").textContent = d.funnel_command;
+    document.getElementById("conn-used").textContent = d.last_used_at
+      ? `Last used ${new Date(d.last_used_at).toLocaleString()} · ${d.calls} requests` : "Not used yet.";
+  } catch (e) { document.getElementById("conn-box").hidden = true; }
+}
+function copyConn(id, btn) { navigator.clipboard.writeText(document.getElementById(id).textContent); HA.toast("Copied"); }
+async function rotateConn(btn) {
+  if (!confirm("Make a new private address? Assistants using the old one lose access until you add the new one.")) return;
+  HA.busy(btn, true);
+  try { await HA.api("POST", "/api/v1/connector/rotate"); await loadConn(); HA.toast("New address made"); }
+  catch (e) { HA.toast(e.message, "bad"); } finally { HA.busy(btn, false); }
+}
+loadConn();
 
 /* ---------- collections ---------- */
 let COLS = {{ s["values"]["collections"]|tojson }};

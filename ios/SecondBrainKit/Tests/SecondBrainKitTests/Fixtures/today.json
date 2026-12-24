@@ -3,7 +3,7 @@
   "summary": null,
   "picks": [
     {
-      "item_id": "itm_001a2a80975eecb347ae6",
+      "item_id": "itm_001a2a899305ee4592bfa",
       "title": "Call the plumber",
       "why": "due today",
       "first_step": "Find the card",
@@ -17,7 +17,7 @@
   "events": [],
   "candidates": [
     {
-      "id": "itm_001a2a80975eecb347ae6",
+      "id": "itm_001a2a899305ee4592bfa",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -48,13 +48,13 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-24T12:32:02.030+00:00",
-      "updated_at": "2026-12-24T12:32:02.041+00:00",
+      "created_at": "2026-12-24T15:09:01.406+00:00",
+      "updated_at": "2026-12-24T15:09:01.423+00:00",
       "completed_at": null,
       "why": "due today"
     },
     {
-      "id": "itm_001a2a80975ee28239a2e",
+      "id": "itm_001a2a899305faddde821",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -85,8 +85,8 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-24T12:32:02.030+00:00",
-      "updated_at": "2026-12-24T12:32:02.043+00:00",
+      "created_at": "2026-12-24T15:09:01.407+00:00",
+      "updated_at": "2026-12-24T15:09:01.425+00:00",
       "completed_at": null,
       "why": "due tomorrow"
     }

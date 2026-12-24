@@ -150,6 +150,7 @@ private struct SettingsRoot: View {
 
             Section {
                 page("Model", "sparkles", .teal) { ModelPage(store: store) }
+                page("Assistants & Glasses", "eyeglasses", .blue) { ConnectorPage(store: store) }
                 page("Alerts", "exclamationmark.bubble.fill", .gray) { AlertsPage(store: store) }
                 NavigationLink(value: Route.activity(status: nil)) {
                     Label { Text("Activity") } icon: { IconTile(symbol: "list.bullet.rectangle", color: .cyan, size: 29) }
@@ -790,6 +791,126 @@ private struct ModelPage: View {
                 await store.reload()
                 app.show("Saved")
                 app.changed()
+            } catch {
+                app.show(error.localizedDescription, error: true)
+            }
+        }
+    }
+}
+
+/// Second Brain as an MCP connector: Meta's Muse (and your glasses), Claude or any assistant that takes a
+/// custom connector can read your day, add things and ask (brain ≥ 0.30, docs/CONNECTOR.md).
+private struct ConnectorPage: View {
+    @Environment(AppModel.self) private var app
+    let store: SettingsStore
+    @State private var status: ConnectorStatus?
+    @State private var unsupported = false
+    @State private var copied: String?
+    @State private var confirmRotate = false
+
+    var body: some View {
+        Form {
+            if unsupported {
+                Section { Text("Update the brain to 0.30 to use Second Brain from Muse, Claude and other assistants.") }
+            } else {
+                Section {
+                    ToggleField(store: store, path: "connector.enabled", label: "Let Assistants Use Second Brain")
+                        .accessibilityIdentifier("connector-enabled")
+                } footer: {
+                    Text("Muse on your Meta glasses, Claude, or any assistant that takes a custom MCP connector can read your day, add reminders and ask about what's saved. What you ask goes through that assistant's servers.")
+                }
+                if store.bool("connector.enabled") {
+                    address
+                    Section {
+                        Label("Read your day and to-dos", systemImage: "checkmark").foregroundStyle(.secondary)
+                        ToggleField(store: store, path: "connector.allow_changes", label: "Make Changes",
+                                    help: "Add reminders and notes, add to lists, tick off to-dos.")
+                        ToggleField(store: store, path: "connector.allow_ask", label: "Ask & People",
+                                    help: "Answer questions from what's saved, and look people up.")
+                    } header: {
+                        Text("What It Can Do")
+                    }
+                    if let s = status {
+                        Section {
+                            Text(s.funnelCommand).font(.caption.monospaced()).textSelection(.enabled)
+                            copyButton("Copy Command", s.funnelCommand)
+                        } header: {
+                            Text("Reaching It From the Internet")
+                        } footer: {
+                            Text("Muse connects from Meta's cloud. Run this once on the brain's computer: Tailscale Funnel makes only the connector public, on port 8443. The dashboard stays on your tailnet.")
+                        }
+                        Section {
+                            if let at = s.lastUsedAt.flatMap(BrainDate.parse) {
+                                LabeledContent("Last Used", value: at.formatted(.relative(presentation: .named)))
+                                LabeledContent("Requests", value: "\(s.calls)")
+                            } else {
+                                Text("Not used yet.").foregroundStyle(.secondary)
+                            }
+                            Button("New Private Address", role: .destructive) { confirmRotate = true }
+                        } footer: {
+                            Text("A new address stops the old one working; add the connector again in your assistant.")
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: "\(store.bool("connector.enabled"))\(store.bool("connector.allow_changes"))\(store.bool("connector.allow_ask"))") {
+            await load()
+        }
+        .refreshable { await load() }
+        .confirmationDialog("Make a new private address?", isPresented: $confirmRotate, titleVisibility: .visible) {
+            Button("New Address", role: .destructive) { rotate() }
+        } message: {
+            Text("Assistants using the old one lose access until you add the new one.")
+        }
+    }
+
+    @ViewBuilder
+    private var address: some View {
+        Section {
+            if let url = status?.url {
+                Text(url).font(.caption.monospaced()).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                copyButton("Copy Address", url)
+                    .accessibilityIdentifier("connector-copy")
+            } else if status?.needsHttps == true {
+                Text("Set the brain's Dashboard URL (Settings → Alerts) to its https:// Tailscale name first.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        } header: {
+            Text("Private Address")
+        } footer: {
+            Text("In Muse: Settings → Connectors → Add custom connector, and paste it. In Claude: Settings → Connectors → Add custom connector. Anyone with this address can use what's switched on below — keep it to yourself.")
+        }
+    }
+
+    private func copyButton(_ title: String, _ value: String) -> some View {
+        Button {
+            UIPasteboard.general.string = value
+            copied = title
+            Task { try? await Task.sleep(for: .seconds(2)); if copied == title { copied = nil } }
+        } label: {
+            Label(copied == title ? "Copied" : title, systemImage: copied == title ? "checkmark" : "doc.on.doc")
+        }
+    }
+
+    private func load() async {
+        guard let api = app.api else { return }
+        do {
+            status = try await api.connector()
+            unsupported = false
+        } catch {
+            if status == nil { unsupported = true }
+        }
+    }
+
+    private func rotate() {
+        guard let api = app.api else { return }
+        Task {
+            do {
+                status = try await api.rotateConnector()
+                app.show("New address made")
             } catch {
                 app.show(error.localizedDescription, error: true)
             }

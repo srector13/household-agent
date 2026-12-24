@@ -491,6 +491,18 @@ public final class BrainAPI: @unchecked Sendable {
         try await send("POST", "/api/v1/sources", json: ["kind": .string(kind), "name": .string(name), "shown": .bool(shown)])
     }
 
+    /// Read again every message the model failed on in the last 14 days, with today's model.
+    @discardableResult
+    public func retryFailed() async throws -> RetryFailedReply {
+        try await send("POST", "/api/v1/activity/retry-failed", json: .object([:]))
+    }
+
+    /// The MCP connector: on/off, what it may do, its private URL (brain ≥ 0.30).
+    public func connector() async throws -> ConnectorStatus { try await get("/api/v1/connector") }
+
+    /// A new private URL; the old one stops working.
+    public func rotateConnector() async throws -> ConnectorStatus { try await send("POST", "/api/v1/connector/rotate") }
+
     /// The newest signed build the brain can install (checked against GitHub at most every 30 minutes).
     public func appBuild() async throws -> AppBuild { try await get("/api/v1/app/build") }
 

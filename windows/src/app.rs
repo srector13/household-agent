@@ -637,6 +637,31 @@ fn learned_act(ctx: &Rc<Ctx>, id: &str, keep: bool) {
     });
 }
 
+/// Settings: messages the model couldn't read (an older brain has no endpoint: the card stays hidden).
+fn load_failed(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    run(async move { api.failed_reads().await }, |ctx, r| {
+        let f = r.unwrap_or_default();
+        ctx.main.set_failed_reads(f.count as i32);
+        ctx.main.set_failed_error(ss(present::short_error(f.last_error.as_deref())));
+    });
+}
+
+fn retry_failed(ctx: &Rc<Ctx>) {
+    let Some(api) = api(ctx) else { return };
+    run(async move { api.retry_failed().await }, |ctx, r| match r {
+        Ok(reply) => {
+            ctx.main.set_failed_reads(0);
+            show_note(ctx, &match reply.retried {
+                0 => "Nothing to read again.".to_string(),
+                1 => "Reading 1 message again.".to_string(),
+                n => format!("Reading {n} messages again."),
+            });
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
+}
+
 fn load_removed(ctx: &Rc<Ctx>) {
     let Some(api) = api(ctx) else { return };
     run(async move { api.removed_people().await }, |ctx, r| {
@@ -1718,7 +1743,10 @@ fn nav(ctx: &Rc<Ctx>, page: &str) {
                 load_people_quiet(ctx);
             }
         }
-        "settings" => load_removed(ctx),
+        "settings" => {
+            load_removed(ctx);
+            load_failed(ctx);
+        }
         "today" => {
             load_timeline(ctx);
             refresh_today(ctx);
@@ -2255,6 +2283,7 @@ fn wire_main(ctx: &Rc<Ctx>) {
     m.on_learned_ignore(|id| with_ctx(|ctx| learned_act(ctx, &id, false)));
     m.on_remove_person(|key| with_ctx(|ctx| remove_person(ctx, &key)));
     m.on_restore_person(|label| with_ctx(|ctx| restore_person(ctx, &label)));
+    m.on_retry_failed(|| with_ctx(retry_failed));
     m.on_banner_act(|| {
         with_ctx(|ctx| {
             ctx.main.set_banner_action(ss(""));

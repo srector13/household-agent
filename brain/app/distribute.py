@@ -151,6 +151,16 @@ class AppDist:
             self.db.kv_set(CHECKED_KEY, now.isoformat())
         return self.status()
 
+    async def tick(self, alerter) -> None:
+        """Background check; a new signed build sends a push (tapping it opens the install prompt)."""
+        before = self.build()
+        await self.check()
+        after = self.build()
+        if before and after and after.get("asset_id") != before.get("asset_id"):
+            name = self.cfg.dashboard.app_name
+            await alerter.send("app_update", f"{name} {after.get('version')} is ready — tap to install.",
+                               discord=False, url="/install")
+
     def base_url(self) -> str:
         return (self.cfg.dashboard.public_url or "").rstrip("/")
 

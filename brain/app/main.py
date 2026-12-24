@@ -25,6 +25,7 @@ from .backup import backup_if_due
 from .calls import CallReport, Calls
 from .commands import Bus, CommandQueue
 from .daily import Daily
+from .connector import Connector, parse as parse_jsonrpc
 from .distribute import AppDist
 from .external import External, Snapshot
 from .people import AvatarReport, People
@@ -57,7 +58,7 @@ STEP_LABEL = {
     "extract_error": "LLM error", "plan": "Planner", "queue": "Queued for Mac", "command_sent": "Sent to Mac",
     "command_result": "Mac result", "review": "Review", "undo": "Undo", "retry": "Retry", "edit": "Edited",
 }
-AGENT_PATHS = ("/api/agent/", "/api/events")
+AGENT_PATHS = ("/api/agent/", "/api/events", "/mcp")   # their own auth (agent token, connector token)
 
 
 def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alerter: Alerter | None = None,
@@ -172,6 +173,7 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
                 asyncio.create_task(run_every(60, learning.tick, name="learning")),
                 asyncio.create_task(run_every(60, calls.tick, name="calls")),
                 asyncio.create_task(run_every(60, weather.tick, name="weather")),
+                asyncio.create_task(run_every(600, lambda: dist.tick(alerter), name="app-update")),
             ]
             start_mail()
             focus.resume()
@@ -772,6 +774,50 @@ def create_app(cfg: Config | None = None, *, llm: LLMClient | None = None, alert
             raise HTTPException(404)
         from fastapi.responses import FileResponse
         return FileResponse(dist.ipa_path, media_type="application/octet-stream", filename="SecondBrain.ipa")
+
+    # ---- the MCP connector (Muse, Claude…): its own token, no dashboard login --------------------
+    async def internal_call(method: str, path: str, body: dict | None = None) -> tuple[int, Any]:
+        """The connector's tools run through the brain's own API, in-process, as the dashboard would."""
+        import base64
+        import httpx
+        headers = {"X-Requested-With": "fetch"}
+        if cfg.dashboard.password:
+            headers["Authorization"] = "Basic " + base64.b64encode(f"connector:{cfg.dashboard.password}".encode()).decode()
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://brain.internal",
+                                     timeout=120) as c:
+            r = await c.request(method, path, json=body, headers=headers)
+        try:
+            return r.status_code, r.json()
+        except ValueError:
+            return r.status_code, None
+
+    connector = Connector(cfg, db, internal_call)
+    app.state.connector = connector
+
+    async def mcp_endpoint(request: Request, token: str | None) -> Response:
+        if token is None:
+            auth = request.headers.get("authorization") or ""
+            token = auth[7:].strip() if auth.lower().startswith("bearer ") else None
+        if not connector.allows(token):
+            return JSONResponse({"error": "unknown connector"}, status_code=404)
+        if request.method != "POST":   # no server-sent stream: every answer comes back on its POST
+            return Response(status_code=405, headers={"Allow": "POST"})
+        msg = parse_jsonrpc(await request.body())
+        if msg is None:
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
+                                status_code=400)
+        out = await connector.handle(msg)
+        if out is None:
+            return Response(status_code=202)
+        return JSONResponse(out)
+
+    @app.api_route("/mcp/{token}", methods=["POST", "GET", "DELETE"])
+    async def mcp_with_token(request: Request, token: str):
+        return await mcp_endpoint(request, token)
+
+    @app.api_route("/mcp", methods=["POST", "GET", "DELETE"])
+    async def mcp_bearer(request: Request):
+        return await mcp_endpoint(request, None)
 
     @app.get("/install", response_class=HTMLResponse, dependencies=[Depends(dash_auth)])
     async def install_page(request: Request):

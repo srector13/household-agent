@@ -151,6 +151,13 @@ impl Api {
     pub async fn remove_person(&self, key: &str) -> Result<RemoveReply> {
         self.send(Method::DELETE, &format!("/api/v1/people/{}", seg(key)), json!({})).await
     }
+    /// Messages the model couldn't read in the last 14 days (brain ≥ 0.30).
+    pub async fn failed_reads(&self) -> Result<FailedReads> {
+        self.get("/api/v1/activity/failed").await
+    }
+    pub async fn retry_failed(&self) -> Result<RetryReply> {
+        self.send(Method::POST, "/api/v1/activity/retry-failed", json!({})).await
+    }
     pub async fn removed_people(&self) -> Result<RemovedList> {
         self.get("/api/v1/people/removed").await
     }

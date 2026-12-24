@@ -139,6 +139,12 @@ fn now_row(now: NaiveDateTime) -> Entry {
     Entry { kind: s("now"), time: s(now.format("%-I:%M %p").to_string()), ..Default::default() }
 }
 
+/// The first line of a model error, short enough for a settings card ("" when there's none).
+pub fn short_error(e: Option<&str>) -> String {
+    let line = e.unwrap_or("").lines().next().unwrap_or("").trim();
+    if line.chars().count() > 90 { format!("{}…", line.chars().take(89).collect::<String>()) } else { line.to_string() }
+}
+
 /// The tray flyout: what's next (and when), what's later, what's anytime.
 pub struct Upcoming {
     pub next: Option<(TimelineEntry, String)>,

@@ -37,6 +37,7 @@ EDITABLE: dict[str, Any] = {
     "alerts": {"discord_webhook_url": True, "heartbeat_timeout_s": True},
     "dashboard": {"public_url": True, "app_name": True},
     "app_updates": {"repo": True, "passphrase": True},
+    "connector": {"enabled": True, "allow_changes": True, "allow_ask": True, "public_url": True},
     "collections": True,
     "push": {"enabled": True, "daily": True, "review": True, "new_items": True, "followups": True, "weekly": True,
              "system": True, "discord_too": True, "quiet_start": True, "quiet_end": True,

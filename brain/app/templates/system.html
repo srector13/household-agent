@@ -5,6 +5,7 @@
 {% block subheading %}<div class="sub">How the pipeline is doing — every component, queue and alert</div>{% endblock %}
 {% block actions %}
 <button class="btn sm" onclick="sysAction(this,'/api/system/test-alert','Test alert sent to Discord')">{{ icon("bell", 15) }}<span>Test alert</span></button>
+<button class="btn sm" onclick="sysAction(this,'/api/v1/activity/retry-failed','Reading failed messages again')">{{ icon("refresh", 15) }}<span>Retry failed</span></button>
 <button class="btn sm" onclick="sysAction(this,'/api/system/backup','Backup written')">{{ icon("database", 15) }}<span>Back up now</span></button>
 {% endblock %}
 {% block content %}

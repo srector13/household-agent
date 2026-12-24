@@ -7,7 +7,7 @@
     "photo": null,
     "contact_name": "Sarah Smith",
     "mentioned": false,
-    "last": "2026-12-24T06:32:32.689193-06:00",
+    "last": "2026-12-24T09:09:45.390540-06:00",
     "promises": 0,
     "waiting": 0,
     "gifts": 1,
@@ -15,7 +15,7 @@
     "todos": 0,
     "relationship": null,
     "section": "family",
-    "last_talked": "2026-12-24T06:32:32.689193-06:00",
+    "last_talked": "2026-12-24T09:09:45.390540-06:00",
     "cadence_days": null,
     "next_date": {
       "label": "Birthday",
@@ -49,14 +49,14 @@
     {
       "kind": "added",
       "title": "Kindle",
-      "at": "2026-12-24T12:32:32.694+00:00",
+      "at": "2026-12-24T15:09:45.396+00:00",
       "event_id": "imessage:g1",
-      "item_id": "itm_001a2a809edb65079b7ad"
+      "item_id": "itm_001a2a899dc341b43ea36"
     },
     {
       "kind": "message",
       "title": "I want a Kindle",
-      "at": "2026-12-24T06:32:32.689193-06:00",
+      "at": "2026-12-24T09:09:45.390540-06:00",
       "event_id": "imessage:g1",
       "item_id": null
     }
@@ -67,7 +67,7 @@
   "todos": [],
   "gifts": [
     {
-      "id": "itm_001a2a809edb65079b7ad",
+      "id": "itm_001a2a899dc341b43ea36",
       "title": "Kindle",
       "kind": "reminder",
       "category": "collection",
@@ -98,8 +98,8 @@
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:g1",
-      "created_at": "2026-12-24T12:32:32.694+00:00",
-      "updated_at": "2026-12-24T12:32:32.702+00:00",
+      "created_at": "2026-12-24T15:09:45.396+00:00",
+      "updated_at": "2026-12-24T15:09:45.403+00:00",
       "completed_at": null
     }
   ],
@@ -111,7 +111,7 @@
       "event_id": "imessage:g1",
       "text": "I want a Kindle",
       "from_me": false,
-      "at": "2026-12-24T06:32:32.689193-06:00",
+      "at": "2026-12-24T09:09:45.390540-06:00",
       "status": "done"
     }
   ]

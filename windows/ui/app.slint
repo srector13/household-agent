@@ -675,6 +675,10 @@ export component MainWindow inherits Window {
     in property <string> hotkey: "Win+Shift+Space";
     in property <[RemovedRow]> removed;
     callback restore-person(string);
+    // Messages the model couldn't read (last 14 days); Retry reads them again with today's model.
+    in property <int> failed-reads;
+    in property <string> failed-error;
+    callback retry-failed();
     callback connect(string);
     callback set-notifications(bool);
     callback set-startup(bool);
@@ -2513,6 +2517,20 @@ export component MainWindow inherits Window {
                                         Toggle {
                                             checked <=> root.s-mica;
                                             toggled(v) => { root.set-mica(v); }
+                                        }
+                                    }
+                                }
+                                if root.failed-reads > 0: SettingsCard {
+                                    glyph: Glyph.refresh;
+                                    title: root.failed-reads == 1 ? "1 message the model couldn't read"
+                                                                  : root.failed-reads + " messages the model couldn't read";
+                                    desc: root.failed-error != "" ? "Last error: " + root.failed-error
+                                                                  : "Read them again with today's model";
+                                    VerticalLayout {
+                                        alignment: center;
+                                        FButton {
+                                            text: "Retry";
+                                            clicked => { root.retry-failed(); }
                                         }
                                     }
                                 }

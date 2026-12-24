@@ -362,6 +362,15 @@ final class AppModel {
         if path.hasPrefix("/learned") { tab = .home; openLearned(); return }
         if path.hasPrefix("/plan") { tab = .home; planSheet = .plan; return }
         if path.hasPrefix("/wrapup") { tab = .home; planSheet = .wrapup; return }
+        if path.hasPrefix("/install") {   // "Second Brain 1.0.N is ready — tap to install" (brain ≥ 0.30)
+            tab = .more
+            Task {
+                if let b = try? await api?.appBuild(), b.available, let u = b.installUrl.flatMap({ URL(string: $0) }) {
+                    _ = await UIApplication.shared.open(u)
+                }
+            }
+            return
+        }
         if path.hasPrefix("/capture") {
             startCapture(dictate: s.contains("dictate=1"))
             return

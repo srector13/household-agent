@@ -10,7 +10,7 @@ from typing import Any
 from . import models as m
 from .commands import Bus, CommandQueue
 from .config import Config
-from .extract import LLMClient, LLMError, LLMUnavailable, PromptTemplate, extract
+from .extract import LLMClient, LLMError, LLMMisconfigured, LLMUnavailable, PromptTemplate, extract
 from .gate import allowlist_label, gate, sounds_like_commitment
 from .heartbeat import Alerter, Health
 from .items import Items, chat_key, create_payload
@@ -173,23 +173,26 @@ class Pipeline:
             res = await extract(self.cfg, self.llm, self.prompt, ev, ev.received_at, open_items, lists, memory)
         except LLMUnavailable as e:
             self.db.trace(event_id, "extract_error", {"error": str(e), "retry": True})
-            self.db.update_event(event_id, last_error=str(e))
-            await self.health.llm_failed(str(e))
+            # Not the message's fault: don't count the try, so a long outage never uses up its retries.
+            self.db.update_event(event_id, last_error=str(e), attempts=row["attempts"])
+            await self.health.llm_failed(str(e), misconfigured=isinstance(e, LLMMisconfigured))
             return
         except LLMError as e:
             await self.health.llm_ok()
             self.db.trace(event_id, "extract_error", {
                 "error": str(e), "retry": False, "prompt": getattr(e, "messages", None),
-                "raw": getattr(e, "raw", None),
+                "raw": getattr(e, "raw", None), **self._model_used(),
             }, getattr(e, "duration_ms", None))
             self._set(event_id, status=m.FAILED, reason="extraction error", last_error=str(e),
                       prompt_version=self.prompt.version)
+            await self._failure_streak(str(e))
             return
         await self.health.llm_ok()
+        self._reset_failure_streak()
         ex = res.extraction
         self.db.trace(event_id, "extract", {
             "prompt_version": res.prompt_version, "prompt": res.messages, "raw": res.raw,
-            "parsed": ex.model_dump(), "open_items": [it["item_id"] for it in open_items],
+            "parsed": ex.model_dump(), "open_items": [it["item_id"] for it in open_items], **self._model_used(),
         }, res.duration_ms)
         self.db.update_event(
             event_id, extraction=ex.model_dump(), confidence=ex.confidence, actionable=int(ex.actionable),
@@ -457,6 +460,53 @@ class Pipeline:
         self.db.update_event(event_id, extraction=ex.model_dump(), confidence=ex.confidence,
                              actionable=int(ex.actionable))
         await self._apply_plan(self.row_to_event(row), ex, force=True, open_items=self._open_refs(row))
+
+    # ---- which model read it; failures in a row; retrying the failed ones -------------------
+    def _model_used(self) -> dict[str, Any]:
+        """Recorded with every read, so Activity can say which model (and how much thinking) handled it."""
+        return {"model": self.cfg.llm.model, "thinking": self.cfg.llm.thinking}
+
+    STREAK_KEY = "extract_fail_streak"
+    STREAK_ALERT = 5
+
+    async def _failure_streak(self, err: str) -> None:
+        """Five messages in a row the model couldn't read: say so once (push + Discord), until one works."""
+        st = self.db.kv_get(self.STREAK_KEY) or {"n": 0, "alerted": False}
+        st["n"] += 1
+        if st["n"] >= self.STREAK_ALERT and not st["alerted"]:
+            st["alerted"] = True
+            await self.alerter.send("llm_errors", f"⚠️ {st['n']} messages in a row couldn't be read by "
+                                    f"“{self.cfg.llm.model}”: {err[:200]}. Once it's fixed: Activity → Retry failed.")
+        self.db.kv_set(self.STREAK_KEY, st)
+
+    def _reset_failure_streak(self) -> None:
+        if (self.db.kv_get(self.STREAK_KEY) or {}).get("n"):
+            self.db.kv_set(self.STREAK_KEY, {"n": 0, "alerted": False})
+
+    def failed_reads(self, days: int = 14) -> list[dict[str, Any]]:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        return self.db.all("SELECT * FROM events WHERE status=? AND reason='extraction error' AND created_at >= ? "
+                           "ORDER BY id", (m.FAILED, cutoff))
+
+    async def retry_failed(self, days: int = 14) -> int:
+        """Read again every message the model failed on in the last `days` (with today's model and prompt).
+        They go back in the queue in the order they came; the background retry picks them up."""
+        rows = [r for r in self.failed_reads(days) if r["event_id"] not in self._inflight]
+        for row in rows:
+            self._start_over(row)
+            self.db.trace(row["event_id"], "retry", {"previous_status": row["status"], "bulk": True})
+            self._set(row["event_id"], status=m.RECEIVED, reason="retry")
+        if rows:
+            self._reset_failure_streak()
+            self._retrying = asyncio.create_task(self._drain([r["event_id"] for r in rows]))
+        return len(rows)
+
+    async def _drain(self, event_ids: list[str]) -> None:
+        """One at a time, oldest first; if the model goes down again the rest wait for the background retry."""
+        for event_id in event_ids:
+            await self.process(event_id)
+            if self.health.llm_fail_streak:
+                return
 
     # ---- background ------------------------------------------------------------------
     async def retry_received(self) -> None:

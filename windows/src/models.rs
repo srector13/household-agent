@@ -822,6 +822,22 @@ pub struct RemovedPerson {
     pub untied: i64,
 }
 
+/// GET /api/v1/activity/failed (brain ≥ 0.30).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FailedReads {
+    pub count: usize,
+    pub last_error: Option<String>,
+}
+
+/// POST /api/v1/activity/retry-failed
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RetryReply {
+    pub ok: bool,
+    pub retried: usize,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RemovedList {

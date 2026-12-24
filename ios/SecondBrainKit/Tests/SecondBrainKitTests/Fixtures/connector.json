@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "allow_changes": true,
+  "allow_ask": true,
+  "url": "https://brain.example.ts.net:8443/mcp/sWmy9PrFNl3oUCOmKki2K77-KbAAwU3A",
+  "needs_https": false,
+  "funnel_command": "tailscale funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:8080/mcp",
+  "tools": [
+    "What's on my day",
+    "Open to-dos",
+    "Tell Second Brain",
+    "Add to a list",
+    "Tick off a to-do",
+    "Ask Second Brain",
+    "About a person"
+  ],
+  "last_used_at": "2026-12-24T09:09:03.731340-06:00",
+  "last_tool": "complete_todo",
+  "calls": 6
+}

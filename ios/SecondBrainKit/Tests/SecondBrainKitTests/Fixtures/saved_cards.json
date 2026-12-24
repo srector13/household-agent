@@ -3,7 +3,7 @@
   "label": "Watch & read",
   "cards": [
     {
-      "item_id": "itm_001a2a809f231b3b44b03",
+      "item_id": "itm_001a2a899e099bf299f96",
       "title": "The Bear",
       "url": "https://example.com/the-bear",
       "image": "https://example.com/img/bear.jpg",
@@ -12,7 +12,7 @@
       "who": "Wife",
       "person": "Wife",
       "quote": "You have to watch The Bear https://example.com/the-bear",
-      "at": "2026-12-24T12:32:33.841+00:00",
+      "at": "2026-12-24T15:09:46.521+00:00",
       "status": "want",
       "notes": null
     }

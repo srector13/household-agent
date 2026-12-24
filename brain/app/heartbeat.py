@@ -22,13 +22,13 @@ class Alerter:
         self.db = db
         self.http = http or httpx.AsyncClient(timeout=10)
 
-    SYSTEM_KINDS = {"agent_offline", "agent_online", "llm_down", "llm_up", "permission"}
+    SYSTEM_KINDS = {"agent_offline", "agent_online", "llm_down", "llm_up", "llm_errors", "permission", "app_update"}
     push = None  # set by the app (push.Push)
 
-    async def send(self, kind: str, message: str, *, discord: bool = True) -> bool:
+    async def send(self, kind: str, message: str, *, discord: bool = True, url: str = "/system") -> bool:
         if self.push and kind in self.SYSTEM_KINDS:
             try:
-                await self.push.send("system", self.cfg.dashboard.app_name, message.lstrip("🔴✅⚠️ "), url="/system")
+                await self.push.send("system", self.cfg.dashboard.app_name, message.lstrip("🔴✅⚠️ "), url=url)
             except Exception as e:  # noqa: BLE001
                 log.warning("push for %s failed: %r", kind, e)
         url = self.cfg.alerts.discord_webhook_url if discord else None
@@ -110,16 +110,22 @@ class Health:
             self.llm_last_latency_ms = latency_ms
         if self.llm_down_alerted:
             self.llm_down_alerted = False
-            await self.alerter.send("llm_up", "✅ vLLM reachable again — retrying queued messages.")
+            await self.alerter.send("llm_up", "✅ Model server reachable again — reading the waiting messages.")
             if self.on_llm_recovered:
                 self.on_llm_recovered()
 
-    async def llm_failed(self, err: str) -> None:
+    async def llm_failed(self, err: str, misconfigured: bool = False) -> None:
         self.llm_fail_streak += 1
         self.llm_last_error = err
         if self.llm_fail_streak >= self.LLM_FAIL_THRESHOLD and not self.llm_down_alerted:
             self.llm_down_alerted = True
-            await self.alerter.send("llm_down", f"🔴 vLLM unreachable ({self.llm_fail_streak} failed calls): {err[:300]}")
+            if misconfigured:
+                # The server is up but won't serve this model: it's a setting, not an outage.
+                await self.alerter.send("llm_down", f"🔴 {err[:300]}. Messages are waiting and will be read once "
+                                                    "it's fixed (Settings → Model).")
+            else:
+                await self.alerter.send("llm_down", f"🔴 Model server unreachable ({self.llm_fail_streak} failed calls): "
+                                                    f"{err[:300]}")
 
     def snapshot(self, queue_depth: int) -> dict[str, Any]:
         agent = self.agent

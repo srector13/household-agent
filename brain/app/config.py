@@ -315,6 +315,14 @@ class AppUpdatesConfig(BaseModel):
     passphrase: str | None = None             # the same IOS_DIST_PASSPHRASE the pipeline encrypts it with
 
 
+class ConnectorConfig(BaseModel):
+    """Second Brain as an MCP connector for Muse, Claude and other assistants (docs/CONNECTOR.md)."""
+    enabled: bool = False
+    allow_changes: bool = True    # capture, add to a list, tick off a to-do
+    allow_ask: bool = True        # Ask and "about a person"
+    public_url: str = ""          # where the assistant reaches it; default https://<brain>:8443 (Funnel)
+
+
 class SecurityConfig(BaseModel):
     agent_token: str = ""
 
@@ -371,6 +379,7 @@ class Config(BaseModel):
     alerts: AlertsConfig = Field(default_factory=AlertsConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
     app_updates: AppUpdatesConfig = Field(default_factory=AppUpdatesConfig)
+    connector: ConnectorConfig = Field(default_factory=ConnectorConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
 

@@ -61,6 +61,10 @@
     "dashboard.app_name": "Second Brain",
     "app_updates.repo": "srector13/household-agent",
     "app_updates.passphrase": null,
+    "connector.enabled": false,
+    "connector.allow_changes": true,
+    "connector.allow_ask": true,
+    "connector.public_url": "",
     "collections": [
       {
         "key": "gift_ideas",
@@ -192,6 +196,10 @@
     "dashboard.app_name": "file",
     "app_updates.repo": "file",
     "app_updates.passphrase": "file",
+    "connector.enabled": "file",
+    "connector.allow_changes": "file",
+    "connector.allow_ask": "file",
+    "connector.public_url": "file",
     "collections": "file",
     "push.enabled": "file",
     "push.daily": "file",

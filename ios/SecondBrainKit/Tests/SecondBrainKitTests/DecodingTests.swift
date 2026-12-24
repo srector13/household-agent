@@ -128,6 +128,18 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(s.hideDuplicates, true)
     }
 
+    func testConnectorAndModelPerMessage() throws {
+        let c: ConnectorStatus = try fixture("connector")
+        XCTAssertTrue(c.enabled)
+        XCTAssertTrue(c.url?.contains("/mcp/") ?? false)
+        XCTAssertEqual(c.tools.first, "What's on my day")
+        XCTAssertEqual(c.lastTool, "complete_todo")
+        let e: EventDetail = try fixture("event")
+        XCTAssertEqual(e.readBy?.text, "qwen · no thinking")
+        let a: Activity = try fixture("activity")
+        XCTAssertEqual(a.failedReads, 0)
+    }
+
     func testTodayTodosHoldEveryReminder() throws {
         let w: WidgetData = try fixture("widget")
         let titles = w.todayTodos.map(\.title)

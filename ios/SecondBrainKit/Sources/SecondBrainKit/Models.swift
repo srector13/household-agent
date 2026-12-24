@@ -460,6 +460,33 @@ public struct NudgeReply: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey { case ok, id, hiddenUntil = "hidden_until" }
 }
 
+/// POST /api/v1/activity/retry-failed (brain ≥ 0.30)
+public struct RetryFailedReply: Codable, Hashable, Sendable {
+    public var ok: Bool
+    public var retried: Int
+}
+
+/// GET /api/v1/connector (brain ≥ 0.30): Second Brain as an MCP connector for Muse, Claude and others.
+public struct ConnectorStatus: Codable, Hashable, Sendable {
+    public var enabled: Bool
+    public var allowChanges: Bool
+    public var allowAsk: Bool
+    /// The private address to paste into Muse (nil until the brain has an https:// address).
+    public var url: String?
+    public var needsHttps: Bool
+    public var funnelCommand: String
+    /// What it can do now, by title ("What's on my day", "Tell Second Brain"…).
+    public var tools: [String]
+    public var lastUsedAt: String?
+    public var lastTool: String?
+    public var calls: Int
+    enum CodingKeys: String, CodingKey {
+        case enabled, url, tools, calls
+        case allowChanges = "allow_changes", allowAsk = "allow_ask", needsHttps = "needs_https"
+        case funnelCommand = "funnel_command", lastUsedAt = "last_used_at", lastTool = "last_tool"
+    }
+}
+
 /// GET /api/v1/app/build (brain ≥ 0.28): the newest signed build the brain can install, or why it can't.
 public struct AppBuild: Codable, Hashable, Sendable {
     public var available: Bool
@@ -679,6 +706,12 @@ public struct Activity: Codable, Hashable, Sendable {
     public var events: [Message]
     public var counts: [String: Int]
     public var statuses: [StatusOption]
+    /// Messages the model couldn't read in the last 14 days (brain ≥ 0.30; nil before).
+    public var failedReads: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case events, counts, statuses, failedReads = "failed_reads"
+    }
 
     public struct StatusOption: Codable, Hashable, Identifiable, Sendable {
         public var key: String
@@ -700,6 +733,18 @@ public struct EventDetail: Codable, Hashable, Sendable {
     public var promptVersion: String?
     public var extraction: String
     public var lastError: String?
+    /// Which model read it, and how hard it thought (brain ≥ 0.30).
+    public var readBy: ReadBy?
+
+    public struct ReadBy: Codable, Hashable, Sendable {
+        public var model: String
+        public var thinking: String?
+        /// "Glimmer · thinking low" / "qwen · no thinking".
+        public var text: String {
+            guard let t = thinking, t != "default" else { return model }
+            return t == "off" ? "\(model) · no thinking" : "\(model) · thinking \(t)"
+        }
+    }
 
     public struct Can: Codable, Hashable, Sendable {
         public var approve: Bool
@@ -741,7 +786,7 @@ public struct EventDetail: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case event, context, can, trace, commands, items, proposals, reasons, reasoning
-        case promptVersion = "prompt_version", extraction, lastError = "last_error"
+        case promptVersion = "prompt_version", extraction, lastError = "last_error", readBy = "read_by"
     }
 }
 

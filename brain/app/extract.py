@@ -133,6 +133,20 @@ class LLMUnavailable(LLMError):
     """Network/timeout/5xx — the event should stay `received` and be retried later."""
 
 
+class LLMMisconfigured(LLMUnavailable):
+    """The server answered but won't serve this model/key (404, 401, 403): retried like an outage, since the
+    messages aren't the problem — they're read once the model setting is fixed."""
+
+
+def _server_error(cfg: LLMConfig, status: int, text: str) -> LLMError:
+    low = text.lower()
+    if status == 404 or ("model" in low and ("not found" in low or "does not exist" in low or "no such" in low)):
+        return LLMMisconfigured(f"The model “{cfg.model}” isn't served by {cfg.base_url} (HTTP {status})")
+    if status in (401, 403):
+        return LLMMisconfigured(f"The model server refused the API key (HTTP {status})")
+    return LLMError(f"Model server HTTP {status}: {text[:500]}")
+
+
 class LLMClient(Protocol):
     async def complete(self, messages: list[dict[str, str]]) -> str: ...
     async def ping(self) -> float: ...
@@ -190,7 +204,7 @@ class VLLMClient:
                 last = LLMUnavailable(f"vLLM HTTP {r.status_code}: {r.text[:300]}")
                 continue
             if r.status_code >= 400:
-                raise LLMError(f"vLLM HTTP {r.status_code}: {r.text[:500]}")
+                raise _server_error(cfg, r.status_code, r.text)
             data = r.json()
             # A model that thinks out loud (<think>…</think> in the answer) still gives clean JSON.
             return THINK_RE.sub("", data["choices"][0]["message"].get("content") or "").strip()
@@ -205,7 +219,7 @@ class VLLMClient:
         r = await self.http.post(cfg.base_url.rstrip("/") + "/chat/completions", json=body,
                                  timeout=cfg.effective_timeout_s, headers=self._headers(cfg.api_key))
         if r.status_code >= 400:
-            raise LLMError(f"vLLM HTTP {r.status_code}: {r.text[:300]}")
+            raise _server_error(cfg, r.status_code, r.text)
         return THINK_RE.sub("", r.json()["choices"][0]["message"].get("content") or "").strip()
 
     async def list_models(self, base_url: str | None = None, api_key: str | None = None) -> tuple[list[str], float]:

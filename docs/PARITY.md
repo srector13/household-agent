@@ -38,6 +38,10 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Settings (connection, notifications, appearance) | ✅ | ✅ | connection code | ✅ (connection code) |
 | Model: pick from the server's list, Thinking (Off / Low / Medium / High / Model's default) | ✅ Settings → Model | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
 | Install / update the app from the brain (signed release, docs/SIGNING.md) | ✅ Settings → App Updates | ✅ | ➖ (signed with the app) | ➖ (the .exe comes from the release) |
+| Retry messages the model couldn't read | ✅ Activity banner | ✅ | ➖ | ✅ Settings card |
+| Which model read a message | ✅ message detail | ✅ | ➖ | ➖ (no Activity screen) |
+| Assistants & glasses (MCP connector for Muse/Claude) | ✅ Settings → Assistants & Glasses | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
+| "New build ready" push opens the install prompt | ✅ | ✅ | ➖ | ➖ (shows as a toast; the .exe comes from the release) |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 
@@ -48,4 +52,5 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 - Mac agent 0.12 sends Contacts birthdays/anniversaries; older agents don't, so only learned/added dates show.
 
 - Windows: Focus timer and Weekly review aren't in the first version.
-- Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls, Show on Today incl. Hide duplicates, the model and its thinking level) are edited from the iPhone/iPad or the web dashboard.
+- Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls, Show on Today incl. Hide duplicates, the model and its thinking level, the Assistants connector) are edited from the iPhone/iPad or the web dashboard.
+- Windows has no Activity screen, so a message's model isn't shown there.

@@ -487,19 +487,40 @@ def same_event(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
     return len(shared) >= 2 or same_place or (gap == 0 and small == 1)
 
 
+def _also_on(keep: dict[str, Any], *cals: str | None, skip_own: bool = True) -> None:
+    extra = [c for c in cals if c and not (skip_own and c == keep.get("calendar"))]
+    if extra:
+        keep["also_on"] = sorted(set((keep.get("also_on") or []) + extra))
+
+
 def drop_duplicates(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Leave out a calendar event that's a clean duplicate of one Second Brain made; the kept one lists
-    the calendar(s) it's also on."""
+    """Leave out a calendar event that's a clean duplicate of one Second Brain made, and the same event
+    on two shared calendars (Family and Extended) — the fuller copy stays. The kept one lists the
+    calendar(s) it's also on."""
     ours = [r for r in rows if r["ours"] and r["kind"] == "event"]
-    if not ours:
-        return rows
-    out = []
+    dropped: set[int] = set()
     for r in rows:
         if not r["ours"] and r["kind"] == "event":
             twin = next((o for o in ours if same_event(o, r)), None)
             if twin is not None:
-                if r.get("calendar"):
-                    twin["also_on"] = sorted(set((twin.get("also_on") or []) + [r["calendar"]]))
+                _also_on(twin, r.get("calendar"), skip_own=False)
+                dropped.add(id(r))
+    # The same event on two of your shared calendars: keep the one with a place, then the longer title.
+    theirs = [r for r in rows if not r["ours"] and r["kind"] == "event" and id(r) not in dropped]
+    for i, a in enumerate(theirs):
+        if id(a) in dropped:
+            continue
+        for b in theirs[i + 1:]:
+            if id(b) in dropped or not a.get("calendar") or a.get("calendar") == b.get("calendar"):
                 continue
-        out.append(r)
-    return out
+            if same_event(a, b):
+                keep, drop = (a, b) if _fuller(a) >= _fuller(b) else (b, a)
+                _also_on(keep, drop.get("calendar"), *(drop.get("also_on") or []))
+                dropped.add(id(drop))
+                if drop is a:
+                    break
+    return [r for r in rows if id(r) not in dropped]
+
+
+def _fuller(e: dict[str, Any]) -> tuple[int, int]:
+    return (1 if e.get("location") else 0, len(e.get("title") or ""))

@@ -1,7 +1,7 @@
 {
   "date": "2026-12-24",
   "today": "2026-12-24",
-  "now": "2026-12-24T06:32:30.841375-06:00",
+  "now": "2026-12-24T09:09:42.726699-06:00",
   "week": [
     {
       "date": "2026-12-20",
@@ -69,7 +69,7 @@
       "id": "apple:R-late",
       "kind": "reminder",
       "title": "Return library books",
-      "at": "2026-12-24T06:32:30.841375-06:00",
+      "at": "2026-12-24T09:09:42.726699-06:00",
       "start": null,
       "end": null,
       "due": "2026-12-22",
@@ -96,10 +96,10 @@
       "also_on": null
     },
     {
-      "id": "item:itm_001a2a809e64c91dcbd14",
+      "id": "item:itm_001a2a899d18cfb8ecb36",
       "kind": "reminder",
       "title": "Return the package",
-      "at": "2026-12-24T06:32:30.841375-06:00",
+      "at": "2026-12-24T09:09:42.726699-06:00",
       "start": null,
       "end": null,
       "due": "2026-12-23",
@@ -110,7 +110,7 @@
       "carried": true,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2a809e64c91dcbd14",
+      "item_id": "itm_001a2a899d18cfb8ecb36",
       "apple_id": "A1",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -122,7 +122,7 @@
         "photo": "/avatars/3ef3ee7232dc6a96.jpg?v=abc"
       },
       "origin_event_id": "imessage:1",
-      "source_at": "2026-12-24T06:32:30.789149-06:00",
+      "source_at": "2026-12-24T09:09:42.661617-06:00",
       "short_title": null,
       "tiny_title": "Return pkg",
       "weather": null,
@@ -172,7 +172,7 @@
         "from_me": false,
         "text": "maybe get the plumber to look at the sink",
         "subject": null,
-        "received_at": "2026-12-24T06:32:30.832744-06:00",
+        "received_at": "2026-12-24T09:09:42.715556-06:00",
         "status": "needs_review",
         "status_label": "Needs review",
         "reason": "confidence 0.50 < 0.75",
@@ -187,7 +187,7 @@
       },
       "proposals": [
         {
-          "command_id": "cmd_001a2a809e676dc58fcd60c04",
+          "command_id": "cmd_001a2a899d1c281447600a5a7",
           "op": "create_reminder",
           "title": "Call the plumber",
           "due": "2026-12-25",
