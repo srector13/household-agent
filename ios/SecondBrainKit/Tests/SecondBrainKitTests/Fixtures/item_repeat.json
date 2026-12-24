@@ -1,5 +1,5 @@
 {
-  "id": "itm_001a2a899a239e1384691",
+  "id": "itm_001a2a89ae5f1899e7d62",
   "title": "Water the plants",
   "kind": "reminder",
   "category": "todo",
@@ -33,13 +33,13 @@
   "short_title_mine": false,
   "outdoor": false,
   "origin_event_id": "imessage:r1",
-  "created_at": "2026-12-24T15:09:30.553+00:00",
-  "updated_at": "2026-12-24T15:09:30.595+00:00",
+  "created_at": "2026-12-24T15:10:53.425+00:00",
+  "updated_at": "2026-12-24T15:10:53.470+00:00",
   "completed_at": null,
   "origin": {
     "text": "stuff for imessage:r1",
     "sender": "Wife",
     "from_me": false,
-    "at": "2026-12-24T09:09:30.546492-06:00"
+    "at": "2026-12-24T09:10:53.419663-06:00"
   }
 }

@@ -1,6 +1,6 @@
 {
   "greeting": "Good morning",
-  "now": "2026-12-24T09:09:01.474321-06:00",
+  "now": "2026-12-24T09:10:23.444896-06:00",
   "done_today": 0,
   "problems": [
     "The Mac agent hasn't connected yet."
@@ -14,12 +14,12 @@
     "in": "at 3:00 PM",
     "where": "Household",
     "event_id": "imessage:1",
-    "item_id": "itm_001a2a899305ee4592bfa",
+    "item_id": "itm_001a2a89a708aa4fa1e8d",
     "color": null
   },
   "picks": [
     {
-      "item_id": "itm_001a2a899305ee4592bfa",
+      "item_id": "itm_001a2a89a708aa4fa1e8d",
       "title": "Call the plumber",
       "why": "due today",
       "first_step": "Find the card",
@@ -44,7 +44,7 @@
           "from_me": false,
           "text": "we should paint the fence sometime",
           "subject": null,
-          "received_at": "2026-12-24T09:09:01.429118-06:00",
+          "received_at": "2026-12-24T09:10:23.398320-06:00",
           "status": "needs_review",
           "status_label": "Needs review",
           "reason": "Maybe paint the fence: due date 2026-12-22 is in the past",
@@ -76,7 +76,7 @@
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2a899305faddde821",
+      "item_id": "itm_001a2a89a708cee0c61c1",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -122,7 +122,7 @@
       "kind": "reminder",
       "category": "collection",
       "collection": "gift_ideas",
-      "at": "2026-12-24T15:09:01.428+00:00",
+      "at": "2026-12-24T15:10:23.397+00:00",
       "via": null,
       "event_id": "imessage:2"
     },
@@ -133,7 +133,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-12-24T15:09:01.425+00:00",
+      "at": "2026-12-24T15:10:23.393+00:00",
       "via": null,
       "event_id": "imessage:1"
     },
@@ -144,7 +144,7 @@
       "kind": "reminder",
       "category": "todo",
       "collection": null,
-      "at": "2026-12-24T15:09:01.422+00:00",
+      "at": "2026-12-24T15:10:23.390+00:00",
       "via": null,
       "event_id": "imessage:1"
     }

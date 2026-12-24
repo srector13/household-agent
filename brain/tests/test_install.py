@@ -14,8 +14,14 @@ PW = "correct horse battery staple"
 
 
 def fake_ipa(version="1.0.40", signed=True) -> bytes:
+    """Byte-for-byte the same on every call (fixed timestamps), so downloads can be compared."""
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
+    with zipfile.ZipFile(buf, "w") as zf:
+        class Z:   # writestr with a fixed date, not "now"
+            @staticmethod
+            def writestr(name, data):
+                zf.writestr(zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0)), data)
+        z = Z
         z.writestr("Payload/SecondBrain.app/Info.plist", plistlib.dumps({
             "CFBundleIdentifier": "PolarReality.SecondBrain", "CFBundleShortVersionString": version,
             "CFBundleVersion": version.split(".")[-1], "CFBundleDisplayName": "Second Brain"}))

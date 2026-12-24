@@ -7,9 +7,9 @@
   "published_at": "2026-12-24T10:00:00Z",
   "latest_tag": "v1.0.40",
   "latest_signed": true,
-  "install_url": "itms-services://?action=download-manifest&url=https%3A%2F%2Fbrain.example.ts.net%2Fdist%2F65b30ca9c76b6896db6679978c654a1a%2Fmanifest.plist",
+  "install_url": "itms-services://?action=download-manifest&url=https%3A%2F%2Fbrain.example.ts.net%2Fdist%2Fca7417c1dd637809d70d173f428c80db%2Fmanifest.plist",
   "page_url": "https://brain.example.ts.net/install",
   "problem": null,
   "error": null,
-  "checked_at": "2026-12-24T15:09:09.938893+00:00"
+  "checked_at": "2026-12-24T15:10:32.168151+00:00"
 }
