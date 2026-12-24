@@ -113,15 +113,17 @@ final class ScreenshotTests: XCTestCase {
 
         // 4. Capture: the round + docked at the end of the tab bar opens it as a page.
         tab(app, "Capture")
-        if app.textViews["capture-text"].waitForExistence(timeout: 5) || app.textFields["capture-text"].exists {
-            sleep(1)
-            let field = app.textViews["capture-text"].exists ? app.textViews["capture-text"] : app.textFields["capture-text"]
-            if field.exists { field.typeText("Book the car service next week") }
+        sleep(2)
+        shot("07-capture")   // whatever the + shows, even if the field below isn't found
+        let field = app.textViews["capture-text"].exists ? app.textViews["capture-text"] : app.textFields["capture-text"]
+        if field.exists {
+            field.typeText("Book the car service next week")
             if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap(); sleep(1) }
-            shot("07-capture")
-            if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
-            sleep(1)
+            shot("07b-capture-typed")
         }
+        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        sleep(1)
+        shot("07c-after-capture")   // back on the tab you were on
 
         // 4b. The Control Center / Lock Screen route: open capture already listening.
         app.open(URL(string: "secondbrain://capture?dictate=1")!)
