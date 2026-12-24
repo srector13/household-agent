@@ -249,7 +249,7 @@ private struct AdvancedPage: View {
                     Label { Text("Connection") } icon: { IconTile(symbol: "antenna.radiowaves.left.and.right", color: .blue, size: 29) }
                 }
                 page("Model", "sparkles", .teal) { ModelPage(store: store) }
-                page("Fine-Tuning", "slider.horizontal.3", .indigoFree) { FineTuningPage(store: store) }
+                page("Fine-Tuning", "slider.horizontal.3", .orange) { FineTuningPage(store: store) }
             }
             Section {
                 page("Apple Push", "app.badge.fill", .red) { ApplePushPage(store: store) }
