@@ -36,7 +36,7 @@ struct WeatherSuggestionCard: View {
             .disabled(busy)
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
         .accessibilityIdentifier("weather-suggestion")
     }
 
@@ -87,15 +87,15 @@ struct WeatherPage: View {
     var body: some View {
         Form {
             Section {
-                ToggleField(store: store, path: "weather.enabled", label: "Weather-aware planning")
+                ToggleField(store: store, path: "weather.enabled", label: "Weather-Aware Planning")
             } footer: {
-                Text("Your model marks which reminders and events happen outside. When rain, frost or heat lands on one, Today suggests a better day, and outdoor events get a heads-up.")
+                Text("Suggests a better day when weather hits something outdoors.")
             }
             Section {
                 if let h = info?.home {
                     LabeledContent("Home", value: h.label ?? String(format: "%.2f, %.2f", h.lat, h.lon))
                 } else {
-                    Text("Not set yet").foregroundStyle(.secondary)
+                    Text("Not Set").foregroundStyle(.secondary)
                 }
                 Button {
                     Task { await useMyLocation() }
@@ -109,7 +109,7 @@ struct WeatherPage: View {
             } header: {
                 Text("Home")
             } footer: {
-                Text("Only your town's rough coordinates are sent to Open-Meteo for the forecast. No account, nothing else.")
+                Text("Only your town's rough location is used.")
             }
             if let days = info?.days, !days.isEmpty {
                 Section("Next Days") {
@@ -125,11 +125,11 @@ struct WeatherPage: View {
                 }
             }
             Section {
-                NumberField(store: store, path: "weather.rain_pct", label: "Rain chance that counts (%)")
-                NumberField(store: store, path: "weather.cold_f", label: "Too cold at or below (°F)")
-                NumberField(store: store, path: "weather.hot_f", label: "Too hot at or above (°F)")
+                NumberField(store: store, path: "weather.rain_pct", label: "Rain Chance (%)")
+                NumberField(store: store, path: "weather.cold_f", label: "Too Cold Below (°F)")
+                NumberField(store: store, path: "weather.hot_f", label: "Too Hot Above (°F)")
             } header: {
-                Text("When to Speak Up")
+                Text("Thresholds")
             }
         }
         .task { info = try? await app.api?.weather() }
@@ -163,16 +163,14 @@ struct ScreenshotsPage: View {
     var body: some View {
         Form {
             Section {
-                ToggleField(store: store, path: "watch.screenshots.enabled", label: "Read new screenshots")
+                ToggleField(store: store, path: "watch.screenshots.enabled", label: "Read New Screenshots")
             } footer: {
-                Text("Your Mac reads the text in new screenshots from your Screenshots album (iCloud Photos) and sends it like a note from you: a flyer becomes an event, a product page a gift idea, a meme nothing. Anything that looks like a password, code, card number or bank screen is skipped on the Mac and never sent.")
+                Text("Read on your Mac. Passwords, codes and card numbers are skipped.")
             }
             Section {
-                Stepper("Catch up on the last \(store.int("watch.screenshots.catch_up_days")) days",
+                Stepper("Catch Up: \(store.int("watch.screenshots.catch_up_days")) Days",
                         value: Binding(get: { store.int("watch.screenshots.catch_up_days") },
                                        set: { store.set("watch.screenshots.catch_up_days", .from($0)) }), in: 0...7)
-            } footer: {
-                Text("0 = only screenshots from now on. The Mac needs Photos access — see the README.")
             }
         }
     }
@@ -184,11 +182,11 @@ struct CallsPage: View {
     var body: some View {
         Form {
             Section {
-                ToggleField(store: store, path: "watch.calls.enabled", label: "Remind me to call back")
-                NumberField(store: store, path: "watch.calls.wait_min", label: "Wait before reminding (minutes)")
-                ToggleField(store: store, path: "watch.calls.voicemail", label: "Include voicemail transcripts")
+                ToggleField(store: store, path: "watch.calls.enabled", label: "Remind Me to Call Back")
+                NumberField(store: store, path: "watch.calls.wait_min", label: "Wait (Minutes)")
+                ToggleField(store: store, path: "watch.calls.voicemail", label: "Voicemail Transcripts")
             } footer: {
-                Text("A missed call from someone in your Contacts, or from a number that called twice, becomes “Call back …” — unless you call back or they text first. Calling them later ticks it off. Uses your iPhone's call history on the Mac (“Calls on Other Devices”).")
+                Text("For contacts, and numbers that call twice.")
             }
         }
     }

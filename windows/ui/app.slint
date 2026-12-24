@@ -1368,7 +1368,7 @@ export component MainWindow inherits Window {
                             }
                             if root.person-key == "": Text {
                                 horizontal-stretch: 1;
-                                text: "Pick someone to see what's going on with them.";
+                                text: "Pick someone";
                                 color: Theme.sub;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
@@ -1578,7 +1578,7 @@ export component MainWindow inherits Window {
                                                         padding-right: 14px;
                                                         min-height: 36px;
                                                         Text {
-                                                            text: "No birthday or anniversary yet. They come from Contacts, or add them under About.";
+                                                            text: "No dates yet.";
                                                             color: Theme.sub;
                                                             wrap: word-wrap;
                                                         }
@@ -1943,7 +1943,7 @@ export component MainWindow inherits Window {
                                         alignment: start;
                                         spacing: 12px;
                                         if root.saved-cards.length == 0: Text {
-                                            text: "Nothing saved here yet. Things people recommend in your messages land here.";
+                                            text: "Nothing saved yet.";
                                             color: Theme.sub;
                                             wrap: word-wrap;
                                         }
@@ -2066,7 +2066,7 @@ export component MainWindow inherits Window {
                                 vertical-stretch: 1;
                                 alignment: start;
                                 Text {
-                                    text: "All caught up. When your brain isn't sure about a message, it waits here for you to add or skip.";
+                                    text: "All caught up.";
                                     color: Theme.sub;
                                     wrap: word-wrap;
                                 }
@@ -2187,7 +2187,7 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                     Text {
-                                        text: "Tip: → adds, ← skips. Change a title with the pencil before you add it.";
+                                        text: "→ adds, ← skips";
                                         font-size: 12px;
                                         color: Theme.faint;
                                     }
@@ -2198,7 +2198,7 @@ export component MainWindow inherits Window {
                                 vertical-stretch: 1;
                                 alignment: start;
                                 Text {
-                                    text: "All caught up. New things your brain learns at night wait here until you keep or ignore them.";
+                                    text: "All caught up.";
                                     color: Theme.sub;
                                     wrap: word-wrap;
                                 }
@@ -2303,7 +2303,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
                                 Text {
-                                    text: "Tip: → keeps, ← ignores. Ignored things are never suggested again.";
+                                    text: "→ keeps, ← ignores";
                                     font-size: 12px;
                                     color: Theme.faint;
                                 }
@@ -2425,7 +2425,7 @@ export component MainWindow inherits Window {
                                             padding-bottom: 16px;
                                             spacing: 10px;
                                             Text {
-                                                text: "On your iPhone: Settings → Notifications & Connection → Copy connection code. Paste it here. A plain address (brain:8080) works for a brain without a password.";
+                                                text: "Paste the connection code from your iPhone (Settings → Widgets & Share), or the brain's address.";
                                                 font-size: 13px;
                                                 color: Theme.sub;
                                                 wrap: word-wrap;
@@ -2476,7 +2476,7 @@ export component MainWindow inherits Window {
                                 SettingsCard {
                                     glyph: Glyph.keyboard;
                                     title: "Quick capture shortcut";
-                                    desc: "Type or paste anything from any app. Tab switches to Ask.";
+                                    desc: "Capture from any app";
                                     VerticalLayout {
                                         alignment: center;
                                         KeyCap { text: root.hotkey == "" ? "Not available" : root.hotkey; }
@@ -2485,7 +2485,7 @@ export component MainWindow inherits Window {
                                 SettingsCard {
                                     glyph: Glyph.bell;
                                     title: "Notifications";
-                                    desc: "Reminders with Done and Snooze, the morning plan, things to review";
+                                    desc: "Reminders, the morning plan, things to review";
                                     VerticalLayout {
                                         alignment: center;
                                         Toggle {
@@ -2511,7 +2511,7 @@ export component MainWindow inherits Window {
                                 SettingsCard {
                                     glyph: Glyph.brush;
                                     title: "Mica backdrop";
-                                    desc: "Let your desktop's colors show through the window (Windows 11; takes effect next start)";
+                                    desc: "Takes effect next start";
                                     VerticalLayout {
                                         alignment: center;
                                         Toggle {
@@ -3048,7 +3048,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.plan-has: Text {
-                                text: "Today → puts it on today's timeline at the suggested time. ← Leave it changes nothing (it won't come up again today).";
+                                text: "→ Today, ← Leave it";
                                 color: Theme.sub;
                                 wrap: word-wrap;
                             }
@@ -3334,7 +3334,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.wrap-has: Text {
-                                text: "Decide where each of these goes, so tomorrow starts clean. Done →, ← Tomorrow.";
+                                text: "Done →, ← Tomorrow";
                                 color: Theme.sub;
                                 wrap: word-wrap;
                             }

@@ -35,14 +35,13 @@ struct ItemEditSheet: View {
                         Text("Title")
                     }
                     Section {
-                        TextField(item.shortTitleMine == true ? "Lock Screen title" : (item.shortTitle ?? "Fits as it is"),
+                        TextField(item.shortTitleMine == true ? "Short Title" : (item.shortTitle ?? "Automatic"),
                                   text: $short)
                             .accessibilityIdentifier("edit-short-title")
                     } header: {
-                        Text("Lock Screen title")
+                        Text("Short Title")
                     } footer: {
-                        Text(short.count > 21 ? "\(short.count) characters — about 21 fit on a Lock Screen line."
-                             : "What the Lock Screen widget shows. Leave it empty and your model writes one when the title is too long.")
+                        if short.count > 21 { Text("\(short.count) characters. About 21 fit on a widget line.") }
                     }
                     if item.kind == "event" {
                         Section("When") {
@@ -71,21 +70,17 @@ struct ItemEditSheet: View {
                         } header: {
                             Text("Due")
                         } footer: {
-                            if repeatKey != "never" {
-                                Text("When you tick it off, it comes back \(RepeatChoice.find(repeatKey).label.lowercased()).")
-                            } else if hasDate && !hasTime {
-                                Text("No time: it reminds you at your default time that day.")
+                            if hasDate && !hasTime && repeatKey == "never" {
+                                Text("Reminds you at your default time.")
                             }
                         }
                     }
                     Section {
-                        PersonPickerRow(label: item.category == "waiting" ? "Waiting on" : "Tied to",
+                        PersonPickerRow(label: item.category == "waiting" ? "Waiting On" : "Person",
                                         person: $person, people: people)
-                    } footer: {
-                        Text("Pick someone you already have, add a new name, or choose None.")
                     }
                     Section("Notes") {
-                        TextField("Add a note", text: $notes, axis: .vertical).lineLimit(2...6)
+                        TextField("Add a Note", text: $notes, axis: .vertical).lineLimit(2...6)
                     }
                     if let error {
                         Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
@@ -284,9 +279,9 @@ struct RenamePersonSheet: View {
                     TextField("Name", text: $name).textInputAutocapitalization(.words)
                         .accessibilityIdentifier("rename-field")
                 } header: {
-                    Text("New name")
+                    Text("New Name")
                 } footer: {
-                    Text("Everything tied to “\(label)” moves to this name. Pick someone you already have to merge them.")
+                    Text("Pick an existing name to merge them.")
                 }
                 let others = people.filter { $0 != label }
                 if !others.isEmpty {

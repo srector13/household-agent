@@ -19,7 +19,7 @@ final class ScreenshotTests: XCTestCase {
         // 1. First launch: connect.
         app.launchArguments = ["-SecondBrainReset", "-SecondBrainScreenshots"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Connect to your brain"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Connect to Your Brain"].waitForExistence(timeout: 30))
         shot("01-connect")
 
         // 2. Connected: Today (the timeline).
@@ -201,33 +201,44 @@ final class ScreenshotTests: XCTestCase {
             else if app.buttons["Done"].exists { app.buttons["Done"].tap() } else { app.swipeDown() }
             sleep(1)
         }
-        for (label, name) in [("Activity", "16-activity"), ("Plan & Wrap Up", "18-plan"), ("Weekly Reset", "19-weekly"),
-                              ("Widgets & Share", "34-widget-setup"),
-                              ("Status", "20-status"), ("Messages", "21-settings"), ("Model", "39-model"),
-                              ("Connection", "23-server")] {
-            guard tap(app.staticTexts[label].firstMatch) else { continue }
-            sleep(2)
-            shot(name)
-            if label == "Activity", tap(app.cells.element(boundBy: 1)) {
+        // Settings is ten rows now; everything else is one level down (Routines, What It Reads, What It
+        // Makes, Advanced). Each visit taps down the path, takes the picture and comes back.
+        visit(app, ["Notifications"], "40-notifications")
+        visit(app, ["Routines"], "18-routines") {
+            if self.tap(app.buttons["Plan Today"].firstMatch) {
                 sleep(2)
-                shot("17-message")
-                back(app)
-            }
-            if label == "Plan & Wrap Up", tap(app.buttons["Plan Today"].firstMatch) {
-                sleep(2)
-                shot("18b-plan-today")
+                self.shot("18b-plan-today")
                 if app.buttons["Done"].exists { app.buttons["Done"].tap() }
                 sleep(1)
-                if tap(app.buttons["Wrap Up"].firstMatch) {
-                    sleep(2)
-                    shot("18c-wrap-up")
-                    if app.buttons["Done"].exists { app.buttons["Done"].firstMatch.tap() }
-                    sleep(1)
-                }
             }
-
-            back(app)
-            sleep(1)
+            if self.tap(app.buttons["Wrap Up Today"].firstMatch) {
+                sleep(2)
+                self.shot("18c-wrap-up")
+                if app.buttons["Done"].exists { app.buttons["Done"].firstMatch.tap() }
+                sleep(1)
+            }
+        }
+        visit(app, ["Routines", "Start the Weekly Reset"], "19-weekly")
+        visit(app, ["Routines", "Nightly Learning"], "41-nightly-learning")
+        visit(app, ["What It Reads"], "42-reads")
+        visit(app, ["What It Reads", "Messages"], "21-settings")
+        visit(app, ["What It Reads", "Mail"], "43-mail")
+        visit(app, ["What It Makes"], "44-makes")
+        visit(app, ["What It Makes", "Reminders & Calendar"], "45-rules")
+        visit(app, ["Widgets & Share"], "34-widget-setup")
+        visit(app, ["Assistants & Glasses"], "46-assistants")
+        visit(app, ["App Updates"], "47-app-updates")
+        visit(app, ["Advanced"], "48-advanced")
+        visit(app, ["Advanced", "Model"], "39-model")
+        visit(app, ["Advanced", "Fine-Tuning"], "49-fine-tuning")
+        visit(app, ["Advanced", "Connection"], "23-server")
+        visit(app, ["Advanced", "Status"], "20-status")
+        visit(app, ["Advanced", "Activity"], "16-activity") {
+            if self.tap(app.cells.element(boundBy: 1)) {
+                sleep(2)
+                self.shot("17-message")
+                self.back(app)
+            }
         }
 
         // 9. Dark mode.
@@ -246,7 +257,8 @@ final class ScreenshotTests: XCTestCase {
         tab(app, "Settings")
         sleep(1)
         shot("26-settings-dark")
-        if tap(app.staticTexts["Weekly Reset"].firstMatch) { sleep(2); shot("27-weekly-dark") }
+        visit(app, ["Routines"], "27-routines-dark")
+        visit(app, ["Advanced"], "27b-advanced-dark")
     }
 
     // MARK: helpers
@@ -320,6 +332,38 @@ final class ScreenshotTests: XCTestCase {
         guard e.waitForExistence(timeout: 6) else { return false }
         e.tap()
         return true
+    }
+
+    /// Taps down a path of rows from the Settings root (scrolling to each), takes the picture, runs `then`,
+    /// and comes back the same number of levels.
+    @MainActor
+    private func visit(_ app: XCUIApplication, _ path: [String], _ name: String, then: (() -> Void)? = nil) {
+        var depth = 0
+        for label in path {
+            guard reach(app, app.staticTexts[label].firstMatch) else { break }
+            app.staticTexts[label].firstMatch.tap()
+            depth += 1
+            sleep(1)
+        }
+        if depth == path.count {
+            sleep(1)
+            shot(name)
+            then?()
+        }
+        for _ in 0..<depth {
+            back(app)
+            sleep(1)
+        }
+    }
+
+    /// Scrolls until the element is on screen and tappable (rows below the fold aren't built yet).
+    @MainActor
+    private func reach(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
+        for _ in 0..<4 {
+            if e.waitForExistence(timeout: 2), e.isHittable { return true }
+            app.swipeUp()
+        }
+        return e.exists && e.isHittable
     }
 
     @MainActor

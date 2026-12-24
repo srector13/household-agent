@@ -53,7 +53,7 @@ Optional repository **variable** (same page, Variables tab): `IOS_BUNDLE_ID`, if
 ### 4. The brain
 - **Settings → App Updates → Passphrase**: the same `IOS_DIST_PASSPHRASE` (iPhone/iPad, or the web
   dashboard's Settings → App updates). Brain ≥ 0.28.
-- **Dashboard URL** (Settings → Alerts) must be the brain's `https://` Tailscale name, e.g.
+- **Dashboard URL** (Settings → Advanced → Discord & Alerts) must be the brain's `https://` Tailscale name, e.g.
   `https://brain.your-tailnet.ts.net`: iOS only installs over https with a trusted certificate.
 
 ### 5. Install

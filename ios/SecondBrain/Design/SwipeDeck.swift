@@ -44,7 +44,7 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                 ForEach(Array(items.prefix(3).enumerated()).reversed(), id: \.element.id) { i, item in
                     card(item)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
                         .shadow(color: .black.opacity(i == 0 ? 0.1 : 0.05), radius: 14, y: 6)
                         .overlay(alignment: .topTrailing) {
                             if i == 0 { DeckStamp(text: yesStamp, color: yesTint, amount: (offset.width - 30) / 80, tilt: 12) }
@@ -93,7 +93,7 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                     Section {
                         ForEach(items.dropFirst().prefix(20)) { item in row(item) }
                         if items.count > 21 {
-                            Text("+ \(items.count - 21) more — they wait here until you decide")
+                            Text("+ \(items.count - 21) more")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     } header: {
@@ -165,7 +165,7 @@ private struct DeckStamp: View {
         if amount > 0 {
             Text(text).font(.title3.weight(.heavy)).foregroundStyle(color)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(color, lineWidth: 3))
+                .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).stroke(color, lineWidth: 3))
                 .rotationEffect(.degrees(tilt))
                 .padding(22)
                 .opacity(min(1, Double(amount)))

@@ -40,10 +40,7 @@ struct AskView: View {
                         if turns.isEmpty {
                             VStack(spacing: 10) {
                                 if let a = about { AvatarView(name: a.label, photo: a.photo, size: 56) } else { LogoMark(size: 56) }
-                                Text(about.map { "Ask about \($0.label)" } ?? "Ask your brain").font(.title2.bold())
-                                Text(about.map { "From their texts, what you're tracking with them, and what Second Brain learned about \($0.label)." }
-                                     ?? "Anything from your messages, reminders, gift ideas and notes.")
-                                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                Text(about.map { "Ask About \($0.label)" } ?? "Ask Your Brain").font(.title2.bold())
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.top, 24)
@@ -53,7 +50,7 @@ struct AskView: View {
                                         Label(s, systemImage: "sparkle.magnifyingglass")
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .padding(.horizontal, 14).padding(.vertical, 12)
-                                            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+                                            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
                                     }
                                     .buttonStyle(.plain)
                                 }

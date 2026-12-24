@@ -1,5 +1,6 @@
 import SecondBrainKit
 import SwiftUI
+import UserNotifications
 
 /// Holds the brain's settings while you edit them; every change is saved right away (like iOS Settings).
 @MainActor
@@ -69,63 +70,29 @@ private struct SettingsRoot: View {
     @Environment(AppModel.self) private var app
     @AppStorage("appearance") private var appearance = "system"
     @State var store: SettingsStore
-    @State private var showSources = false
 
     var body: some View {
         List {
             Section { ProfileCard() }
 
-            // What's waiting for a yes or no — the same swipe cards as on Today.
-            Section {
-                waiting("To Review", "tray.fill", .orange, app.info?.reviewCount ?? 0, id: "settings-review") { app.openReview() }
-                waiting("What I Learned", "brain.head.profile", .teal, app.info?.learned?.count ?? 0, id: "settings-learned") {
-                    app.openLearned()
+            // What's waiting for a yes or no — the same swipe cards as on Today. Only shown when there's something.
+            let review = app.info?.reviewCount ?? 0, learned = app.info?.learned?.count ?? 0
+            if review + learned > 0 {
+                Section {
+                    if review > 0 {
+                        waiting("To Review", "tray.fill", .orange, review, id: "settings-review") { app.openReview() }
+                    }
+                    if learned > 0 {
+                        waiting("What I Learned", "brain.head.profile", .teal, learned, id: "settings-learned") { app.openLearned() }
+                    }
                 }
-            } header: {
-                Text("Waiting for You")
-            }
-
-            Section {
-                page("Plan & Wrap Up", "sun.horizon.fill", .orange) { PlanPage(store: store) }
-                page("Weekly Reset", "sparkles", .green) { WeeklyPage(store: store) }
-                page("Nightly Learning", "brain.head.profile", .teal) { NightlyLearningPage(store: store) }
-            } header: {
-                Text("Routines")
-            }
-
-            Section {
-                page("Messages", "message.fill", .green) { PeoplePage(store: store) }
-                page("Mail", "envelope.fill", .blue) { MailPage(store: store) }
-                page("Screenshots", "camera.viewfinder", .orange) { ScreenshotsPage(store: store) }
-                page("Missed Calls", "phone.arrow.down.left.fill", .green) { CallsPage(store: store) }
-                NavigationLink { RemovedPeoplePage() } label: {
-                    Label { Text("Removed People") } icon: { IconTile(symbol: "person.crop.circle.badge.minus", color: .gray, size: 29) }
-                }
-                .accessibilityIdentifier("removed-people")
-            } header: {
-                Text("What It Reads")
-            }
-
-            Section {
-                page("Reminders & Calendar", "checklist", .red) { RulesPage(store: store) }
-                page("Collections", "gift.fill", .orange) { CollectionsPage(store: store) }
-                page("Weather", "cloud.sun.fill", .blue) { WeatherPage(store: store) }
-                Button { showSources = true } label: {
-                    Label { Text("Shown on Today").foregroundStyle(.primary) } icon: { IconTile(symbol: "calendar.day.timeline.left", color: .blue, size: 29) }
-                }
-                .accessibilityIdentifier("more-sources")
-            } header: {
-                Text("What It Makes")
             }
 
             Section {
                 page("Notifications", "bell.badge.fill", .red) { NotificationsPage(store: store) }
-                NavigationLink(value: Route.server) {
-                    Label { Text("Connection") } icon: { IconTile(symbol: "antenna.radiowaves.left.and.right", color: .blue, size: 29) }
-                }
-                page("App Updates", "arrow.down.app.fill", .green) { AppUpdatesPage(store: store) }
-            } header: {
-                Text("Notifications & Connection")
+                page("Routines", "sun.horizon.fill", .orange) { RoutinesPage(store: store) }
+                page("What It Reads", "tray.and.arrow.down.fill", .green) { ReadsPage(store: store) }
+                page("What It Makes", "checklist", .blue) { MakesPage(store: store) }
             }
 
             Section {
@@ -144,34 +111,22 @@ private struct SettingsRoot: View {
                 NavigationLink { WidgetSetupView() } label: {
                     Label { Text("Widgets & Share") } icon: { IconTile(symbol: "square.and.arrow.up.fill", color: .blue, size: 29) }
                 }
-            } header: {
-                Text("Look & Feel")
             }
 
             Section {
-                page("Model", "sparkles", .teal) { ModelPage(store: store) }
                 page("Assistants & Glasses", "eyeglasses", .blue) { ConnectorPage(store: store) }
-                page("Alerts", "exclamationmark.bubble.fill", .gray) { AlertsPage(store: store) }
-                NavigationLink(value: Route.activity(status: nil)) {
-                    Label { Text("Activity") } icon: { IconTile(symbol: "list.bullet.rectangle", color: .cyan, size: 29) }
-                }
-                NavigationLink(value: Route.status) {
-                    Label { Text("Status") } icon: { IconTile(symbol: "server.rack", color: .gray, size: 29) }
-                }
-            } header: {
-                Text("Advanced")
+                page("App Updates", "arrow.down.app.fill", .green) { AppUpdatesPage(store: store) }
+                page("Advanced", "gearshape.2.fill", .gray) { AdvancedPage(store: store) }
             } footer: {
                 Text(versions)
             }
         }
         .listStyle(.insetGrouped)
-        .sheet(isPresented: $showSources) { SourcesSheet() }
     }
 
     private var versions: String {
         let appV = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         return "Second Brain \(appV)" + (app.info.map { " · brain \($0.version)" } ?? "")
-            + "\nChanges apply right away. Settings from the config file show “from file” until you change them here."
     }
 
     private func waiting(_ title: String, _ symbol: String, _ color: Color, _ n: Int, id: String,
@@ -181,30 +136,136 @@ private struct SettingsRoot: View {
                 HStack {
                     Text(title).foregroundStyle(.primary)
                     Spacer()
-                    if n > 0 {
-                        Text("\(n)").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 8).padding(.vertical, 2)
-                            .background(color, in: .capsule)
-                    } else {
-                        Text("None").foregroundStyle(.secondary)
-                    }
+                    Text("\(n)").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(color, in: .capsule)
                 }
             } icon: { IconTile(symbol: symbol, color: color, size: 29) }
         }
         .tint(.primary)   // a row, not a blue link
         .accessibilityIdentifier(id)
     }
+}
 
-    private func page<V: View>(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder _ dest: @escaping () -> V) -> some View {
-        NavigationLink {
-            dest().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-        } label: {
-            Label { Text(title) } icon: { IconTile(symbol: symbol, color: color, size: 29) }
+/// A settings row that opens a page: tile icon, title, chevron.
+private func page<V: View>(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder _ dest: @escaping () -> V) -> some View {
+    NavigationLink {
+        dest().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+    } label: {
+        Label { Text(title) } icon: { IconTile(symbol: symbol, color: color, size: 29) }
+    }
+}
+
+// MARK: - Hubs
+
+/// Morning and evening nudges, the weekly reset and nightly learning on one page.
+private struct RoutinesPage: View {
+    @Environment(AppModel.self) private var app
+    let store: SettingsStore
+    private let days = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"),
+                        ("fri", "Friday"), ("sat", "Saturday"), ("sun", "Sunday")]
+
+    var body: some View {
+        Form {
+            Section("Every Day") {
+                ToggleField(store: store, path: "daily.enabled", label: "Morning & Evening Nudges")
+                TimeField(store: store, path: "daily.morning_time", label: "Plan My Day")
+                TimeField(store: store, path: "daily.evening_time", label: "Wrap Up")
+            }
+            Section {
+                Button { app.planSheet = .plan } label: { Label("Plan Today", systemImage: "sun.max") }
+                Button { app.planSheet = .wrapup } label: { Label("Wrap Up Today", systemImage: "moon.stars") }
+            }
+            Section("Weekly Reset") {
+                Picker("Day", selection: Binding(get: { store.string("daily.weekly_day") },
+                                                 set: { store.set("daily.weekly_day", .string($0)) })) {
+                    ForEach(days, id: \.0) { d in Text(d.1).tag(d.0) }
+                }
+                TimeField(store: store, path: "daily.weekly_time", label: "Time")
+                NavigationLink(value: Route.weekly) { Label("Start the Weekly Reset", systemImage: "sparkles") }
+            }
+            Section {
+                page("Nightly Learning", "brain.head.profile", .teal) { NightlyLearningPage(store: store) }
+            }
         }
     }
 }
 
-// MARK: - Field editors
+/// Where it reads from: messages, mail, screenshots, missed calls.
+private struct ReadsPage: View {
+    let store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section {
+                page("Messages", "message.fill", .green) { PeoplePage(store: store) }
+                page("Mail", "envelope.fill", .blue) { MailPage(store: store) }
+                page("Screenshots", "camera.viewfinder", .orange) { ScreenshotsPage(store: store) }
+                page("Missed Calls", "phone.arrow.down.left.fill", .green) { CallsPage(store: store) }
+            }
+            Section {
+                NavigationLink { RemovedPeoplePage() } label: {
+                    Label { Text("Removed People") } icon: { IconTile(symbol: "person.crop.circle.badge.minus", color: .gray, size: 29) }
+                }
+                .accessibilityIdentifier("removed-people")
+            }
+        }
+    }
+}
+
+/// What it does with what it reads: reminders, events, saved things, and what Today shows.
+private struct MakesPage: View {
+    let store: SettingsStore
+    @State private var showSources = false
+
+    var body: some View {
+        Form {
+            Section {
+                page("Reminders & Calendar", "checklist", .red) { RulesPage(store: store) }
+                page("Collections", "gift.fill", .orange) { CollectionsPage(store: store) }
+            }
+            Section {
+                Button { showSources = true } label: {
+                    Label { Text("Shown on Today").foregroundStyle(.primary) } icon: {
+                        IconTile(symbol: "calendar.day.timeline.left", color: .blue, size: 29)
+                    }
+                }
+                .accessibilityIdentifier("more-sources")
+                page("Weather", "cloud.sun.fill", .blue) { WeatherPage(store: store) }
+            }
+        }
+        .sheet(isPresented: $showSources) { SourcesSheet() }
+    }
+}
+
+/// The things you set once: where the brain is, which model it uses, push keys, and the logs.
+private struct AdvancedPage: View {
+    let store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink(value: Route.server) {
+                    Label { Text("Connection") } icon: { IconTile(symbol: "antenna.radiowaves.left.and.right", color: .blue, size: 29) }
+                }
+                page("Model", "sparkles", .teal) { ModelPage(store: store) }
+                page("Fine-Tuning", "slider.horizontal.3", .indigoFree) { FineTuningPage(store: store) }
+            }
+            Section {
+                page("Apple Push", "app.badge.fill", .red) { ApplePushPage(store: store) }
+                page("Discord & Alerts", "exclamationmark.bubble.fill", .gray) { AlertsPage(store: store) }
+            }
+            Section {
+                NavigationLink(value: Route.activity(status: nil)) {
+                    Label { Text("Activity") } icon: { IconTile(symbol: "list.bullet.rectangle", color: .cyan, size: 29) }
+                }
+                NavigationLink(value: Route.status) {
+                    Label { Text("Status") } icon: { IconTile(symbol: "server.rack", color: .gray, size: 29) }
+                }
+            }
+        }
+    }
+}
 
 struct ToggleField: View {
     let store: SettingsStore
@@ -233,16 +294,18 @@ private struct TextFieldRow: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            TextField(placeholder, text: $text)
-                .keyboardType(keyboard)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($focused)
-                .onSubmit(commit)
-                .onChange(of: focused) { _, f in if !f { commit() } }
-            if let help { Text(help).font(.caption2).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 2) {
+            LabeledContent(label) {
+                TextField(placeholder, text: $text)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(keyboard)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($focused)
+                    .onSubmit(commit)
+                    .onChange(of: focused) { _, f in if !f { commit() } }
+            }
+            if let help { Text(help).font(.caption).foregroundStyle(.secondary) }
         }
         .onAppear { text = shown }
         // Changed somewhere else (a picker, another device): show it, unless you're typing here.
@@ -317,21 +380,20 @@ private struct SecretField: View {
     @State private var text = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if !store[path].isNull {
-                    Button("Clear", role: .destructive) { store.set(path, .null) }.font(.caption).buttonStyle(.borderless)
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            LabeledContent(label) {
+                SecureField(store[path].isNull ? "Not Set" : "Saved", text: $text)
+                    .multilineTextAlignment(.trailing)
+                    .onSubmit {
+                        guard !text.isEmpty else { return }
+                        store.set(path, .string(text))
+                        text = ""
+                    }
             }
-            SecureField(store[path].isNull ? "not set" : "•••••••• saved — type to replace", text: $text)
-                .onSubmit {
-                    guard !text.isEmpty else { return }
-                    store.set(path, .string(text))
-                    text = ""
-                }
-            if let help { Text(help).font(.caption2).foregroundStyle(.secondary) }
+            if let help { Text(help).font(.caption).foregroundStyle(.secondary) }
+        }
+        .swipeActions {
+            if !store[path].isNull { Button("Clear", role: .destructive) { store.set(path, .null) } }
         }
     }
 }
@@ -393,8 +455,8 @@ private struct PeoplePage: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack {
                                     Text(e["label"]?.string ?? "Unnamed").foregroundStyle(.primary)
-                                    if e["is_me"]?.bool == true { Pill(text: "this is me", color: .blue) }
-                                    if e["enabled"]?.bool == false { Pill(text: "paused") }
+                                    if e["is_me"]?.bool == true { Pill(text: "Me", color: .blue) }
+                                    if e["enabled"]?.bool == false { Pill(text: "Paused") }
                                 }
                                 Text(e["handle"]?.string ?? (e["chat_id"]?.string != nil ? "Group chat" : "")).font(.caption).foregroundStyle(.secondary)
                             }
@@ -407,16 +469,15 @@ private struct PeoplePage: View {
                     store.set("watch.imessage.allow", .array(a.map { .object($0) }))
                 }
                 Button { editing = EditEntry(index: nil, entry: ["enabled": true, "is_me": false]) } label: {
-                    Label("Add a person or group chat", systemImage: "plus")
+                    Label("Add Person or Group Chat", systemImage: "plus")
                 }
             } header: {
                 Text("Watched")
             } footer: {
-                Text("Only these conversations are read. Add your own number and mark it “This is me” to text yourself notes.")
+                Text("Only these conversations are read.")
             }
             Section {
-                ToggleField(store: store, path: "watch.imessage.allow_self_notes", label: "Read my own messages in watched chats",
-                            help: "Lets “I'll send it tonight” become a promise you track.")
+                ToggleField(store: store, path: "watch.imessage.allow_self_notes", label: "Read My Replies Too")
             }
         }
         .sheet(item: $editing) { e in
@@ -446,22 +507,22 @@ private struct EntrySheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name (e.g. Sarah)", text: text("label"))
-                    TextField("Phone or email", text: text("handle"))
+                    TextField("Name", text: text("label"))
+                    TextField("Phone or Email", text: text("handle"))
                         .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } footer: {
-                    Text("For a group chat, leave the phone empty and paste its chat id (shown on the Status page of the web dashboard).")
                 }
                 Section {
-                    TextField("Group chat id (optional)", text: text("chat_id"))
+                    TextField("Group Chat ID", text: text("chat_id"))
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
+                } footer: {
+                    Text("For a group chat, leave the phone empty.")
                 }
                 Section {
                     Toggle("Watching", isOn: flag("enabled"))
-                    Toggle("This is me (notes to self)", isOn: flag("is_me"))
+                    Toggle("This Is Me", isOn: flag("is_me"))
                 }
             }
-            .navigationTitle(entry["label"]?.string ?? "New person")
+            .navigationTitle(entry["label"]?.string ?? "New Person")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
@@ -477,24 +538,37 @@ private struct EntrySheet: View {
 
 private struct NotificationsPage: View {
     let store: SettingsStore
+    @State private var permission: UNAuthorizationStatus?
 
     var body: some View {
         Form {
+            // Off for this iPhone or iPad: say so here, where you'd look first.
+            if permission == .denied || permission == .notDetermined {
+                Section {
+                    Button(permission == .denied ? "Open iOS Settings" : "Turn On Notifications") {
+                        if permission == .denied {
+                            if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                        } else {
+                            Task { _ = await Notifier.shared.requestPermission(); permission = await Notifier.shared.status() }
+                        }
+                    }
+                } footer: {
+                    Text("Notifications are off on this device.")
+                }
+            }
             Section {
                 ToggleField(store: store, path: "push.enabled", label: "Notifications")
-            } footer: {
-                Text("These decide what the brain notifies about — in this app and the web app. Turn notifications on for this phone under More → Server & notifications.")
             }
-            Section("What to tell me about") {
-                ToggleField(store: store, path: "push.new_items", label: "Something was added", help: "“Added to Reminders: Call the plumber · Tue”")
-                ToggleField(store: store, path: "push.daily", label: "Today's three & the evening recap")
-                ToggleField(store: store, path: "push.review", label: "Something needs a yes or no")
-                ToggleField(store: store, path: "push.followups", label: "Follow-ups that are due")
-                ToggleField(store: store, path: "push.weekly", label: "Weekly reset nudge")
-                ToggleField(store: store, path: "push.system", label: "Problems (Mac offline, model down)", help: "Ignores quiet hours.")
+            Section("Notify Me About") {
+                ToggleField(store: store, path: "push.new_items", label: "New Reminders & Events")
+                ToggleField(store: store, path: "push.daily", label: "Morning Plan & Evening Recap")
+                ToggleField(store: store, path: "push.review", label: "Things to Review")
+                ToggleField(store: store, path: "push.followups", label: "Follow-Ups That Are Due")
+                ToggleField(store: store, path: "push.weekly", label: "Weekly Reset")
+                ToggleField(store: store, path: "push.system", label: "Problems")
             }
             Section {
-                Toggle("Quiet hours", isOn: Binding(
+                Toggle("Quiet Hours", isOn: Binding(
                     get: { !store.string("push.quiet_start").isEmpty },
                     set: { on in
                         Task {
@@ -507,67 +581,25 @@ private struct NotificationsPage: View {
                     TimeField(store: store, path: "push.quiet_end", label: "Until")
                 }
             } footer: {
-                Text("Held until morning, except problems and focus timers you started.")
+                Text("Problems still come through.")
             }
-            Section {
-                ToggleField(store: store, path: "push.discord_too", label: "Also send to Discord")
-            }
+        }
+        .task { permission = await Notifier.shared.status() }
+    }
+}
+
+/// Advanced → Apple Push: the key the brain uses to send notifications to this app.
+private struct ApplePushPage: View {
+    let store: SettingsStore
+
+    var body: some View {
+        Form {
             Section {
                 TextFieldRow(store: store, path: "push.apns_key_id", label: "Key ID")
                 TextFieldRow(store: store, path: "push.apns_team_id", label: "Team ID")
-                SecretField(store: store, path: "push.apns_key", label: "APNs key (.p8)",
-                            help: "Paste the whole .p8 file. It's easier from the web dashboard on your Mac.")
-            } header: {
-                Text("Apple Push")
+                SecretField(store: store, path: "push.apns_key", label: "APNs Key (.p8)")
             } footer: {
-                Text("For instant notifications from this app: in your Apple Developer account make a key with Apple Push Notifications service (APNs) on, and give the App ID you sign Second Brain with the Push Notifications capability.")
-            }
-        }
-    }
-}
-
-private struct PlanPage: View {
-    @Environment(AppModel.self) private var app
-    let store: SettingsStore
-
-    var body: some View {
-        Form {
-            Section {
-                Button { app.planSheet = .plan } label: { Label("Plan Today", systemImage: "sun.max") }
-                Button { app.planSheet = .wrapup } label: { Label("Wrap Up Today", systemImage: "moon.stars") }
-            }
-            Section {
-                ToggleField(store: store, path: "daily.enabled", label: "Morning and evening nudges")
-                TimeField(store: store, path: "daily.morning_time", label: "Plan your day at")
-                TimeField(store: store, path: "daily.evening_time", label: "Wrap up at")
-            } footer: {
-                Text("A notification at each time, and a card on Today: in the morning, give a few things a time; in the evening, decide where the leftovers go.")
-            }
-            Section {
-                ToggleField(store: store, path: "daily.discord", label: "Also send these to Discord")
-            }
-        }
-    }
-}
-
-private struct WeeklyPage: View {
-    let store: SettingsStore
-    private let days = [("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"),
-                        ("fri", "Friday"), ("sat", "Saturday"), ("sun", "Sunday")]
-
-    var body: some View {
-        Form {
-            Section {
-                NavigationLink(value: Route.weekly) { Label("Start the Weekly Reset", systemImage: "sparkles") }
-            }
-            Section {
-                Picker("Day", selection: Binding(get: { store.string("daily.weekly_day") },
-                                                 set: { store.set("daily.weekly_day", .string($0)) })) {
-                    ForEach(days, id: \.0) { d in Text(d.1).tag(d.0) }
-                }
-                TimeField(store: store, path: "daily.weekly_time", label: "Time")
-            } footer: {
-                Text("A 2-minute swipe through anything that's gone stale: keep, schedule, done, or drop.")
+                Text("An APNs key from your Apple Developer account. Paste the whole .p8 file.")
             }
         }
     }
@@ -579,31 +611,44 @@ private struct RulesPage: View {
     var body: some View {
         Form {
             Section("Reminders") {
-                TextFieldRow(store: store, path: "rules.reminder_list", label: "Everything goes to this list")
-                ToggleField(store: store, path: "rules.no_time_due_now", label: "No time given? Due right now",
-                            help: "“Pack a bag for the kids” is due now, not later today.")
-                TimeField(store: store, path: "rules.default_alert_time", label: "Later days with no time, remind me at")
-                ToggleField(store: store, path: "rules.create_missing_lists", label: "Create lists that don't exist")
-                ToggleField(store: store, path: "rules.person_tags", label: "File under the person (sections & tags)")
-                ToggleField(store: store, path: "rules.person_in_title", label: "Also put the name in the title")
-                ToggleField(store: store, path: "rules.breakdown", label: "Add a first step to big tasks")
+                TextFieldRow(store: store, path: "rules.reminder_list", label: "List")
+                ToggleField(store: store, path: "rules.no_time_due_now", label: "No Time Means Now")
+                TimeField(store: store, path: "rules.default_alert_time", label: "Default Reminder Time")
             }
-            Section("Promises & follow-ups") {
-                ToggleField(store: store, path: "rules.track_promises", label: "Track promises I make")
-                ToggleField(store: store, path: "rules.self_updates", label: "My replies can update or finish items")
-                TextFieldRow(store: store, path: "rules.waiting_list", label: "Waiting-on list")
-                NumberField(store: store, path: "rules.waiting_default_days", label: "Follow up after (days)")
-                NumberField(store: store, path: "rules.open_item_days", label: "Items stay linkable (days)",
-                            help: "How long a later message can still change an item.")
+            Section("Promises & Follow-Ups") {
+                ToggleField(store: store, path: "rules.track_promises", label: "Track My Promises")
+                TextFieldRow(store: store, path: "rules.waiting_list", label: "Waiting-On List")
+                NumberField(store: store, path: "rules.waiting_default_days", label: "Follow Up After (Days)")
             }
             Section("Calendar") {
                 TextFieldRow(store: store, path: "rules.calendars.default", label: "Calendar")
-                NumberField(store: store, path: "rules.calendars.default_duration_min", label: "Default length (min)")
-                NumberField(store: store, path: "rules.calendars.alert_minutes_before", label: "Alert before (min)")
+                NumberField(store: store, path: "rules.calendars.default_duration_min", label: "Default Length (Minutes)")
+                NumberField(store: store, path: "rules.calendars.alert_minutes_before", label: "Alert Before (Minutes)")
+            }
+        }
+    }
+}
+
+/// Advanced → Fine-Tuning: the knobs most people never touch.
+private struct FineTuningPage: View {
+    let store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section("Reminders") {
+                ToggleField(store: store, path: "rules.create_missing_lists", label: "Create Missing Lists")
+                ToggleField(store: store, path: "rules.person_tags", label: "File Under the Person")
+                ToggleField(store: store, path: "rules.person_in_title", label: "Name in the Title")
+                ToggleField(store: store, path: "rules.breakdown", label: "First Step for Big Tasks")
+            }
+            Section("Messages") {
+                ToggleField(store: store, path: "rules.self_updates", label: "My Replies Update Items")
+                NumberField(store: store, path: "rules.open_item_days", label: "Items Stay Linkable (Days)")
             }
             Section {
-                NumberField(store: store, path: "rules.review_threshold", label: "Ask me below confidence", decimal: true,
-                            help: "0–1. Lower = fewer questions, more mistakes.")
+                NumberField(store: store, path: "rules.review_threshold", label: "Ask Me Below Confidence", decimal: true)
+            } footer: {
+                Text("0–1. Lower asks less often.")
             }
         }
     }
@@ -629,7 +674,7 @@ private struct CollectionsPage: View {
                         Button { editing = EditCol(index: i, c: c) } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c["label"]?.string ?? c["key"]?.string ?? "?").foregroundStyle(.primary)
-                                Text((c["list"]?.string ?? "") + (c["group_by_person"]?.bool == true ? " · by person" : ""))
+                                Text((c["list"]?.string ?? "") + (c["group_by_person"]?.bool == true ? " · By Person" : ""))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -643,10 +688,8 @@ private struct CollectionsPage: View {
                     }
                 }
                 Button { editing = EditCol(index: nil, c: ["enabled": true, "group_by_person": false]) } label: {
-                    Label("Add a collection", systemImage: "plus")
+                    Label("Add Collection", systemImage: "plus")
                 }
-            } footer: {
-                Text("Things worth keeping that aren't to-dos: gift ideas, places to try, shows to watch. Each has its own Reminders list.")
             }
         }
         .sheet(item: $editing) { e in
@@ -674,22 +717,22 @@ private struct CollectionSheet: View {
             Form {
                 Section {
                     if isNew {
-                        TextField("Key (e.g. books)", text: text("key")).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Key", text: text("key")).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                     TextField("Name", text: text("label"))
-                    TextField("Reminders list", text: text("list"))
+                    TextField("Reminders List", text: text("list"))
                 }
                 Section {
-                    TextField("What belongs here (the model reads this)", text: text("description"), axis: .vertical).lineLimit(3...8)
+                    TextField("What Belongs Here", text: text("description"), axis: .vertical).lineLimit(3...8)
                 } footer: {
-                    Text("Be specific: “Restaurants, shops or trips someone suggests trying.”")
+                    Text("Your model reads this to decide what to save.")
                 }
                 Section {
-                    Toggle("One column per person", isOn: Binding(get: { c["group_by_person"]?.bool ?? false }, set: { c["group_by_person"] = .bool($0) }))
+                    Toggle("Group by Person", isOn: Binding(get: { c["group_by_person"]?.bool ?? false }, set: { c["group_by_person"] = .bool($0) }))
                     Toggle("On", isOn: Binding(get: { c["enabled"]?.bool ?? true }, set: { c["enabled"] = .bool($0) }))
                 }
             }
-            .navigationTitle(isNew ? "New collection" : (c["label"]?.string ?? "Collection"))
+            .navigationTitle(isNew ? "New Collection" : (c["label"]?.string ?? "Collection"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
@@ -724,29 +767,26 @@ private struct ModelPage: View {
                     }
                     .accessibilityIdentifier("model-thinking")
                 } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        status(info)
-                        Text("Thinking: Low, Medium and High let the model reason before it answers — slower, and more careful with tricky messages. Off is fastest. A thinking model gets extra room (at least 2k, 4k or 8k tokens) so its answer isn't cut off.")
-                    }
+                    status(info)
                 }
             } else if loading {
-                Section { HStack(spacing: 10) { ProgressView(); Text("Asking your model server…").foregroundStyle(.secondary) } }
+                Section { HStack(spacing: 10) { ProgressView(); Text("Checking…").foregroundStyle(.secondary) } }
             } else if unsupported {
                 Section {
-                    Text("Update the brain to 0.27 to pick the model from a list and set how hard it thinks.")
+                    Text("Update the brain to pick a model from a list.")
                         .font(.callout).foregroundStyle(.secondary)
-                    ToggleField(store: store, path: "llm.disable_thinking", label: "Skip “thinking” (faster)")
+                    ToggleField(store: store, path: "llm.disable_thinking", label: "Skip Thinking")
                 }
             }
             Section {
-                TextFieldRow(store: store, path: "llm.base_url", label: "Server (OpenAI-compatible)", keyboard: .URL)
-                TextFieldRow(store: store, path: "llm.model", label: info == nil ? "Model" : "Model name (if it isn't listed)")
-                SecretField(store: store, path: "llm.api_key", label: "API key", help: "Usually empty for your own server.")
+                TextFieldRow(store: store, path: "llm.base_url", label: "Address", keyboard: .URL)
+                TextFieldRow(store: store, path: "llm.model", label: "Model Name")
+                SecretField(store: store, path: "llm.api_key", label: "API Key")
             } header: { Text("Server") }
             Section {
                 NumberField(store: store, path: "llm.temperature", label: "Temperature", decimal: true)
-                NumberField(store: store, path: "llm.timeout_s", label: "Timeout (seconds)", decimal: true)
-                NumberField(store: store, path: "llm.max_tokens", label: "Max tokens")
+                NumberField(store: store, path: "llm.timeout_s", label: "Timeout (Seconds)", decimal: true)
+                NumberField(store: store, path: "llm.max_tokens", label: "Max Tokens")
             } header: { Text("Advanced") }
         }
         .disabled(saving)
@@ -757,13 +797,13 @@ private struct ModelPage: View {
     @ViewBuilder
     private func status(_ i: ModelSettings) -> some View {
         if !i.reachable {
-            Label("Can't reach the server — \(i.error ?? "no answer"). Showing what's saved.", systemImage: "exclamationmark.triangle.fill")
+            Label("Can't reach the server: \(i.error ?? "no answer")", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         } else if i.modelFound == false {
-            Label("“\(i.model)” isn't one the server serves. Pick one above.", systemImage: "exclamationmark.triangle.fill")
+            Label("The server doesn't have “\(i.model)”.", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         } else {
-            Label("Connected · \(i.latencyMs.map { "\($0) ms · " } ?? "")\(i.models.count) model\(i.models.count == 1 ? "" : "s") available",
+            Label("Connected · \(i.models.count) model\(i.models.count == 1 ? "" : "s")",
                   systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         }
@@ -811,58 +851,56 @@ private struct ConnectorPage: View {
     var body: some View {
         Form {
             if unsupported {
-                Section { Text("Update the brain to 0.30 to use Second Brain from Muse, Claude and other assistants.") }
+                Section { Text("Update the brain to use this.").foregroundStyle(.secondary) }
             } else {
                 Section {
-                    ToggleField(store: store, path: "connector.enabled", label: "Let Assistants Use Second Brain")
+                    ToggleField(store: store, path: "connector.enabled", label: "Allow Assistants")
                         .accessibilityIdentifier("connector-enabled")
                 } footer: {
-                    Text("Muse on your Meta glasses, Claude, or any assistant that takes a custom MCP connector can read your day, add reminders and ask about what's saved. What you ask goes through that assistant's servers.")
+                    Text("For Muse on Meta glasses, Claude and other assistants that take a custom connector.")
                 }
                 if store.bool("connector.enabled") {
                     address
                     Section {
-                        Label("Read your day and to-dos", systemImage: "checkmark").foregroundStyle(.secondary)
-                        ToggleField(store: store, path: "connector.allow_changes", label: "Make Changes",
-                                    help: "Add reminders and notes, add to lists, tick off to-dos.")
-                        ToggleField(store: store, path: "connector.allow_ask", label: "Ask & People",
-                                    help: "Answer questions from what's saved, and look people up.")
+                        ToggleField(store: store, path: "connector.allow_changes", label: "Add & Tick Off")
+                        ToggleField(store: store, path: "connector.allow_ask", label: "Ask & People")
                     } header: {
-                        Text("What It Can Do")
+                        Text("Allow")
+                    } footer: {
+                        Text("Reading your day is always allowed.")
                     }
                     if let s = status {
                         Section {
                             Text(s.funnelCommand).font(.caption.monospaced()).textSelection(.enabled)
                             copyButton("Copy Command", s.funnelCommand)
                         } header: {
-                            Text("Reaching It From the Internet")
+                            Text("Make It Reachable")
                         } footer: {
-                            Text("Muse connects from Meta's cloud. Run this once on the brain's computer: Tailscale Funnel makes only the connector public, on port 8443. The dashboard stays on your tailnet.")
+                            Text("Run once on the brain's computer.")
                         }
                         Section {
-                            if let at = s.lastUsedAt.flatMap(BrainDate.parse) {
+                            if let at = BrainDate.parse(s.lastUsedAt) {
                                 LabeledContent("Last Used", value: at.formatted(.relative(presentation: .named)))
                                 LabeledContent("Requests", value: "\(s.calls)")
                             } else {
                                 Text("Not used yet.").foregroundStyle(.secondary)
                             }
                             Button("New Private Address", role: .destructive) { confirmRotate = true }
-                        } footer: {
-                            Text("A new address stops the old one working; add the connector again in your assistant.")
                         }
                     }
                 }
             }
         }
-        .task(id: "\(store.bool("connector.enabled"))\(store.bool("connector.allow_changes"))\(store.bool("connector.allow_ask"))") {
-            await load()
-        }
+        .task(id: switches) { await load() }
         .refreshable { await load() }
-        .confirmationDialog("Make a new private address?", isPresented: $confirmRotate, titleVisibility: .visible) {
+        .confirmationDialog("The old address stops working.", isPresented: $confirmRotate, titleVisibility: .visible) {
             Button("New Address", role: .destructive) { rotate() }
-        } message: {
-            Text("Assistants using the old one lose access until you add the new one.")
         }
+    }
+
+    /// Reload when a switch changes (the tool list and address follow them).
+    private var switches: [Bool] {
+        [store.bool("connector.enabled"), store.bool("connector.allow_changes"), store.bool("connector.allow_ask")]
     }
 
     @ViewBuilder
@@ -873,7 +911,7 @@ private struct ConnectorPage: View {
                 copyButton("Copy Address", url)
                     .accessibilityIdentifier("connector-copy")
             } else if status?.needsHttps == true {
-                Text("Set the brain's Dashboard URL (Settings → Alerts) to its https:// Tailscale name first.")
+                Text("Needs the brain's https:// address (Advanced → Discord & Alerts).")
                     .foregroundStyle(.secondary)
             } else {
                 ProgressView()
@@ -881,7 +919,7 @@ private struct ConnectorPage: View {
         } header: {
             Text("Private Address")
         } footer: {
-            Text("In Muse: Settings → Connectors → Add custom connector, and paste it. In Claude: Settings → Connectors → Add custom connector. Anyone with this address can use what's switched on below — keep it to yourself.")
+            Text("Add it as a custom connector in your assistant. Keep it private.")
         }
     }
 
@@ -951,14 +989,11 @@ private struct AppUpdatesPage: View {
                               systemImage: "arrow.down.app.fill")
                     }
                     .accessibilityIdentifier("install-update")
-                } footer: {
-                    Text("Signed for your devices by the release pipeline, so the widgets, Share and push notifications all work. iOS asks you to confirm, then installs it over this app. The first time, delete any copy you signed with Feather.")
                 }
             }
             if !unsupported {
                 Section {
-                    SecretField(store: store, path: "app_updates.passphrase", label: "Passphrase",
-                                help: "The same as the IOS_DIST_PASSPHRASE secret on GitHub; it unlocks the signed app.")
+                    SecretField(store: store, path: "app_updates.passphrase", label: "Passphrase")
                     TextFieldRow(store: store, path: "app_updates.repo", label: "GitHub Repo")
                 } header: {
                     Text("Setup")
@@ -977,24 +1012,24 @@ private struct AppUpdatesPage: View {
     @ViewBuilder
     private var status: some View {
         if unsupported {
-            Text("Update the brain to 0.28 to install the app straight from it.")
+            Text("Update the brain to use this.")
         } else if let b = build {
             switch b.problem {
             case "not_set_up":
-                Text("Not set up yet: enter the passphrase below — the one you saved as IOS_DIST_PASSPHRASE on GitHub.")
+                Text("Enter your passphrase below.")
             case "not_https":
-                Text("iOS only installs apps from a secure address. Set the brain's Dashboard URL (Settings → Alerts) to its https:// Tailscale name.")
+                Text("Needs the brain's https:// address (Advanced → Discord & Alerts).")
             case "no_signed_build":
-                Text("The newest release has no signed build yet. Add the signing secrets on GitHub and run Build release.")
+                Text("The newest release has no signed build.")
             case "error":
                 Label(b.error ?? "Couldn't get the build.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             default:
                 if let e = b.error {
-                    Label(e + " Showing the last build that worked.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else if b.isNewer(than: running) {
-                    Label("An update is ready to install.", systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
+                    Label("Update available", systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
                 } else {
-                    Label("You're up to date.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Up to date", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 }
             }
         } else if loading {
@@ -1022,13 +1057,14 @@ private struct AlertsPage: View {
         Form {
             Section("Discord") {
                 SecretField(store: store, path: "alerts.discord_webhook_url", label: "Webhook URL")
-                NumberField(store: store, path: "alerts.heartbeat_timeout_s", label: "Mac offline after (seconds)")
+                ToggleField(store: store, path: "push.discord_too", label: "Send Notifications")
+                ToggleField(store: store, path: "daily.discord", label: "Send Morning & Evening")
             }
-            Section("App") {
+            Section("Brain") {
                 TextFieldRow(store: store, path: "dashboard.app_name", label: "Name")
-                TextFieldRow(store: store, path: "dashboard.public_url", label: "Dashboard URL",
-                             help: "Used in alert links, e.g. https://brain.your-tailnet.ts.net", keyboard: .URL)
-                TextFieldRow(store: store, path: "timezone", label: "Time zone", placeholder: "America/Chicago")
+                TextFieldRow(store: store, path: "dashboard.public_url", label: "Dashboard URL", keyboard: .URL)
+                TextFieldRow(store: store, path: "timezone", label: "Time Zone", placeholder: "America/Chicago")
+                NumberField(store: store, path: "alerts.heartbeat_timeout_s", label: "Mac Offline After (Seconds)")
             }
         }
     }
@@ -1043,7 +1079,7 @@ private struct MailPage: View {
     var body: some View {
         Form {
             Section {
-                ToggleField(store: store, path: "watch.mail.enabled", label: "Read mail")
+                ToggleField(store: store, path: "watch.mail.enabled", label: "Read Mail")
             }
             Section {
                 ForEach(mail?.accounts ?? []) { a in
@@ -1060,21 +1096,15 @@ private struct MailPage: View {
                     .accessibilityIdentifier("add-mail-account")
             } header: {
                 Text("Accounts")
-            } footer: {
-                Text("Each account is watched as mail arrives; nothing is marked read. Swipe to remove one.")
             }
             Section {
-                ToggleField(store: store, path: "watch.mail.read_all", label: "Read mail from everyone",
-                            help: "Except the Never read list and junk. Off = only the Always read list.")
-                ToggleField(store: store, path: "watch.mail.skip_marketing", label: "Skip sales, newsletters & spam",
-                            help: "Mailing lists, promotions, Gmail's Promotions and Social tabs, and auto-replies.")
-            } header: {
-                Text("Who")
+                ToggleField(store: store, path: "watch.mail.read_all", label: "Read Mail From Everyone")
+                ToggleField(store: store, path: "watch.mail.skip_marketing", label: "Skip Newsletters & Promotions")
             } footer: {
-                Text("Read-only: mail is never marked read, moved, deleted or sent. Skipped emails are checked by their headers only — the message itself isn't opened.")
+                Text("Mail is only read, never changed.")
             }
-            ListField(store: store, path: "watch.mail.block_senders", label: "Never read", placeholder: "linkedin.com or *@shop.com")
-            ListField(store: store, path: "watch.mail.allow_senders", label: "Always read", placeholder: "*@school.example.org")
+            ListField(store: store, path: "watch.mail.block_senders", label: "Never Read", placeholder: "linkedin.com or *@shop.com")
+            ListField(store: store, path: "watch.mail.allow_senders", label: "Always Read", placeholder: "*@school.example.org")
             if let skipped = mail?.skipped, !skipped.isEmpty {
                 Section {
                     ForEach(skipped.prefix(15)) { m in
@@ -1103,8 +1133,6 @@ private struct MailPage: View {
                     }
                 } header: {
                     Text("Recently Skipped")
-                } footer: {
-                    Text("Swipe right to always read a sender, left to never read them.")
                 }
             }
         }
@@ -1193,14 +1221,14 @@ private struct AddMailAccountSheet: View {
                     .listRowInsets(EdgeInsets())
                 }
                 Section {
-                    TextField("Name (optional)", text: $name, prompt: Text(provider == "gmail" ? "Family Gmail" : provider == "icloud" ? "iCloud" : "Work"))
-                    TextField("Email address", text: $username, prompt: Text(provider == "gmail" ? "family@gmail.com" : "you@me.com"))
+                    TextField("Name", text: $name, prompt: Text(provider == "gmail" ? "Family Gmail" : provider == "icloud" ? "iCloud" : "Work"))
+                    TextField("Email", text: $username, prompt: Text(provider == "gmail" ? "family@gmail.com" : "you@me.com"))
                         .keyboardType(.emailAddress).textContentType(.username)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("App-specific password", text: $password)
                         .textContentType(.password)
                     if provider == "other" {
-                        TextField("IMAP server", text: $host, prompt: Text("imap.example.com"))
+                        TextField("IMAP Server", text: $host, prompt: Text("imap.example.com"))
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         TextField("Port", text: $port).keyboardType(.numberPad)
                     }
@@ -1232,11 +1260,11 @@ private struct AddMailAccountSheet: View {
     private var help: String {
         switch provider {
         case "icloud":
-            return "Use your @icloud.com or @me.com address. Make an app-specific password at account.apple.com → Sign-In and Security → App-Specific Passwords."
+            return "Needs an app-specific password from account.apple.com."
         case "gmail":
-            return "Gmail needs 2-Step Verification on, then an app password from myaccount.google.com/apppasswords (16 letters). Your normal Gmail password won't work."
+            return "Needs an app password, not your Gmail password."
         default:
-            return "Any mail server with IMAP over SSL. Use an app-specific password if your provider has them."
+            return "Any IMAP server over SSL."
         }
     }
 

@@ -56,7 +56,7 @@ struct FocusView: View {
                     if let step = d.firstStep {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: "shoeprints.fill").foregroundStyle(.green)
-                                .frame(width: 34, height: 34).background(Color.green.opacity(0.15), in: .rect(cornerRadius: 10))
+                                .frame(width: 34, height: 34).background(Color.green.opacity(0.15), in: .rect(cornerRadius: Radius.chip, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("START HERE").font(.caption.weight(.bold)).foregroundStyle(.green)
                                 Text(step).font(.body)
@@ -64,7 +64,7 @@ struct FocusView: View {
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
                     } else {
                         Button {
                             Task { await breakdown() }
@@ -92,7 +92,7 @@ struct FocusView: View {
                                 if i < d.steps.count - 1 { Divider().padding(.leading, 50) }
                             }
                         }
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
                     }
                     TimerBlock(timer: d.timer, minutes: $minutes, timeUp: $timeUp,
                                start: { m in Task { await startTimer(m) } },
@@ -148,7 +148,7 @@ struct FocusView: View {
                         Text(n.title).font(.headline)
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
                     Button {
                         Task { await switchTo(n.itemId) }
                     } label: {

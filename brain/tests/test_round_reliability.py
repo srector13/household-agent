@@ -47,7 +47,7 @@ def test_wrong_model_keeps_messages_waiting_and_says_why(client, llm, alerter):
     kinds = [k for k, _ in alerter.sent]
     assert "llm_down" in kinds
     text = next(t for k, t in alerter.sent if k == "llm_down")
-    assert "isn't served" in text and "Settings → Model" in text
+    assert "isn't served" in text and "Settings → Advanced → Model" in text
 
 
 def test_retry_all_failed_reads(client, llm, alerter):

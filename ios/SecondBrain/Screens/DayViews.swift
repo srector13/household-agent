@@ -87,12 +87,12 @@ private struct WeeklyDeck: View {
                 Text("\(c.fromMe ? "You" : (c.person ?? "")): “\(q)”")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .tertiarySystemFill), in: .rect(cornerRadius: 14))
+                    .background(Color(uiColor: .tertiarySystemFill), in: .rect(cornerRadius: Radius.inner, style: .continuous))
             }
         }
         .padding(22)
         .frame(maxWidth: .infinity, minHeight: 280, maxHeight: 380, alignment: .topLeading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 28))
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
         .shadow(color: .black.opacity(0.10), radius: 16, y: 8)
         .accessibilityIdentifier("weekly-card")
     }
@@ -100,7 +100,7 @@ private struct WeeklyDeck: View {
     private func stamp(_ text: String, _ color: Color) -> some View {
         Text(text).font(.title3.weight(.heavy)).foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 3))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).stroke(color, lineWidth: 3))
             .rotationEffect(.degrees(text == "KEEP" ? 10 : -10))
             .padding(22)
     }

@@ -20,14 +20,14 @@ struct AboutSection: View {
                 if !p.alsoCalled.isEmpty { LabeledContent("Also called", value: p.alsoCalled.joined(separator: ", ")) }
                 if !p.giftLikes.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Gift ideas they'd like").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Gift Ideas").font(.subheadline).foregroundStyle(.secondary)
                         Text(p.giftLikes.joined(separator: " · "))
                     }
                 }
                 ForEach(p.facts, id: \.self) { f in Label(f, systemImage: "info.circle").labelStyle(.titleAndIcon) }
                 if let s = p.summary?.nonEmpty { Text(s).font(.subheadline).foregroundStyle(.secondary) }
             } else {
-                Text("Nothing learned yet. Each night Second Brain adds what it picks up from your messages — who \(label) is, other names they go by, what they like.")
+                Text("Nothing learned yet.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             Button(profile?.isEmpty == false ? "Edit" : "Add Details") { editing = true }
@@ -35,7 +35,7 @@ struct AboutSection: View {
         } header: {
             HeaderRow("About")
         } footer: {
-            if let at = profile?.updatedAt { Text("Learned from your messages and edits · updated \(BrainDate.ago(at))") }
+            if let at = profile?.updatedAt { Text("Updated \(BrainDate.ago(at))") }
         }
         .headerProminence(.increased)
         .sheet(isPresented: $editing) { AboutEditSheet(key: key, label: label, profile: profile) }
@@ -63,16 +63,14 @@ private struct AboutEditSheet: View {
                 } header: { Text("Relationship") }
                 Section {
                     TextField("e.g. Alex's brother, my brother", text: $alsoCalled, axis: .vertical)
-                } header: { Text("Also called") } footer: {
-                    Text("Separate with commas. Messages that say these are tied to \(label).")
-                }
+                } header: { Text("Also Called") } footer: { Text("Separate with commas.") }
                 Section {
                     TextField("e.g. Water bottles, pottery", text: $giftLikes, axis: .vertical)
-                } header: { Text("Gift ideas they'd like") } footer: { Text("Separate with commas.") }
+                } header: { Text("Gift Ideas") } footer: { Text("Separate with commas.") }
                 Section {
                     TextField("One per line: ring size 6, allergic to cashews", text: $facts, axis: .vertical)
                         .lineLimit(3...8)
-                } header: { Text("Things to remember") }
+                } header: { Text("Things to Remember") }
             }
             .navigationTitle("About \(label)")
             .navigationBarTitleDisplayMode(.inline)
@@ -119,8 +117,8 @@ struct LearnedCard: View {
         HStack(spacing: 12) {
             Image(systemName: "brain.head.profile").font(.title3).foregroundStyle(.tint).frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(count) learned thing\(count == 1 ? "" : "s") to look at").font(.subheadline.weight(.semibold))
-                Text("Keep or ignore each one · nothing is used until you keep it").font(.footnote).foregroundStyle(.secondary)
+                Text("\(count) learned thing\(count == 1 ? "" : "s") to review").font(.subheadline.weight(.semibold))
+                Text("Keep or ignore each one").font(.footnote).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
             Button { withAnimation { app.dismissLearned() } } label: {
@@ -131,7 +129,7 @@ struct LearnedCard: View {
             .accessibilityLabel("Hide for now")
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
         .contentShape(.rect)
         .onTapGesture { app.openLearned() }
         .accessibilityElement(children: .combine)
@@ -193,11 +191,7 @@ struct LearnedDeck: View {
         Group {
             if let pending {
                 if pending.isEmpty {
-                    ContentUnavailableView {
-                        Label("All caught up", systemImage: "checkmark.circle")
-                    } description: {
-                        Text("New things from tonight will wait here for you.")
-                    }
+                    ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle")
                 } else {
                     SwipeDeck(items: pending, handled: handled) { p in
                         ProposalCard(p: p)
@@ -345,10 +339,10 @@ struct NightlyLearningPage: View {
     var body: some View {
         Form {
             Section {
-                ToggleField(store: store, path: "learning.enabled", label: "Learn at night")
-                TimeField(store: store, path: "learning.time", label: "At")
+                ToggleField(store: store, path: "learning.enabled", label: "Learn at Night")
+                TimeField(store: store, path: "learning.time", label: "Time")
             } footer: {
-                Text("Each night your model looks at what you edited, moved or deleted, and what people texted about, then suggests new lessons and facts about people for you to keep or ignore. Nothing leaves your network.")
+                Text("Suggests rules and facts from your edits and messages. Nothing is used until you keep it.")
             }
             if let n = learning?.pending.count, n > 0 {
                 Section {
@@ -356,8 +350,6 @@ struct NightlyLearningPage: View {
                         Label("Review \(n) learned thing\(n == 1 ? "" : "s")", systemImage: "rectangle.stack")
                     }
                     .accessibilityIdentifier("review-learned")
-                } footer: {
-                    Text("Nothing it learns is used until you keep it. They wait here until you decide.")
                 }
             }
             Section {
@@ -385,7 +377,7 @@ struct NightlyLearningPage: View {
                     }
                 }
                 HStack {
-                    TextField("Teach it something", text: $newLesson, axis: .vertical)
+                    TextField("Add a Rule", text: $newLesson, axis: .vertical)
                     Button("Add") {
                         let t = newLesson.trimmingCharacters(in: .whitespacesAndNewlines)
                         newLesson = ""
@@ -394,9 +386,7 @@ struct NightlyLearningPage: View {
                     .disabled(newLesson.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } header: {
-                Text("Lessons")
-            } footer: {
-                Text("Plain rules it follows when reading your messages, like “Untimed chores from Sarah are for the evening.” Swipe to forget one.")
+                Text("Rules It Follows")
             }
         }
         .task { learning = try? await app.api?.learning() }

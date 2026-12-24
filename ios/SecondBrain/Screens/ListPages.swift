@@ -109,8 +109,7 @@ struct SmartListPage: View {
                     .listRowInsets(EdgeInsets())
                 }
                 if page.entries.isEmpty {
-                    ContentUnavailableView("All clear", systemImage: "checklist",
-                                           description: Text("Nothing here right now."))
+                    ContentUnavailableView("All Clear", systemImage: "checklist")
                 }
                 ForEach(groups(page.entries, m), id: \.title) { g in
                     Section {
@@ -202,9 +201,7 @@ struct MyListPage: View {
                     }
                 }
                 if d.sections.isEmpty {
-                    ContentUnavailableView("Nothing on \(d.name)", systemImage: d.shopping ? "cart" : "checklist",
-                                           description: Text(d.shopping ? "Add things above, or text them — “we're out of milk” lands here."
-                                                                        : "Add a to-do above."))
+                    ContentUnavailableView("Nothing on \(d.name)", systemImage: d.shopping ? "cart" : "checklist")
                 }
                 ForEach(d.sections) { sec in
                     Section {
@@ -387,8 +384,8 @@ private struct SavedCardView: View {
             .padding(14)
         }
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(.rect(cornerRadius: 18))
-        .contentShape(.rect(cornerRadius: 18))
+        .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
+        .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         .onTapGesture {
             if let u = c.url.flatMap({ URL(string: $0) }) { openURL(u) } else { Task { await open() } }
         }

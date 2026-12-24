@@ -39,9 +39,9 @@ private struct PeopleHome: View {
         List {
             if d.people.isEmpty {
                 ContentUnavailableView {
-                    Label("No one yet", systemImage: "person.2")
+                    Label("No One Yet", systemImage: "person.2")
                 } description: {
-                    Text("Tap + to pick someone from Contacts. Second Brain starts reading your texts with them right away.")
+                    Text("Tap + to add someone from Contacts.")
                 }
             }
             if query.isEmpty, let att = d.attention, !att.isEmpty {
@@ -322,19 +322,17 @@ struct RemovePersonSheet: View {
                         Text(subtitle(p, open: open)).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                Text(p.mentioned
-                     ? "\(p.label) leaves People and your brain stops tying new things to them. Nothing is deleted:"
-                     : "\(p.label) leaves People and your brain stops reading their texts. Nothing is deleted:")
+                Text("Nothing is deleted.")
                     .font(.subheadline)
                 VStack(alignment: .leading, spacing: 8) {
                     point(open == 0 ? "Nothing open is tied to them" : "Their \(open) open item\(open == 1 ? "" : "s") stay, just not tied to anyone")
                     point("What it learned about them is set aside")
-                    point("Undo right after, or later in Settings → Removed People")
+                    point("Undo right after, or later in Settings → What It Reads")
                 }
                 .font(.subheadline)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
                 Spacer(minLength: 0)
                 Button(role: .destructive) { Task { await remove(p.label) } } label: {
                     Text(busy ? "Removing…" : "Remove \(p.label)").font(.headline).frame(maxWidth: .infinity)
@@ -383,8 +381,7 @@ struct RemovedPeoplePage: View {
         List {
             if let removed {
                 if removed.isEmpty {
-                    ContentUnavailableView("No one removed", systemImage: "person.2",
-                                           description: Text("When you remove someone from People, they're listed here so you can bring them back."))
+                    ContentUnavailableView("No One Removed", systemImage: "person.2")
                 } else {
                     Section {
                         ForEach(removed) { r in
@@ -399,8 +396,6 @@ struct RemovedPeoplePage: View {
                                     .buttonStyle(.bordered).buttonBorderShape(.capsule)
                             }
                         }
-                    } footer: {
-                        Text("Restoring brings them back to People (and watches their texts again if you did), re-ties the items that were theirs, and returns what it had learned about them.")
                     }
                 }
             } else {
@@ -501,9 +496,9 @@ struct AddPersonSheet: View {
                     Text("Watch Texts From")
                 }
                 Section {
-                    Toggle("This is me", isOn: $isMe)
+                    Toggle("This Is Me", isOn: $isMe)
                 } footer: {
-                    Text("Turn on for notes you text yourself. Only the conversations you add are read, starting now.")
+                    Text("For notes you text yourself.")
                 }
             }
             .navigationTitle("Add Someone")

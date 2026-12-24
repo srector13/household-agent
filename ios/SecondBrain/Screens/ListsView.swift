@@ -42,7 +42,7 @@ private struct ListTiles: View {
                 let hits = matches(q)
                 Section {
                     if hits.isEmpty {
-                        Text("Nothing matches “\(q)”. Try Ask on Today for questions.").foregroundStyle(.secondary)
+                        Text("Nothing matches “\(q)”.").foregroundStyle(.secondary)
                     }
                     ForEach(hits) { it in ReminderRow(item: it) }
                 } header: {
@@ -70,7 +70,7 @@ private struct ListTiles: View {
                             }
                         }
                     } header: {
-                        HeaderRow("Your Lists", detail: "from Reminders")
+                        HeaderRow("Your Lists")
                     }
                     .headerProminence(.increased)
                 }
@@ -94,7 +94,7 @@ private struct ListTiles: View {
                             .accessibilityIdentifier("saved-\(c.key)")
                         }
                     } header: {
-                        HeaderRow("Saved From Your Messages")
+                        HeaderRow("Saved")
                     }
                     .headerProminence(.increased)
                 }
@@ -169,8 +169,7 @@ private struct MyListRow: View {
 
     private var sub: String? {
         var parts: [String] = []
-        if l.shopping { parts.append("By aisle") }
-        if l.fromMessages > 0 { parts.append("\(l.fromMessages) from your messages") }
+        if l.fromMessages > 0 { parts.append("\(l.fromMessages) from messages") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -221,7 +220,7 @@ private struct Tile: View {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             }
             .padding(12)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("tile-\(id.isEmpty ? key : id)")
@@ -283,8 +282,7 @@ private struct ItemsList: View {
             switch tab {
             case "collections":
                 if page.groups.isEmpty {
-                    ContentUnavailableView("No saved notes yet", systemImage: "gift",
-                                           description: Text("Gift ideas, places to try and shows to watch from your messages land here — and in their own Reminders lists."))
+                    ContentUnavailableView("Nothing Saved Yet", systemImage: "gift")
                 }
                 ForEach(page.groups) { g in
                     ForEach(g.people) { p in
@@ -305,8 +303,7 @@ private struct ItemsList: View {
                 }
             default:
                 if page.items.isEmpty {
-                    ContentUnavailableView("All clear", systemImage: "checklist",
-                                           description: Text("To-dos and events from your messages show up here."))
+                    ContentUnavailableView("All Clear", systemImage: "checklist")
                 }
                 ForEach(buckets) { b in
                     Section {

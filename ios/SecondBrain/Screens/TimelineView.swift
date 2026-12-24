@@ -287,7 +287,7 @@ private struct TimelineScroll: View {
     private var subtitle: String {
         let d = BrainDate.day(t.date) ?? now
         var s = BrainDate.longDay(d)
-        if isToday && t.addedToday > 0 { s += " · \(t.addedToday) added for you" }
+        if isToday && t.addedToday > 0 { s += " · \(t.addedToday) added" }
         return s
     }
 }
@@ -322,7 +322,7 @@ struct WeekStrip: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 7)
-                    .background(on ? Color.primary : .clear, in: .rect(cornerRadius: 14))
+                    .background(on ? Color.primary : .clear, in: .rect(cornerRadius: Radius.inner, style: .continuous))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -386,8 +386,8 @@ struct ReviewBannerCard: View {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.orange.opacity(0.8), lineWidth: 1.5))
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.orange.opacity(0.8), lineWidth: 1.5))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("review-banner")
@@ -419,11 +419,10 @@ struct ReviewSheet: View {
             Group {
                 if let entries {
                     if entries.isEmpty {
-                        ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle",
-                                               description: Text("Anything your brain isn't sure about waits here for a yes or no."))
+                        ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle")
                     } else {
                         SwipeDeck(items: entries, handled: handled,
-                                  hint: "Swipe right to add, left to skip.",
+                                  hint: "Swipe right to add, left to skip",
                                   yesLabel: "Add", yesSymbol: "plus", noLabel: "Skip", noSymbol: "xmark",
                                   yesStamp: "ADD", noStamp: "SKIP", cardHeight: 360) { e in
                             ReviewCard(e: e, people: people, edits: $edits) { editing = e }
@@ -556,9 +555,9 @@ private struct ReviewCard: View {
         let gift = e.reasons.contains { $0.contains("check who this gift is for") }
         let rest = e.reasons.filter { !$0.contains("check who this gift is for") }
         var parts: [String] = []
-        if !rest.isEmpty { parts.append("Asking because " + rest.joined(separator: "; ").lowercasedFirst + ".") }
-        if gift { parts.append("Gift ideas always ask who they're for — tap Edit to change it.") }
-        return parts.isEmpty ? nil : parts.joined(separator: " ")
+        if !rest.isEmpty { parts.append(rest.joined(separator: "; ").capitalizedFirst) }
+        if gift { parts.append("Check who it's for") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -580,7 +579,7 @@ private struct ReviewEditSheet: View {
                             set: { edits[p.id] = $0 }))
                     }
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
                 .padding(16)
             }
             .background(Color(.systemGroupedBackground))
@@ -715,7 +714,7 @@ private struct NowLine: View {
             Text(shortTime(now))
                 .font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.white)
                 .padding(.horizontal, 6).padding(.vertical, 3)
-                .background(Color.red, in: .rect(cornerRadius: 8))
+                .background(Color.red, in: .rect(cornerRadius: Radius.chip, style: .continuous))
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 58, alignment: .trailing)
                 .padding(.leading, 2)
@@ -742,7 +741,7 @@ private struct AllDayChip: View {
         }
         .font(.footnote.weight(.medium))
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(c.opacity(0.16), in: .rect(cornerRadius: 10))
+        .background(c.opacity(0.16), in: .rect(cornerRadius: Radius.chip, style: .continuous))
         .opacity(e.past ? 0.5 : 1)
     }
 }
@@ -814,7 +813,7 @@ private struct EventBlock: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(c.opacity(0.16), in: .rect(cornerRadius: 14))
+            .background(c.opacity(0.16), in: .rect(cornerRadius: Radius.inner, style: .continuous))
             .padding(.leading, 6)
         }
         .frame(minHeight: height)
@@ -900,7 +899,7 @@ private struct ReminderLine: View {
 
         }
         .frame(minHeight: 54)
-        .background(rowBackground, in: .rect(cornerRadius: 14))
+        .background(rowBackground, in: .rect(cornerRadius: Radius.inner, style: .continuous))
         // No long-press-to-drag any more: it fought the page's scrolling. Move it from the tap menu instead.
         .sensoryFeedback(.success, trigger: done == true)
         .sheet(isPresented: $showActions) {
@@ -1136,16 +1135,12 @@ struct SourcesSheet: View {
                                 Task { await setHide(on) }
                             }))
                             .accessibilityIdentifier("hide-duplicates")
-                        } footer: {
-                            Text("When something on a shared calendar is the same event Second Brain put on yours, Today shows yours only, marked “Also on Family”.")
                         }
                     }
                     Section {
                         ForEach(s.lists) { l in SourceRow(entry: l) { await set("list", l, $0) } }
                     } header: {
                         Text("Reminder Lists")
-                    } footer: {
-                        Text("Turned-on lists put their dated reminders on Today, and you can tick them off there. Second Brain's own lists are always shown.")
                     }
                 } else if let error {
                     ContentUnavailableView("Couldn't load", systemImage: "wifi.exclamationmark", description: Text(error))
@@ -1242,4 +1237,5 @@ func shortTime(_ d: Date) -> String {
 
 extension String {
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

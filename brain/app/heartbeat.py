@@ -122,7 +122,7 @@ class Health:
             if misconfigured:
                 # The server is up but won't serve this model: it's a setting, not an outage.
                 await self.alerter.send("llm_down", f"🔴 {err[:300]}. Messages are waiting and will be read once "
-                                                    "it's fixed (Settings → Model).")
+                                                    "it's fixed (Settings → Advanced → Model).")
             else:
                 await self.alerter.send("llm_down", f"🔴 Model server unreachable ({self.llm_fail_streak} failed calls): "
                                                     f"{err[:300]}")

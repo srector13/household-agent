@@ -202,7 +202,7 @@ struct SideColumn: View {
                         if e.id != anytime.last?.id { Divider().padding(.leading, 48) }
                     }
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
             }
             if let days = weather?.days, !days.isEmpty {
                 Text("This Week").font(.footnote.weight(.semibold))
@@ -212,7 +212,7 @@ struct SideColumn: View {
                     ForEach(days.prefix(5)) { d in WeatherDayCell(d: d) }
                 }
                 .padding(8)
-                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
             }
         }
         .task(id: app.tick) { weather = try? await app.api?.weather() }
@@ -259,7 +259,7 @@ struct WeatherDayCell: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
-        .background(wet ? Color.orange.opacity(0.14) : .clear, in: .rect(cornerRadius: 12))
+        .background(wet ? Color.orange.opacity(0.14) : .clear, in: .rect(cornerRadius: Radius.inner, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

@@ -36,12 +36,13 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Notifications | APNs / feed | APNs / feed | ➖ | toasts (feed + due times) |
 | Offline copy | ✅ | ✅ | ✅ last day | ✅ |
 | Settings (connection, notifications, appearance) | ✅ | ✅ | connection code | ✅ (connection code) |
-| Model: pick from the server's list, Thinking (Off / Low / Medium / High / Model's default) | ✅ Settings → Model | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
+| Model: pick from the server's list, Thinking (Off / Low / Medium / High / Model's default) | ✅ Settings → Advanced → Model | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
 | Install / update the app from the brain (signed release, docs/SIGNING.md) | ✅ Settings → App Updates | ✅ | ➖ (signed with the app) | ➖ (the .exe comes from the release) |
 | Retry messages the model couldn't read | ✅ Activity banner | ✅ | ➖ | ✅ Settings card |
 | Which model read a message | ✅ message detail | ✅ | ➖ | ➖ (no Activity screen) |
 | Assistants & glasses (MCP connector for Muse/Claude) | ✅ Settings → Assistants & Glasses | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
 | "New build ready" push opens the install prompt | ✅ | ✅ | ➖ | ➖ (shows as a toast; the .exe comes from the release) |
+| Settings layout: ten rows, then Routines / What It Reads / What It Makes / Advanced one level down; short labels, no long explanations | ✅ | ✅ | ➖ | ✅ short labels (its Settings is one page) |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 

@@ -207,7 +207,7 @@ private struct ComingUpRow: View {
             Image(systemName: c.kind == "date" ? "gift.fill" : "calendar")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(c.kind == "date" ? Color.pink : Color.green)
                 .frame(width: 30, height: 30)
-                .background((c.kind == "date" ? Color.pink : Color.green).opacity(0.14), in: .rect(cornerRadius: 8))
+                .background((c.kind == "date" ? Color.pink : Color.green).opacity(0.14), in: .rect(cornerRadius: Radius.chip, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.title).font(.subheadline.weight(.semibold))
                 Text([days, c.detail].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
@@ -271,8 +271,6 @@ private struct DatesSection: View {
                 .accessibilityIdentifier("person-add-date")
         } header: {
             HeaderRow("Dates")
-        } footer: {
-            Text("You get a heads-up two weeks before, the day before and on the day — with any gift ideas saved.")
         }
         .headerProminence(.increased)
         .sheet(isPresented: $adding) {
@@ -356,12 +354,10 @@ private struct KeepInTouchSection: View {
             }
             .accessibilityIdentifier("person-cadence")
             if let t = person.lastTalked ?? person.last {
-                LabeledContent("Last talked", value: BrainDate.ago(t))
+                LabeledContent("Last Talked", value: BrainDate.ago(t))
             }
         } header: {
             HeaderRow("Keep in Touch")
-        } footer: {
-            Text("Texts and calls count. When it's been longer, \(person.label) shows up in Needs attention and as a card in Plan my day.")
         }
         .headerProminence(.increased)
     }

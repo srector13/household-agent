@@ -101,7 +101,7 @@ struct PlanTodaySheet: View {
                     }
                 }
                 .padding()
-                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
             }
             Button("Done") { app.markPlanned(.plan); app.changed(); dismiss() }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
@@ -431,10 +431,10 @@ struct PlanCard: View {
                 .font(.title3).foregroundStyle(kind == .plan ? Color.orange : Color.blue)
                 .frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text(kind == .plan ? "Plan your day" : "Wrap up today").font(.subheadline.weight(.semibold))
-                Text(kind == .plan ? "Give a few things a time · 1 minute"
-                                   : "\(count) thing\(count == 1 ? "" : "s") left · decide where they go")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Text(kind == .plan ? "Plan Your Day" : "Wrap Up Today").font(.subheadline.weight(.semibold))
+                if kind != .plan {
+                    Text("\(count) thing\(count == 1 ? "" : "s") left").font(.footnote).foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 4)
             Button { withAnimation { app.markPlanned(kind) } } label: {
@@ -445,7 +445,7 @@ struct PlanCard: View {
             .accessibilityLabel("Not now")
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
         .contentShape(.rect)
         .onTapGesture { app.planSheet = kind }
         .accessibilityElement(children: .combine)
@@ -465,18 +465,14 @@ struct PlanHubView: View {
             Section {
                 Button { app.planSheet = .plan } label: {
                     Label { VStack(alignment: .leading, spacing: 2) {
-                        Text("Plan today").foregroundStyle(.primary)
-                        Text("Give a few to-dos a time on today's timeline").font(.footnote).foregroundStyle(.secondary)
+                        Text("Plan Today").foregroundStyle(.primary)
                     } } icon: { IconTile(symbol: "sun.max.fill", color: .orange, size: 29) }
                 }
                 Button { app.planSheet = .wrapup } label: {
                     Label { VStack(alignment: .leading, spacing: 2) {
-                        Text("Wrap up").foregroundStyle(.primary)
-                        Text("Decide where today's leftovers go").font(.footnote).foregroundStyle(.secondary)
+                        Text("Wrap Up").foregroundStyle(.primary)
                     } } icon: { IconTile(symbol: "moon.stars.fill", color: .blue, size: 29) }
                 }
-            } footer: {
-                Text("Today offers these as a card in the morning and evening. The times are in Settings → Daily Rhythm.")
             }
         }
         .listStyle(.insetGrouped)

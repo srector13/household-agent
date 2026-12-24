@@ -188,8 +188,7 @@ struct MainTabs: View {
 
 private struct PeoplePlaceholder: View {
     var body: some View {
-        ContentUnavailableView("Pick someone", systemImage: "person.2",
-                               description: Text("What's open between you, what your brain knows about them, and recent messages."))
+        ContentUnavailableView("Pick Someone", systemImage: "person.2")
     }
 }
 
@@ -199,13 +198,13 @@ private struct CaptureButton: View {
 
     var body: some View {
         Button { app.startCapture(dictate: false) } label: {
+            // Tinted Liquid Glass, like the system's own prominent buttons: no opaque fill or drawn shadow, so it
+            // sits with the tab bar instead of on top of it.
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 58, height: 58)
-                .background(Color.accentColor, in: .circle)
+                .frame(width: 56, height: 56)
                 .glassEffect(.regular.tint(.accentColor).interactive(), in: .circle)
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in app.startCapture(dictate: true) })

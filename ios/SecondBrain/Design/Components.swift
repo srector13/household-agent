@@ -155,7 +155,7 @@ struct CaptureSheet: View {
                     .font(.body)
                     .focused($focused)
                     .padding(14)
-                    .background(Color(uiColor: .tertiarySystemFill), in: .rect(cornerRadius: 18))
+                    .background(Color(uiColor: .tertiarySystemFill), in: .rect(cornerRadius: Radius.inner, style: .continuous))
                     .accessibilityIdentifier("capture-text")
 
                 HStack {
@@ -166,11 +166,11 @@ struct CaptureSheet: View {
                     Spacer()
                 }
                 .padding(.top, 6)
-                Text(listening ? "Listening… tap the text to edit, or Add when you're done."
-                               : "Tap the mic to talk, or type. To-dos, events and ideas get sorted out for you.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
+                if listening {
+                    Text("Listening…")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
                 if let e = dictation.error {
                     Label(e, systemImage: "mic.slash").font(.footnote).foregroundStyle(.orange)
                 }
@@ -389,6 +389,19 @@ struct OfflineBar: View {
     }
 }
 
+
+// MARK: - Shapes
+
+/// One set of corner sizes, so every card, block and chip matches — and sits well beside the system's own
+/// rounded sections and Liquid Glass bars.
+enum Radius {
+    /// Cards on a grouped background (the same roundness as an inset-grouped list section).
+    static let card: CGFloat = 24
+    /// Blocks inside a card or row: timeline events, text boxes.
+    static let inner: CGFloat = 14
+    /// Small tags, stamps and tiles.
+    static let chip: CGFloat = 10
+}
 
 // MARK: - Small pieces
 

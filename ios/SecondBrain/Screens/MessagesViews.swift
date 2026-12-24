@@ -64,9 +64,8 @@ private struct RetryFailedRow: View {
             Image(systemName: "arrow.clockwise.circle.fill")
                 .font(.title3).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
-                Text(count == 1 ? "1 message the model couldn't read" : "\(count) messages the model couldn't read")
+                Text(count == 1 ? "1 message couldn't be read" : "\(count) messages couldn't be read")
                     .font(.subheadline.weight(.semibold))
-                Text("Read them again with today's model.").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Button {
@@ -251,8 +250,6 @@ private struct EventDetailList: View {
         }
         .confirmationDialog("Undo what this message did?", isPresented: $confirmUndo, titleVisibility: .visible) {
             Button("Undo", role: .destructive) { act("undo", "Undone") }
-        } message: {
-            Text("Reminders and events it created are removed, changes are put back.")
         }
         .sheet(isPresented: $editing) { EditExtractionSheet(eventId: m.id, json: d.extraction) }
     }

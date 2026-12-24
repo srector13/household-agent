@@ -10,8 +10,6 @@ struct AppIconPage: View {
         List {
             Section {
                 AppIconPicker()
-            } footer: {
-                Text("Four marks, each on black or white. The logo inside the app follows your choice. Tinted Home Screens get a version iOS colors for you.")
             }
         }
         .listStyle(.insetGrouped)
@@ -30,14 +28,6 @@ struct WidgetSetupView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Widgets & Share").font(.title3.bold())
-                    Text("Four widgets: Today (what's next, the schedule and your to-dos), To-Dos (a checklist you can tick right from the widget), Up Next (a countdown to your next event) and Week (seven days with the weather; extra large on iPad). Lock Screen sizes too. The same code connects the Share button: share a screenshot, link or PDF to Second Brain and it reads it and makes the reminders and events.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-            }
-            Section {
                 Button {
                     if let cfg = app.config { UIPasteboard.general.string = WidgetConnection.code(for: cfg); copied = true }
                 } label: {
@@ -45,19 +35,9 @@ struct WidgetSetupView: View {
                 }
                 .disabled(app.config == nil)
             } footer: {
-                Text("The code holds your brain's address and password. Paste it only into a Second Brain widget or the Share sheet.")
-            }
-            Section("Share to Second Brain") {
-                Label("In Photos, Safari, Mail or Files, tap Share → Second Brain.", systemImage: "1.circle")
-                Label("The first time, tap Paste to connect (copy the code above first).", systemImage: "2.circle")
-                Label("Trim the text if you like, add a note, and tap Send.", systemImage: "3.circle")
+                Text("Paste it once into a Second Brain widget (Edit Widget) and into the Share sheet.")
             }
             WidgetFadeSection()
-            Section("How to Add a Widget") {
-                Label("Touch and hold the Home Screen, tap Edit, then Add Widget.", systemImage: "1.circle")
-                Label("Pick Second Brain → Today, To-Dos, Up Next or Week, in any size.", systemImage: "2.circle")
-                Label("Touch and hold the widget, tap Edit Widget, and paste the code. Do it once; your other Second Brain widgets pick it up.", systemImage: "3.circle")
-            }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Widgets & Share")
@@ -75,21 +55,21 @@ private struct WidgetFadeSection: View {
     var body: some View {
         Section {
             if let store {
-                Picker("Fade others' overdue after", selection: Binding(
+                Picker("Hide Others' Overdue After", selection: Binding(
                     get: { store.int("rules.fade_others_days") },
                     set: { store.set("rules.fade_others_days", .number(Double($0))) })) {
                     ForEach(Self.choices, id: \.self) { d in
-                        Text(d == 0 ? "Never" : d == 1 ? "1 day" : "\(d) days").tag(d)
+                        Text(d == 0 ? "Never" : d == 1 ? "1 Day" : "\(d) Days").tag(d)
                     }
                 }
                 .accessibilityIdentifier("fade-others-days")
             } else {
-                HStack { Text("Fade others' overdue after"); Spacer(); ProgressView() }
+                HStack { Text("Hide Others' Overdue After"); Spacer(); ProgressView() }
             }
         } header: {
-            Text("On the Widget")
+            Text("Widgets")
         } footer: {
-            Text("Overdue to-dos tied to someone else leave the widget after this long, so today's things get the room. They're still counted in “N more”, still on Today, and Wrap Up still asks about them. Your own to-dos never fade.")
+            Text("They stay on Today. Your own to-dos never hide.")
         }
         .task {
             if store == nil, let s = try? await app.api?.settings() { store = SettingsStore(s, app: app) }
@@ -105,20 +85,20 @@ private struct PushStatusRow: View {
         let brainReady = app.info?.apns ?? false
         let n = Notifier.shared
         if n.nativePush && brainReady {
-            Label("Instant — through Apple push", systemImage: "bolt.fill").foregroundStyle(.green)
+            Label("Apple Push Is On", systemImage: "bolt.fill").foregroundStyle(.green)
         } else if let problem = n.pushProblem {
             VStack(alignment: .leading, spacing: 4) {
-                Label("Apple push isn't available", systemImage: "bolt.slash").foregroundStyle(.orange)
+                Label("Apple Push Isn't Available", systemImage: "bolt.slash").foregroundStyle(.orange)
                 Text(problem).font(.footnote).foregroundStyle(.secondary)
             }
         } else if !brainReady {
             VStack(alignment: .leading, spacing: 4) {
-                Label("Apple push: the brain needs your APNs key", systemImage: "key").foregroundStyle(.orange)
-                Text("Settings → Notifications: paste the .p8 key, its Key ID and your Team ID (or add them on the web dashboard).")
+                Label("The Brain Needs Your APNs Key", systemImage: "key").foregroundStyle(.orange)
+                Text("Settings → Advanced → Apple Push")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         } else {
-            Label("Connecting to Apple push…", systemImage: "bolt").foregroundStyle(.secondary)
+            Label("Connecting to Apple Push…", systemImage: "bolt").foregroundStyle(.secondary)
                 .task { await n.sendToken() }
         }
     }
@@ -161,22 +141,22 @@ private struct StatusList: View {
                     row("Mail", ok: mail["state"]?.string == "ok" || mail["state"]?.string == "idle", detail: mail["state"]?.string ?? "")
                 }
                 LabeledContent("Queue", value: "\(h.queueDepth) waiting for the Mac")
-                LabeledContent("Brain up", value: ago(h.brainUptimeS).replacingOccurrences(of: " ago", with: ""))
+                LabeledContent("Uptime", value: ago(h.brainUptimeS).replacingOccurrences(of: " ago", with: ""))
             }
 
             Section("Today") {
                 LabeledContent("Messages", value: "\(s.today["messages"] ?? 0)")
                 LabeledContent("Added", value: "\(s.today["created"] ?? 0)")
-                LabeledContent("Waiting for review", value: "\(s.review)")
+                LabeledContent("To Review", value: "\(s.review)")
                 LabeledContent("Failed (24 h)", value: "\(s.failed24h)")
-                if let p50 = s.latency.p50 { LabeledContent("Model speed (median)", value: "\(p50) ms") }
+                if let p50 = s.latency.p50 { LabeledContent("Model Speed", value: "\(p50) ms") }
             }
 
-            Section("Last 24 hours") {
+            Section("Last 24 Hours") {
                 FunnelView(funnel: s.funnel)
             }
 
-            Section("14 days") {
+            Section("14 Days") {
                 DailyChart(days: s.daily).frame(height: 120)
             }
 
@@ -204,10 +184,10 @@ private struct StatusList: View {
 
             Section {
                 Button { Task { await app.run("Backup saved") { _ = try await $0.post("/api/system/backup") } } } label: {
-                    Label("Back up the database now", systemImage: "externaldrive")
+                    Label("Back Up Now", systemImage: "externaldrive")
                 }
                 Button { Task { await app.run("Test alert sent") { _ = try await $0.post("/api/system/test-alert") } } } label: {
-                    Label("Send a test Discord alert", systemImage: "bell")
+                    Label("Send Test Alert", systemImage: "bell")
                 }
                 if let size = s.db.sizeBytes {
                     LabeledContent("Database", value: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
@@ -299,8 +279,8 @@ struct ConnectView: View {
                 Section {
                     VStack(spacing: 12) {
                         LogoMark(size: 84)
-                        Text("Connect to your brain").font(.title2.bold())
-                        Text("The server that reads your messages and keeps your lists. Use its Tailscale address — the same one you open the web dashboard with.")
+                        Text("Connect to Your Brain").font(.title2.bold())
+                        Text("Enter its Tailscale address.")
                             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
@@ -310,7 +290,7 @@ struct ConnectView: View {
                     TextField("100.101.102.103:8080 or https://brain.tailnet.ts.net", text: $address)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("server-address")
-                    SecureField("Dashboard password (if you set one)", text: $password)
+                    SecureField("Password (Optional)", text: $password)
                 } footer: {
                     if let error { Text(error).foregroundStyle(.red) }
                 }
@@ -338,7 +318,7 @@ struct ConnectView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
                 } footer: {
-                    Text("Or paste a connection code — copy it in Settings → Widgets & Share on another device.")
+                    Text("Or paste a connection code from another device.")
                         .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                 }
             }
@@ -365,7 +345,7 @@ struct ServerView: View {
         List {
             Section("Server") {
                 LabeledContent("Address", value: app.config?.baseURL.absoluteString ?? "—")
-                LabeledContent("Password", value: app.config?.password == nil ? "none" : "saved")
+                LabeledContent("Password", value: app.config?.password == nil ? "None" : "Saved")
                 if let e = app.connectionError {
                     Label(e, systemImage: "wifi.exclamationmark").foregroundStyle(.red).font(.caption)
                 } else if let i = app.info {
@@ -376,9 +356,9 @@ struct ServerView: View {
             Section {
                 switch permission {
                 case .authorized, .provisional, .ephemeral:
-                    Label("Notifications are on", systemImage: "bell.badge.fill").foregroundStyle(.green)
+                    Label("Notifications Are On", systemImage: "bell.badge.fill").foregroundStyle(.green)
                     PushStatusRow()
-                    Button("Send a test from the brain") {
+                    Button("Send a Test") {
                         Task { await app.run("Sent — it should arrive in a moment") { _ = try await $0.post("/api/push/test") } }
                     }
                     Button {
@@ -388,21 +368,19 @@ struct ServerView: View {
                             polling = false
                             app.show(n == 0 ? "Nothing new" : "\(n) new")
                         }
-                    } label: { Text(polling ? "Checking…" : "Check for new notifications now") }
+                    } label: { Text(polling ? "Checking…" : "Check Now") }
                 case .denied:
-                    Label("Notifications are off for Second Brain", systemImage: "bell.slash").foregroundStyle(.orange)
+                    Label("Notifications Are Off", systemImage: "bell.slash").foregroundStyle(.orange)
                     Button("Open iOS Settings") {
                         if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
                     }
                 default:
-                    Button("Turn on notifications") {
+                    Button("Turn On Notifications") {
                         Task { _ = await Notifier.shared.requestPermission(); await refreshPermission() }
                     }
                 }
             } header: {
                 Text("Notifications")
-            } footer: {
-                Text("With Apple push, the brain's notifications arrive the moment something happens. Without it, the app checks when iOS gives it background time and only shows recent ones. Focus timers are set on the phone, so they're always on time.")
             }
         }
         .listStyle(.insetGrouped)

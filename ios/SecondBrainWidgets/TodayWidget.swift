@@ -186,7 +186,7 @@ struct TodayWidget: Widget {
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Today")
-        .description("What's next, the rest of today, and your to-dos. Tick them off right here.")
+        .description("What's next, your schedule and your to-dos.")
         .supportedFamilies(WidgetFamily.home(tall: true) + [.accessoryRectangular, .accessoryInline, .accessoryCircular])
     }
 }
@@ -201,7 +201,7 @@ struct TodosWidget: Widget {
                 .widgetURL(URL(string: "secondbrain:///items"))
         }
         .configurationDisplayName("To-Dos")
-        .description("Things to do with no set time, overdue first. Tick them off right here.")
+        .description("Today's to-dos. Tick them off here.")
         .supportedFamilies(WidgetFamily.home(tall: true) + [.accessoryRectangular])
     }
 }
@@ -355,7 +355,7 @@ private struct SetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: "link.badge.plus").font(.title2).foregroundStyle(.tint)
             Text("Connect").font(.headline)
-            Text("Copy the code in Second Brain → Settings → Widgets & Share, then edit this widget and paste it.")
+            Text("Copy the code in Second Brain → Settings → Widgets & Share, then paste it in Edit Widget.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1112,7 +1112,7 @@ struct WeekWidget: Widget {
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Week")
-        .description("The next seven days and their weather. Extra large on iPad shows every day side by side.")
+        .description("The next seven days and their weather.")
         .supportedFamilies([.systemMedium, .systemLarge, .systemExtraLarge])
     }
 }

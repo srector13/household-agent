@@ -204,7 +204,7 @@ pub fn start(launch: Launch) -> Result<()> {
     let configured = ctx.st.borrow().api.is_some();
     if !configured {
         ctx.main.set_page(ss("settings"));
-        ctx.main.set_banner(ss("Connect to your brain: paste the connection code from your iPhone (Settings → Notifications & Connection)."));
+        ctx.main.set_banner(ss("Connect to your brain: paste the connection code from your iPhone (Settings → Widgets & Share)."));
         ctx.main.set_banner_error(false);
     }
     if !start_hidden || !configured {
@@ -690,7 +690,7 @@ fn remove_person(ctx: &Rc<Ctx>, key: &str) {
             load_people(ctx);
             load_removed(ctx);
             load_learning(ctx);
-            show_note_action(ctx, &format!("Removed {label}. Their to-dos stay, just not tied to anyone."), "Undo");
+            show_note_action(ctx, &format!("Removed {label}."), "Undo");
         }
         Err(e) => show_error(ctx, &e.to_string()),
     });
@@ -2120,7 +2120,7 @@ fn ask(ctx: &Rc<Ctx>, q: String) {
 
 fn connect(ctx: &Rc<Ctx>, code: &str) {
     let Some(cfg) = conn::parse_code(code) else {
-        ctx.main.set_s_error(ss("That doesn't look like a connection code (sb1:…) or an address like brain:8080."));
+        ctx.main.set_s_error(ss("That isn't a connection code or an address."));
         return;
     };
     ctx.main.set_s_error(ss(""));
@@ -2471,7 +2471,7 @@ fn wire_palette(ctx: &Rc<Ctx>) {
                     match r {
                         Ok(_) => {
                             ctx.palette.set_text(ss(""));
-                            ctx.palette.set_result(ss("Got it. Your brain is turning it into a reminder, event or list item — it'll show on Today."));
+                            ctx.palette.set_result(ss("Got it."));
                             let t = Timer::default();
                             t.start(TimerMode::SingleShot, Duration::from_millis(1600), || {
                                 with_ctx(|ctx| {
@@ -2758,7 +2758,7 @@ fn plan_pick_set(ctx: &Rc<Ctx>) {
     let Some(id) = ctx.st.borrow().plan_picking.clone() else { return };
     let (d, t) = (ctx.main.get_plan_pick_day().to_string(), ctx.main.get_plan_pick_time().to_string());
     let Some((day, time)) = present::parse_pick(&d, &t) else {
-        ctx.main.set_plan_pick_error(ss("Use a day like 2026-12-08 and a time like 2:30 PM (or leave the time empty)."));
+        ctx.main.set_plan_pick_error(ss("Use a day like 2026-12-08 and a time like 2:30 PM."));
         return;
     };
     let Some(c) = ctx.st.borrow().plan.iter().find(|c| c.entry.id == id).cloned() else { return };

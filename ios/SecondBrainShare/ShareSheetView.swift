@@ -68,10 +68,8 @@ struct ShareSheetView: View {
                     TextEditor(text: $model.text)
                         .frame(minHeight: 180)
                         .font(.callout)
-                } header: {
-                    Text("What it says")
                 } footer: {
-                    Text("Trim anything that doesn't matter. Second Brain reads this like a message from you and adds any reminders or events. Photos are read on this iPhone; only the text is sent.")
+                    Text("Only this text is sent.")
                 }
                 if let e = model.error {
                     Section { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
@@ -92,7 +90,7 @@ private struct ConnectView: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Connect Second Brain").font(.title3.bold())
-                    Text("Open Second Brain → Settings → Widgets & Share, tap Copy Connection Code, then come back and paste it here. You only do this once.")
+                    Text("Copy the code in Second Brain → Settings → Widgets & Share, then paste it here.")
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -109,7 +107,7 @@ private struct ConnectView: View {
                 .disabled(busy)
             }
             Section {
-                TextField("Or type the brain's address", text: $model.connectText)
+                TextField("Or Enter the Brain's Address", text: $model.connectText)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button {
                     Task { busy = true; await model.connect(with: model.connectText); busy = false }
@@ -117,8 +115,6 @@ private struct ConnectView: View {
                     if busy { ProgressView() } else { Text("Connect") }
                 }
                 .disabled(busy || model.connectText.trimmingCharacters(in: .whitespaces).isEmpty)
-            } footer: {
-                Text("A plain address like 100.64.0.1:8080 works when the brain has no password.")
             }
             if let e = model.error {
                 Section { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
