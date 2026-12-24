@@ -111,8 +111,9 @@ final class ScreenshotTests: XCTestCase {
             }
         }
 
-        // 4. Capture.
-        if tap(app.buttons["capture-button"]) {
+        // 4. Capture: the round + docked at the end of the tab bar opens it as a page.
+        tab(app, "Capture")
+        if app.textViews["capture-text"].waitForExistence(timeout: 5) || app.textFields["capture-text"].exists {
             sleep(1)
             let field = app.textViews["capture-text"].exists ? app.textViews["capture-text"] : app.textFields["capture-text"]
             if field.exists { field.typeText("Book the car service next week") }

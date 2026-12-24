@@ -94,17 +94,22 @@ struct MainTabs: View {
     @State private var portrait = true
 
     private var wide: Bool { sizeClass == .regular }
-    /// The floating + : iPhone always; iPad when the sidebar (which has its own Capture) isn't showing.
-    private var floatingCapture: Bool { !wide || portrait }
+    /// iPad in portrait (tabs along the top, no sidebar with its own Capture): a floating glass +.
+    /// On iPhone the + is docked at the end of the tab bar instead.
+    private var floatingCapture: Bool { wide && portrait }
+    /// The tab you were on before the docked +, to go back to after Cancel or Add.
+    @State private var beforeCapture: AppTab = .home
 
     private var selection: Binding<AppTab> {
         Binding(get: { app.tab }, set: { new in
-            if new == .capture { app.startCapture(dictate: false) } else { app.tab = new }
+            if new == .capture, app.tab != .capture { beforeCapture = app.tab }
+            app.tab = new
         })
     }
 
     private func sizeChanged(_ w: Bool) {
         app.wide = w
+        if w && app.tab == .capture { app.tab = beforeCapture }   // the docked + is iPhone-only
         if !w && app.tab == .review { app.tab = .home; app.showReview = true }
         if !w { app.inspect = nil }
     }
@@ -141,17 +146,23 @@ struct MainTabs: View {
                 }
             }
             .badge(wide ? 0 : (app.info?.reviewCount ?? 0) + (app.info?.learned?.count ?? 0))
+            // iPhone: the round + docked beside the tab bar, where other apps put Search. iOS treats that
+            // spot as a tab, so Capture is its page (a sheet here would sit on an empty screen).
+            if !wide {
+                Tab("Capture", systemImage: "plus", value: AppTab.capture, role: .search) {
+                    CaptureSheet(onClose: { app.tab = beforeCapture })
+                }
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewSidebarHeader { SidebarHeader() }
         .tabViewSidebarFooter { SidebarShortcuts() }
         .tabViewSidebarBottomBar { SidebarActions() }
-        // Capture floats above the tab bar (no tab for it: a tab would switch to an empty page first).
         .overlay(alignment: .bottomTrailing) {
             if floatingCapture && app.tab != .more {   // nothing to capture on Settings; the + only covered rows
                 CaptureButton()
                     .padding(.trailing, 20)
-                    .padding(.bottom, wide ? 24 : 70)
+                    .padding(.bottom, 24)
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.height >= $0.size.width } action: { portrait = $0 }
@@ -192,19 +203,17 @@ private struct PeoplePlaceholder: View {
     }
 }
 
-/// The floating + above the tab bar: capture from anywhere (press and hold to start talking).
+/// iPad portrait's floating + (press and hold to start talking): the same clear glass as the bars.
 private struct CaptureButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         Button { app.startCapture(dictate: false) } label: {
-            // Tinted Liquid Glass, like the system's own prominent buttons: no opaque fill or drawn shadow, so it
-            // sits with the tab bar instead of on top of it.
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.tint)
                 .frame(width: 56, height: 56)
-                .glassEffect(.regular.tint(.accentColor).interactive(), in: .circle)
+                .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in app.startCapture(dictate: true) })

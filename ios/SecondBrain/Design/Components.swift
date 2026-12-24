@@ -136,9 +136,12 @@ struct ToastView: View {
 
 // MARK: - Capture
 
+/// Capture, as a sheet (from a person, a widget, the Action button) or as the page behind the tab bar's
+/// docked + (`onClose` set: Cancel and Add go back to the tab you were on).
 struct CaptureSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    var onClose: (() -> Void)?
     @State private var text = ""
     @State private var busy = false
     @State private var dictation = Dictation()
@@ -181,7 +184,7 @@ struct CaptureSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dictation.stop(); dismiss() }
+                    Button("Cancel", role: .cancel) { close() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
@@ -233,7 +236,18 @@ struct CaptureSheet: View {
         busy = true
         defer { busy = false }
         let t = text
-        if await app.run("Got it — sorting it out", { try await $0.capture(t) }) {
+        if await app.run("Got it", { try await $0.capture(t) }) {
+            close()
+        }
+    }
+
+    private func close() {
+        stopListening()
+        if let onClose {
+            text = ""
+            focused = false
+            onClose()
+        } else {
             dismiss()
         }
     }
