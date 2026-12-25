@@ -9,8 +9,6 @@ enum AppTab: String, Hashable, CaseIterable {
     case home, people, lists, more
     /// iPad sidebar only: the review queue as its own page (iPhone keeps it a sheet over Today).
     case review
-    /// The round + at the end of the tab bar: opens the capture sheet instead of a screen.
-    case capture
 }
 
 /// Screens pushed onto a tab's navigation stack.
@@ -24,6 +22,8 @@ enum Route: Hashable {
     case settings
     case server
     case list(String)
+    /// A Settings menu page: "routines", "reads", "makes" or "advanced".
+    case hub(String)
 }
 
 struct Toast: Identifiable, Equatable {

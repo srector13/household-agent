@@ -90,9 +90,9 @@ private struct SettingsRoot: View {
 
             Section {
                 page("Notifications", "bell.badge.fill", .red) { NotificationsPage(store: store) }
-                page("Routines", "sun.horizon.fill", .orange) { RoutinesPage(store: store) }
-                page("What It Reads", "tray.and.arrow.down.fill", .green) { ReadsPage(store: store) }
-                page("What It Makes", "checklist", .blue) { MakesPage(store: store) }
+                hub("Routines", "sun.horizon.fill", .orange, "routines")
+                hub("What It Reads", "tray.and.arrow.down.fill", .green, "reads")
+                hub("What It Makes", "checklist", .blue, "makes")
             }
 
             Section {
@@ -116,7 +116,7 @@ private struct SettingsRoot: View {
             Section {
                 page("Assistants & Glasses", "eyeglasses", .blue) { ConnectorPage(store: store) }
                 page("App Updates", "arrow.down.app.fill", .green) { AppUpdatesPage(store: store) }
-                page("Advanced", "gearshape.2.fill", .gray) { AdvancedPage(store: store) }
+                hub("Advanced", "gearshape.2.fill", .gray, "advanced")
             } footer: {
                 Text(versions)
             }
@@ -156,7 +156,50 @@ private func page<V: View>(_ title: String, _ symbol: String, _ color: Color, @V
     }
 }
 
+/// A settings row that opens a menu page by route. The menus hold rows that open by route too
+/// (Connection, Activity, Status, the Weekly Reset); a menu pushed any other way ends up on top of them.
+private func hub(_ title: String, _ symbol: String, _ color: Color, _ name: String) -> some View {
+    NavigationLink(value: Route.hub(name)) {
+        Label { Text(title) } icon: { IconTile(symbol: symbol, color: color, size: 29) }
+    }
+}
+
 // MARK: - Hubs
+
+/// A Settings menu page, opened by route. Loads the settings itself, so it also works from a link.
+struct SettingsHubView: View {
+    @Environment(AppModel.self) private var app
+    let hub: String
+
+    var body: some View {
+        Loader({ try await $0.settings() }) { s in HubHost(store: SettingsStore(s, app: app), hub: hub) }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var title: String {
+        switch hub {
+        case "routines": return "Routines"
+        case "reads": return "What It Reads"
+        case "makes": return "What It Makes"
+        default: return "Advanced"
+        }
+    }
+}
+
+private struct HubHost: View {
+    @State var store: SettingsStore
+    let hub: String
+
+    var body: some View {
+        switch hub {
+        case "routines": RoutinesPage(store: store)
+        case "reads": ReadsPage(store: store)
+        case "makes": MakesPage(store: store)
+        default: AdvancedPage(store: store)
+        }
+    }
+}
 
 /// Morning and evening nudges, the weekly reset and nightly learning on one page.
 private struct RoutinesPage: View {

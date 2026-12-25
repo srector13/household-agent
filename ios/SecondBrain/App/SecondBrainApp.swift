@@ -95,27 +95,74 @@ struct MainTabs: View {
 
     private var wide: Bool { sizeClass == .regular }
     /// iPad in portrait (tabs along the top, no sidebar with its own Capture): a floating glass +.
-    /// On iPhone the + is docked at the end of the tab bar instead.
+    /// On iPhone the + sits beside the tab capsule in the bottom bar.
     private var floatingCapture: Bool { wide && portrait }
-    /// The tab you were on before the docked +, to go back to after Cancel or Add.
-    @State private var beforeCapture: AppTab = .home
+    /// iPhone: the screens opened so far (each is built the first time you go to it, then kept).
+    @State private var visited: Set<AppTab> = [.home]
+    @State private var keyboardUp = false
 
     private var selection: Binding<AppTab> {
-        Binding(get: { app.tab }, set: { new in
-            if new == .capture, app.tab != .capture { beforeCapture = app.tab }
-            app.tab = new
-        })
+        Binding(get: { app.tab }, set: { app.tab = $0 })
     }
 
     private func sizeChanged(_ w: Bool) {
         app.wide = w
-        if w && app.tab == .capture { app.tab = beforeCapture }   // the docked + is iPhone-only
         if !w && app.tab == .review { app.tab = .home; app.showReview = true }
         if !w { app.inspect = nil }
     }
 
-    /// iPhone: a tab bar. iPad: a sidebar in landscape, tabs along the top in portrait, and the
-    /// iPhone layout again in a narrow Split View / Stage Manager window.
+    /// iPhone (and a narrow iPad window): the four screens with our own bottom bar — the tabs in a compact
+    /// glass capsule and the + as a separate round button beside it. The system tab bar can only detach a
+    /// button that is itself a tab, which would make Capture a page instead of a sheet.
+    private var phone: some View {
+        ZStack {
+            ForEach(PhoneBar.tabs) { t in
+                if visited.contains(t.tab) {
+                    phoneScreen(t.tab)
+                        // Lists scroll clear of the bar; their backgrounds still run under it.
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            Color.clear.frame(height: keyboardUp ? 0 : PhoneBar.height)
+                        }
+                        .opacity(shownTab == t.tab ? 1 : 0)
+                        .allowsHitTesting(shownTab == t.tab)
+                        .accessibilityHidden(shownTab != t.tab)
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if !keyboardUp { PhoneBar(selected: shownTab) }
+        }
+        .onChange(of: app.tab, initial: true) { _, _ in visited.insert(shownTab) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardUp = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardUp = false
+        }
+    }
+
+    /// The iPhone screen for the selected tab (Review is an iPad sidebar page: Today stands in).
+    private var shownTab: AppTab {
+        PhoneBar.tabs.contains { $0.tab == app.tab } ? app.tab : .home
+    }
+
+    @ViewBuilder
+    private func phoneScreen(_ tab: AppTab) -> some View {
+        switch tab {
+        case .people:
+            SplitTab(tab: .people) { PeopleView() } placeholder: { PeoplePlaceholder() }
+        case .lists:
+            SplitTab(tab: .lists) { ListsView() } placeholder: {
+                ContentUnavailableView("Pick a list", systemImage: "square.grid.2x2")
+            }
+        case .more:
+            NavigationStack(path: app.path(.more)) { SettingsView().withRoutes() }
+        default:
+            NavigationStack(path: app.path(.home)) { TimelineHome().withRoutes() }
+        }
+    }
+
+    /// iPad: a sidebar in landscape, tabs along the top in portrait.
     private var tabs: some View {
         TabView(selection: selection) {
             Tab("Today", systemImage: "calendar.day.timeline.left", value: AppTab.home) {
@@ -146,13 +193,6 @@ struct MainTabs: View {
                 }
             }
             .badge(wide ? 0 : (app.info?.reviewCount ?? 0) + (app.info?.learned?.count ?? 0))
-            // iPhone: the round + docked beside the tab bar, where other apps put Search. iOS treats that
-            // spot as a tab, so Capture is its page (a sheet here would sit on an empty screen).
-            if !wide {
-                Tab("Capture", systemImage: "plus", value: AppTab.capture, role: .search) {
-                    CaptureSheet(onClose: { app.tab = beforeCapture })
-                }
-            }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewSidebarHeader { SidebarHeader() }
@@ -165,12 +205,14 @@ struct MainTabs: View {
                     .padding(.bottom, 24)
             }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.height >= $0.size.width } action: { portrait = $0 }
     }
 
     var body: some View {
         @Bindable var app = app
-        tabs
+        Group {
+            if wide { tabs } else { phone }
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.height >= $0.size.width } action: { portrait = $0 }
         .dropDestination(for: String.self) { texts, _ in app.captureDropped(texts) }
         .onChange(of: wide, initial: true) { _, w in sizeChanged(w) }
         .sheet(isPresented: $app.showAsk) { AskView() }
@@ -203,7 +245,72 @@ private struct PeoplePlaceholder: View {
     }
 }
 
-/// iPad portrait's floating + (press and hold to start talking): the same clear glass as the bars.
+/// iPhone's bottom bar: the tabs in a compact Liquid Glass capsule, and the + as its own round button.
+private struct PhoneBar: View {
+    @Environment(AppModel.self) private var app
+    let selected: AppTab
+
+    struct Item: Identifiable {
+        let tab: AppTab
+        let title: String
+        let symbol: String
+        var id: AppTab { tab }
+    }
+
+    static let tabs = [
+        Item(tab: .home, title: "Today", symbol: "calendar.day.timeline.left"),
+        Item(tab: .people, title: "People", symbol: "person.2.fill"),
+        Item(tab: .lists, title: "Lists", symbol: "square.grid.2x2.fill"),
+        Item(tab: .more, title: "Settings", symbol: "gearshape.fill"),
+    ]
+    /// The room screens leave for the bar.
+    static let height: CGFloat = 60
+
+    private var waiting: Int { (app.info?.reviewCount ?? 0) + (app.info?.learned?.count ?? 0) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 2) {
+                ForEach(Self.tabs) { t in
+                    Button { tap(t.tab) } label: {
+                        Image(systemName: t.symbol)
+                            .font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(selected == t.tab ? Color.accentColor : Color.primary)
+                            .frame(width: 58, height: 44)
+                            .background(selected == t.tab ? Color.primary.opacity(0.1) : Color.clear, in: .capsule)
+                            .overlay(alignment: .topTrailing) {
+                                if t.tab == .more && waiting > 0 {
+                                    Text("\(waiting)")
+                                        .font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                        .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+                                        .background(Color.red, in: .capsule)
+                                        .offset(x: -6, y: 2)
+                                }
+                            }
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(t.title)
+                    .accessibilityIdentifier("tab-\(t.title)")
+                    .accessibilityAddTraits(selected == t.tab ? [.isSelected] : [])
+                }
+            }
+            .padding(6)
+            .glassEffect(.regular, in: .capsule)
+            Spacer(minLength: 0)
+            CaptureButton()
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 2)
+    }
+
+    /// Tapping the tab you're on goes back to its first screen, like the system tab bar.
+    private func tap(_ tab: AppTab) {
+        if selected == tab { app.paths[tab] = [] } else { app.tab = tab }
+    }
+}
+
+/// The round + (press and hold to start talking): the same clear glass as the bars.
 private struct CaptureButton: View {
     @Environment(AppModel.self) private var app
 
@@ -241,6 +348,7 @@ extension View {
             case .settings: SettingsView()
             case .server: ServerView()
             case .list(let key): ListDetailView(key: key)
+            case .hub(let name): SettingsHubView(hub: name)
             }
         }
     }

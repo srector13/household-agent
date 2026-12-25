@@ -111,29 +111,26 @@ final class ScreenshotTests: XCTestCase {
             }
         }
 
-        // 4. Capture: the + at the end of the tab bar opens it as a page. (A sheet left open by the step
-        // above would cover the tab bar, so drag any away first.)
-        for _ in 0..<2 where !app.tabBars.buttons["Capture"].isHittable {
+        // 4. Capture: the round + beside the tab capsule opens the sheet. (A sheet left open by the step
+        // above would cover the bar, so drag any away first.)
+        for _ in 0..<2 where !app.buttons["capture-button"].isHittable {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
                 .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
             sleep(1)
         }
-        tab(app, "People")   // so "back where you were" is visibly not Today
-        sleep(1)
-        tab(app, "Capture")
-        sleep(2)
-        shot("07-capture")   // whatever the + shows, even if the field below isn't found
-        let field = app.textViews["capture-text"].exists ? app.textViews["capture-text"] : app.textFields["capture-text"]
-        if field.exists {
-            field.typeText("Book the car service next week")
-            if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap(); sleep(1) }
-            shot("50-capture-typed")
+        shot("52-bottom-bar")
+        if tap(app.buttons["capture-button"]) {
+            sleep(2)
+            shot("07-capture")   // whatever the + shows, even if the field below isn't found
+            let field = app.textViews["capture-text"].exists ? app.textViews["capture-text"] : app.textFields["capture-text"]
+            if field.exists {
+                field.typeText("Book the car service next week")
+                if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap(); sleep(1) }
+                shot("50-capture-typed")
+            }
+            if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+            sleep(1)
         }
-        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
-        sleep(1)
-        shot("51-after-capture")   // back on People
-        tab(app, "Today")
-        sleep(1)
 
         // 4b. The Control Center / Lock Screen route: open capture already listening.
         app.open(URL(string: "secondbrain://capture?dictate=1")!)
@@ -361,6 +358,11 @@ final class ScreenshotTests: XCTestCase {
         if depth == path.count {
             sleep(1)
             shot(name)
+            // The page must be on top of the menu it came from, not underneath it.
+            if path.count > 1, let menu = path.first {
+                XCTAssertFalse(app.navigationBars[menu].exists,
+                               "\(path.joined(separator: " → ")) left \(menu) on top")
+            }
             then?()
         }
         for _ in 0..<depth {
@@ -381,6 +383,9 @@ final class ScreenshotTests: XCTestCase {
 
     @MainActor
     private func tab(_ app: XCUIApplication, _ name: String) {
+        // iPhone: our own bottom bar (buttons "tab-Today"…). iPad keeps the system tab bar / sidebar.
+        let ours = app.buttons["tab-\(name)"]
+        if ours.waitForExistence(timeout: 3) { ours.tap(); return }
         var b = app.tabBars.buttons[name]
         if !b.waitForExistence(timeout: 3) {
             // The tab bar collapses to one icon while scrolling: tap it to expand, or scroll back up.
