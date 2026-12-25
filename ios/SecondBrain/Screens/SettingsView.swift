@@ -105,10 +105,10 @@ private struct SettingsRoot: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("appearance")
-                NavigationLink { AppIconPage() } label: {
+                NavigationLink { AppIconPage().underPhoneBar() } label: {
                     Label { Text("App Icon") } icon: { LogoMark(size: 29) }
                 }
-                NavigationLink { WidgetSetupView() } label: {
+                NavigationLink { WidgetSetupView().underPhoneBar() } label: {
                     Label { Text("Widgets & Share") } icon: { IconTile(symbol: "square.and.arrow.up.fill", color: .blue, size: 29) }
                 }
             }
@@ -150,7 +150,7 @@ private struct SettingsRoot: View {
 /// A settings row that opens a page: tile icon, title, chevron.
 private func page<V: View>(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder _ dest: @escaping () -> V) -> some View {
     NavigationLink {
-        dest().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        dest().navigationTitle(title).navigationBarTitleDisplayMode(.inline).underPhoneBar()
     } label: {
         Label { Text(title) } icon: { IconTile(symbol: symbol, color: color, size: 29) }
     }
@@ -247,7 +247,7 @@ private struct ReadsPage: View {
                 page("Missed Calls", "phone.arrow.down.left.fill", .green) { CallsPage(store: store) }
             }
             Section {
-                NavigationLink { RemovedPeoplePage() } label: {
+                NavigationLink { RemovedPeoplePage().underPhoneBar() } label: {
                     Label { Text("Removed People") } icon: { IconTile(symbol: "person.crop.circle.badge.minus", color: .gray, size: 29) }
                 }
                 .accessibilityIdentifier("removed-people")

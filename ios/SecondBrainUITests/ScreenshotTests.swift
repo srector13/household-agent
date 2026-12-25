@@ -380,11 +380,16 @@ final class ScreenshotTests: XCTestCase {
     /// Scrolls until the element is on screen and tappable (rows below the fold aren't built yet).
     @MainActor
     private func reach(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
+        // A row behind our bottom bar counts as hittable, but the tap would land on the bar.
+        let bar = app.buttons["capture-button"]
+        func clear() -> Bool {
+            e.exists && e.isHittable && !(bar.exists && e.frame.maxY > bar.frame.minY - 4)
+        }
         for _ in 0..<4 {
-            if e.waitForExistence(timeout: 2), e.isHittable { return true }
+            if e.waitForExistence(timeout: 2), clear() { return true }
             app.swipeUp()
         }
-        return e.exists && e.isHittable
+        return clear()
     }
 
     @MainActor

@@ -120,6 +120,8 @@ struct MainTabs: View {
             Tab("Lists", systemImage: "square.grid.2x2", value: AppTab.lists) { phonePage(.lists) }
             Tab("Settings", systemImage: "gearshape", value: AppTab.more) { phonePage(.more) }
         }
+        // Every screen leaves this much room at the bottom for the bar (see `underPhoneBar`).
+        .environment(\.phoneBarInset, keyboardUp ? 0 : PhoneBar.height)
         .overlay(alignment: .bottom) {
             if !keyboardUp { PhoneBar(selected: shownTab) }
         }
@@ -132,12 +134,7 @@ struct MainTabs: View {
     }
 
     private func phonePage(_ tab: AppTab) -> some View {
-        phoneScreen(tab)
-            // Lists scroll clear of the bar; their backgrounds still run under it.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: keyboardUp ? 0 : PhoneBar.height)
-            }
-            .toolbarVisibility(.hidden, for: .tabBar)
+        phoneScreen(tab).toolbarVisibility(.hidden, for: .tabBar)
     }
 
     /// The iPhone screen for the selected tab (Review is an iPad sidebar page: Today stands in).
@@ -301,13 +298,14 @@ private struct PhoneBar: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 2)
-        // What scrolls under the bar fades out, so text doesn't show through the glass.
+        // What scrolls under the bar blurs out, so text doesn't show through the glass.
         .background(alignment: .bottom) {
-            LinearGradient(stops: [.init(color: .clear, location: 0),
-                                   .init(color: Color(.systemGroupedBackground).opacity(0.7), location: 0.5),
-                                   .init(color: Color(.systemGroupedBackground).opacity(0.85), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 120)
+            Rectangle().fill(.ultraThinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
+                                             .init(color: .black, location: 0.45),
+                                             .init(color: .black, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(height: 110)
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
         }
@@ -361,17 +359,39 @@ extension View {
             case .hub(let name): SettingsHubView(hub: name)
             }
             }
-            .modifier(PhoneTabBarHidden())
+            .underPhoneBar()
         }
-        .modifier(PhoneTabBarHidden())
+        .underPhoneBar()
     }
 }
 
-/// iPhone draws its own bottom bar (`PhoneBar`), so the system one stays hidden on every screen there.
-private struct PhoneTabBarHidden: ViewModifier {
+extension View {
+    /// For a screen inside a tab: on iPhone it leaves room at the bottom for our own bar (`PhoneBar`) and
+    /// keeps the system tab bar hidden. Pages opened by a route get it from `withRoutes`; a page pushed by
+    /// a plain NavigationLink has to ask for it.
+    func underPhoneBar() -> some View { modifier(UnderPhoneBar()) }
+}
+
+private struct UnderPhoneBar: ViewModifier {
     @Environment(AppModel.self) private var app
+    @Environment(\.phoneBarInset) private var inset
 
     func body(content: Content) -> some View {
-        content.toolbarVisibility(app.wide ? .automatic : .hidden, for: .tabBar)
+        content
+            // Lists scroll clear of the bar; their backgrounds still run under it.
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: inset) }
+            .toolbarVisibility(app.wide ? .automatic : .hidden, for: .tabBar)
+    }
+}
+
+private struct PhoneBarInsetKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    /// The room iPhone's bottom bar takes (0 on iPad, and while the keyboard is up).
+    var phoneBarInset: CGFloat {
+        get { self[PhoneBarInsetKey.self] }
+        set { self[PhoneBarInsetKey.self] = newValue }
     }
 }
