@@ -97,8 +97,6 @@ struct MainTabs: View {
     /// iPad in portrait (tabs along the top, no sidebar with its own Capture): a floating glass +.
     /// On iPhone the + sits beside the tab capsule in the bottom bar.
     private var floatingCapture: Bool { wide && portrait }
-    /// iPhone: the screens opened so far (each is built the first time you go to it, then kept).
-    @State private var visited: Set<AppTab> = [.home]
     @State private var keyboardUp = false
 
     private var selection: Binding<AppTab> {
@@ -113,32 +111,33 @@ struct MainTabs: View {
 
     /// iPhone (and a narrow iPad window): the four screens with our own bottom bar — the tabs in a compact
     /// glass capsule and the + as a separate round button beside it. The system tab bar can only detach a
-    /// button that is itself a tab, which would make Capture a page instead of a sheet.
+    /// button that is itself a tab, which would make Capture a page instead of a sheet. The screens still
+    /// live in a TabView (its own bar hidden), so only the one in front is on screen and read by VoiceOver.
     private var phone: some View {
-        ZStack {
-            ForEach(PhoneBar.tabs) { t in
-                if visited.contains(t.tab) {
-                    phoneScreen(t.tab)
-                        // Lists scroll clear of the bar; their backgrounds still run under it.
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            Color.clear.frame(height: keyboardUp ? 0 : PhoneBar.height)
-                        }
-                        .opacity(shownTab == t.tab ? 1 : 0)
-                        .allowsHitTesting(shownTab == t.tab)
-                        .accessibilityHidden(shownTab != t.tab)
-                }
-            }
+        TabView(selection: Binding(get: { shownTab }, set: { app.tab = $0 })) {
+            Tab("Today", systemImage: "calendar.day.timeline.left", value: AppTab.home) { phonePage(.home) }
+            Tab("People", systemImage: "person.2", value: AppTab.people) { phonePage(.people) }
+            Tab("Lists", systemImage: "square.grid.2x2", value: AppTab.lists) { phonePage(.lists) }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.more) { phonePage(.more) }
         }
         .overlay(alignment: .bottom) {
             if !keyboardUp { PhoneBar(selected: shownTab) }
         }
-        .onChange(of: app.tab, initial: true) { _, _ in visited.insert(shownTab) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardUp = true
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardUp = false
         }
+    }
+
+    private func phonePage(_ tab: AppTab) -> some View {
+        phoneScreen(tab)
+            // Lists scroll clear of the bar; their backgrounds still run under it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: keyboardUp ? 0 : PhoneBar.height)
+            }
+            .toolbarVisibility(.hidden, for: .tabBar)
     }
 
     /// The iPhone screen for the selected tab (Review is an iPad sidebar page: Today stands in).
@@ -302,6 +301,16 @@ private struct PhoneBar: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 2)
+        // What scrolls under the bar fades out, so text doesn't show through the glass.
+        .background(alignment: .bottom) {
+            LinearGradient(stops: [.init(color: .clear, location: 0),
+                                   .init(color: Color(.systemGroupedBackground).opacity(0.7), location: 0.5),
+                                   .init(color: Color(.systemGroupedBackground).opacity(0.85), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 120)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+        }
     }
 
     /// Tapping the tab you're on goes back to its first screen, like the system tab bar.
@@ -338,6 +347,7 @@ extension View {
     /// Every tab can push every screen.
     func withRoutes() -> some View {
         navigationDestination(for: Route.self) { route in
+            Group {
             switch route {
             case .event(let id): EventView(eventId: id)
             case .person(let key): PersonView(key: key)
@@ -350,6 +360,18 @@ extension View {
             case .list(let key): ListDetailView(key: key)
             case .hub(let name): SettingsHubView(hub: name)
             }
+            }
+            .modifier(PhoneTabBarHidden())
         }
+        .modifier(PhoneTabBarHidden())
+    }
+}
+
+/// iPhone draws its own bottom bar (`PhoneBar`), so the system one stays hidden on every screen there.
+private struct PhoneTabBarHidden: ViewModifier {
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.toolbarVisibility(app.wide ? .automatic : .hidden, for: .tabBar)
     }
 }

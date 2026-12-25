@@ -208,7 +208,7 @@ final class ScreenshotTests: XCTestCase {
             sleep(2)
             shot(name)
             if app.buttons["Close"].exists { app.buttons["Close"].tap() }
-            else if app.buttons["Done"].exists { app.buttons["Done"].tap() } else { app.swipeDown() }
+            else if doneButton(app).exists { doneButton(app).tap() } else { app.swipeDown() }
             sleep(1)
         }
         // Settings is ten rows now; everything else is one level down (Routines, What It Reads, What It
@@ -218,13 +218,13 @@ final class ScreenshotTests: XCTestCase {
             if self.tap(app.buttons["Plan Today"].firstMatch) {
                 sleep(2)
                 self.shot("18b-plan-today")
-                if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+                if self.doneButton(app).exists { self.doneButton(app).tap() }
                 sleep(1)
             }
             if self.tap(app.buttons["Wrap Up Today"].firstMatch) {
                 sleep(2)
                 self.shot("18c-wrap-up")
-                if app.buttons["Done"].exists { app.buttons["Done"].firstMatch.tap() }
+                if self.doneButton(app).exists { self.doneButton(app).tap() }
                 sleep(1)
             }
         }
@@ -342,6 +342,12 @@ final class ScreenshotTests: XCTestCase {
         guard e.waitForExistence(timeout: 6) else { return false }
         e.tap()
         return true
+    }
+
+    /// A sheet's Done, in its navigation bar (a list tile can be called "Done" too).
+    @MainActor
+    private func doneButton(_ app: XCUIApplication) -> XCUIElement {
+        app.navigationBars.buttons["Done"].firstMatch
     }
 
     /// Taps down a path of rows from the Settings root (scrolling to each), takes the picture, runs `then`,
