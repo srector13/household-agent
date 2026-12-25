@@ -69,3 +69,6 @@ add the widgets and paste the connection code once (Settings → Widgets & Share
 - Profiles last a year; every release renews them.
 - The release log prints only what each part is signed for and how many devices — never the devices or
   the certificate. Build logs stay on the runner.
+- A release without `…-signed.ipa.enc`: if the signing job got no Mac machine, the release waits — re-run
+  the cancelled job. If a release was already published without it, run **Attach signed build** with that
+  run's id and the tag once the signing job has passed.

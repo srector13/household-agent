@@ -1,0 +1,71 @@
+name: Attach signed build
+
+# Adds the encrypted signed app from a finished "Build release" run to that run's release.
+# For the case where the release was published before the signing job got a Mac machine.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'The "Build release" run that made the signed app'
+        required: true
+      tag:
+        description: "The release to add it to, e.g. v1.0.38"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the signed app (encrypted)
+        uses: actions/download-artifact@v4
+        with:
+          name: release-ipa-signed
+          path: dist/signed
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Attach it to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'${TAG}' is not a release tag"; exit 1; }
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::'${RUN_ID}' is not a run id"; exit 1; }
+          REPO_API="repos/${GITHUB_REPOSITORY}"
+          FILE="dist/signed/SecondBrain-signed.ipa.enc"
+          NAME="SecondBrain-${TAG}-signed.ipa.enc"
+
+          # Only the encrypted file may be published: its profiles list device IDs.
+          if [ "$(head -c 8 "$FILE")" != "Salted__" ]; then
+            echo "::error::${FILE} is not encrypted; not publishing it"
+            exit 1
+          fi
+
+          # The run must be the one that published this release (same commit, same run number).
+          read -r RUN_SHA RUN_NUMBER <<< "$(gh api "${REPO_API}/actions/runs/${RUN_ID}" --jq '"\(.head_sha) \(.run_number)"')"
+          read -r REL_ID REL_SHA <<< "$(gh api "${REPO_API}/releases/tags/${TAG}" --jq '"\(.id) \(.target_commitish)"')"
+          BODY="$(gh api "${REPO_API}/releases/${REL_ID}" --jq '.body')"
+          if [ "$RUN_SHA" != "$REL_SHA" ] || ! grep -F "(run ${RUN_NUMBER})" <<< "$BODY" > /dev/null; then
+            echo "::error::Run ${RUN_ID} (commit ${RUN_SHA}, run ${RUN_NUMBER}) did not build release ${TAG} (commit ${REL_SHA})"
+            exit 1
+          fi
+
+          if gh api --paginate "${REPO_API}/releases/${REL_ID}/assets?per_page=100" --jq '.[].name' | grep -Fx "$NAME" > /dev/null; then
+            echo "${TAG} already has ${NAME}; nothing to do"
+            exit 0
+          fi
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary "@${FILE}" \
+            "https://uploads.github.com/${REPO_API}/releases/${REL_ID}/assets?name=${NAME}" \
+            > /dev/null
+          gh api "${REPO_API}/releases/${REL_ID}/assets?per_page=100" --jq '.[] | "\(.name) \(.size)"'

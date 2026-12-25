@@ -449,8 +449,10 @@ jobs:
 
   publish:
     needs: [version, ipa, windows, ipa-signed]
-    # The signed build is extra: publish whenever both required builds made it.
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.ipa.result == 'success' && needs.windows.result == 'success' }}
+    # The signed build is extra: publish whenever both required builds made it. But wait when the
+    # signing job was cancelled (no Mac machine picked it up): a published release can't take the
+    # signed build later, so re-run the cancelled job and publish then.
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.ipa.result == 'success' && needs.windows.result == 'success' && needs.ipa-signed.result != 'cancelled' }}
     runs-on: ubuntu-latest
     # Creating the release (and its tag) needs write.
     permissions:
