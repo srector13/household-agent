@@ -300,16 +300,17 @@ private struct PhoneBar: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 2)
-        // What scrolls under the bar fades into the page's own background (black in Dark Mode), so no
-        // text shows through the glass and nothing lighter sits at the bottom of the screen.
-        .background(alignment: .bottom) {
-            LinearGradient(stops: [.init(color: Self.page.opacity(0), location: 0),
-                                   .init(color: Self.page, location: 0.45),
-                                   .init(color: Self.page, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 110)
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
+        // What scrolls under the bar fades into the page's own background (black in Dark Mode) just above
+        // it, and the bar itself sits on that solid colour: no text behind the glass, nothing lighter below.
+        .background(alignment: .top) {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Self.page.opacity(0), Self.page], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 36)
+                Self.page
+            }
+            .padding(.top, -44)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
         }
         .onChange(of: selected) { app.barReset() }
     }
