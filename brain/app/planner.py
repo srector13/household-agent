@@ -269,10 +269,14 @@ def plan(cfg: Config, ev: Event, ex: Extraction, now: datetime, *, force: bool =
                 p.review_reasons.append(f"{title}: invalid date/time ({e})")
                 due, due_time = None, None
             list_add = ev.source == "manual" and bool(a.list) and due is None   # "milk" on Groceries: no due date
-            if cfg.rules.no_time_due_now and not due_time and not list_add and (due is None or due == now.date()):
-                # "Pack a bag for the kids" means now, not at 4 pm.
-                soon = (now + timedelta(minutes=1)).replace(second=0, microsecond=0)
-                due, due_time = soon.date(), soon.time()
+            if cfg.rules.no_time_due_now and not due_time and not list_add:
+                if due is None or due == now.date():
+                    # "Pack a bag for the kids" means now.
+                    soon = (now + timedelta(minutes=1)).replace(second=0, microsecond=0)
+                    due, due_time = soon.date(), soon.time()
+                elif due > now.date():
+                    # "Grab eggs tomorrow" goes on that morning (the default time), not just "that day".
+                    due_time = _parse_hhmm(cfg.rules.default_alert_time)
             alert = _reminder_when(cfg, due, due_time, now, title, p.review_reasons)
             shown = f"{title} · {person}" if cfg.rules.person_in_title and not me else title
             payload = _organize(cfg, {

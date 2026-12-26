@@ -267,13 +267,14 @@ private struct PhoneBar: View {
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 2) {
-                ForEach(Self.tabs) { t in
+                ForEach(shown) { t in
                     Button { tap(t.tab) } label: {
                         Image(systemName: t.symbol)
                             .font(.system(size: 21, weight: .medium))
                             .foregroundStyle(selected == t.tab ? Color.accentColor : Color.primary)
-                            .frame(width: 58, height: 44)
-                            .background(selected == t.tab ? Color.primary.opacity(0.1) : Color.clear, in: .capsule)
+                            .frame(width: collapsed ? 44 : 58, height: 44)
+                            .background(selected == t.tab && !collapsed ? Color.primary.opacity(0.1) : Color.clear,
+                                        in: .capsule)
                             .overlay(alignment: .topTrailing) {
                                 if t.tab == .more && waiting > 0 {
                                     Text("\(waiting)")
@@ -287,7 +288,8 @@ private struct PhoneBar: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(t.title)
-                    .accessibilityIdentifier("tab-\(t.title)")
+                    .accessibilityHint(collapsed ? "Shows all tabs" : "")
+                    .accessibilityIdentifier(collapsed ? "tab-bar-collapsed" : "tab-\(t.title)")
                     .accessibilityAddTraits(selected == t.tab ? [.isSelected] : [])
                 }
             }
@@ -298,21 +300,30 @@ private struct PhoneBar: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 2)
-        // What scrolls under the bar blurs out, so text doesn't show through the glass.
+        // What scrolls under the bar fades into the page's own background (black in Dark Mode), so no
+        // text shows through the glass and nothing lighter sits at the bottom of the screen.
         .background(alignment: .bottom) {
-            Rectangle().fill(.ultraThinMaterial)
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                             .init(color: .black, location: 0.45),
-                                             .init(color: .black, location: 1)],
-                                     startPoint: .top, endPoint: .bottom))
+            LinearGradient(stops: [.init(color: Self.page.opacity(0), location: 0),
+                                   .init(color: Self.page, location: 0.45),
+                                   .init(color: Self.page, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
                 .frame(height: 110)
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
         }
+        .onChange(of: selected) { app.barReset() }
     }
+
+    /// The background every tab's screens sit on.
+    private static let page = Color(.systemGroupedBackground)
+
+    private var collapsed: Bool { app.barCollapsed }
+    /// Scrolled down: only the tab you're on, like the system tab bar. Tap it for the rest.
+    private var shown: [Item] { collapsed ? Self.tabs.filter { $0.tab == selected } : Self.tabs }
 
     /// Tapping the tab you're on goes back to its first screen, like the system tab bar.
     private func tap(_ tab: AppTab) {
+        if collapsed { app.setBarCollapsed(false); return }
         if selected == tab { app.paths[tab] = [] } else { app.tab = tab }
     }
 }
@@ -381,6 +392,14 @@ private struct UnderPhoneBar: ViewModifier {
             // Lists scroll clear of the bar; their backgrounds still run under it.
             .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: inset) }
             .toolbarVisibility(app.wide ? .automatic : .hidden, for: .tabBar)
+            // How far this screen is scrolled, kept within what it can scroll (no bounce at either end).
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                let most = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height
+                return min(max(g.contentOffset.y + g.contentInsets.top, 0), max(most, 0))
+            } action: { _, y in
+                app.barScrolled(to: y)
+            }
+            .onAppear { app.barReset() }
     }
 }
 

@@ -57,7 +57,7 @@ watch:
     voicemail: true                       # add the transcript when the Mac can read one
 
 rules:
-  default_alert_time: "16:00"
+  default_alert_time: "07:00"         # a to-do for a later day with no time goes on that day at this time
   review_threshold: 0.75
   reminder_list: Household                # every to-do goes to this one list
   create_missing_lists: true

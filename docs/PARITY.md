@@ -43,6 +43,8 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Assistants & glasses (MCP connector for Muse/Claude) | ✅ Settings → Assistants & Glasses | ✅ | ➖ | ➖ (from iPhone/iPad or the web) |
 | "New build ready" push opens the install prompt | ✅ | ✅ | ➖ | ➖ (shows as a toast; the .exe comes from the release) |
 | Settings layout: ten rows, then Routines / What It Reads / What It Makes / Advanced one level down; short labels, no long explanations | ✅ | ✅ | ➖ | ✅ short labels (its Settings is one page) |
+| A to-do with no time: due now (today or no date), or on its day at the default time, 7:00 AM (a later day) | ✅ setting (Reminders & Calendar) | ✅ | ✅ shown with its time | ✅ (setting from iPhone/iPad or the web) |
+| Bottom bar: compact tabs with a separate +; shrinks to the current tab as you scroll down, back on scroll up or a tap | ✅ | ➖ (system tab bar / sidebar) | ➖ | ➖ (side navigation) |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 

@@ -9,7 +9,7 @@ local LLM on the Spark to pull out to-dos and events, and writes them into Apple
 Calendar. A web dashboard shows everything it did and why.
 
 > Wife texts “Can you grab eggs tomorrow?” → reminder **Pick up eggs** in *Groceries*, due
-> tomorrow, alert 4:00 PM, synced to your iPhone through iCloud.
+> tomorrow at 7:00 AM, synced to your iPhone through iCloud.
 
 See [PLAN.md](PLAN.md) for the full design and [docs/API.md](docs/API.md) for the wire contract.
 

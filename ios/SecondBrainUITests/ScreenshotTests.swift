@@ -33,8 +33,11 @@ final class ScreenshotTests: XCTestCase {
         shot("02-today")
         app.swipeUp()
         sleep(1)
-        shot("03-today-scrolled")
-        app.swipeDown(); app.swipeDown()
+        shot("03-today-scrolled")   // the bar is down to the Today icon here
+        app.swipeDown()
+        sleep(1)
+        shot("53-bar-back-after-scrolling-up")
+        app.swipeDown()
         sleep(1)
 
         // 2b. The review banner opens a sheet over Today.
@@ -395,6 +398,9 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func tab(_ app: XCUIApplication, _ name: String) {
         // iPhone: our own bottom bar (buttons "tab-Today"…). iPad keeps the system tab bar / sidebar.
+        // Scrolled down, it's only the current tab's icon: tap that for the rest.
+        let collapsed = app.buttons["tab-bar-collapsed"]
+        if collapsed.exists { collapsed.tap(); usleep(600_000) }
         let ours = app.buttons["tab-\(name)"]
         if ours.waitForExistence(timeout: 3) { ours.tap(); return }
         var b = app.tabBars.buttons[name]

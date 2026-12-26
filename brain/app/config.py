@@ -164,9 +164,9 @@ class CalendarsConfig(BaseModel):
 
 
 class RulesConfig(BaseModel):
-    default_alert_time: str = "16:00"
-    # A to-do with no time of day ("pack a bag for the kids") is due right now, not at the default
-    # alert time — today or with no date at all. Later days ("tomorrow") still use default_alert_time.
+    default_alert_time: str = "07:00"
+    # A to-do with no time of day ("pack a bag for the kids") is due right now — today or with no date
+    # at all. One for a later day ("grab eggs tomorrow") goes on that day at default_alert_time.
     no_time_due_now: bool = True
     # Gift ideas always wait for a yes, so you can say who each one is for (links shared while
     # planning Christmas are often for someone other than the sender).

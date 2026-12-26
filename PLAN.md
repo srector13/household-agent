@@ -230,7 +230,7 @@ watch:
     folders: [INBOX]
     allow_senders: ["*@school.example.org"]
 rules:
-  default_alert_time: "16:00"
+  default_alert_time: "07:00"
   review_threshold: 0.75
   lists:
     default: Household

@@ -77,6 +77,39 @@ final class AppModel {
     /// Regular width (iPad full screen or a wide window): sidebars, split views and the inspector.
     var wide = false
 
+    /// iPhone: the bottom bar is down to the selected tab's icon (after scrolling down a screen).
+    var barCollapsed = false
+    /// Where the scroll last turned around, to tell a real scroll from a wobble (nil until a screen moves).
+    @ObservationIgnored private var barAnchor: CGFloat?
+
+    /// A screen scrolled to `y` points from its top: the bar collapses once you've gone down a little,
+    /// and comes back once you've come up a little, or reached the top.
+    func barScrolled(to y: CGFloat) {
+        guard !wide else { return }
+        let turn: CGFloat = 28
+        guard y > 4, let anchor = barAnchor else {
+            barAnchor = y
+            if y <= 4 { setBarCollapsed(false) }
+            return
+        }
+        if barCollapsed {
+            if y > anchor { barAnchor = y } else if anchor - y > turn { barAnchor = y; setBarCollapsed(false) }
+        } else {
+            if y < anchor { barAnchor = y } else if y - anchor > turn { barAnchor = y; setBarCollapsed(true) }
+        }
+    }
+
+    /// A screen appeared, or the tab changed: the bar starts open, wherever that screen is scrolled to.
+    func barReset() {
+        barAnchor = nil
+        setBarCollapsed(false)
+    }
+
+    func setBarCollapsed(_ on: Bool) {
+        guard barCollapsed != on else { return }
+        withAnimation(.snappy(duration: 0.3)) { barCollapsed = on }
+    }
+
     // feedback
     var toast: Toast?
     /// Bumped after anything changes; screens reload when it moves.

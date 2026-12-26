@@ -2,7 +2,7 @@
   "enabled": true,
   "allow_changes": true,
   "allow_ask": true,
-  "url": "https://brain.example.ts.net:8443/mcp/oVhA5t58Nmqimn9r_peSUQVlvycJrcHo",
+  "url": "https://brain.example.ts.net:8443/mcp/LEccyIRYC1tfEu66ydQMWhdNuZGN30zd",
   "needs_https": false,
   "funnel_command": "tailscale funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:8080/mcp",
   "tools": [
@@ -14,7 +14,7 @@
     "Ask Second Brain",
     "About a person"
   ],
-  "last_used_at": "2026-12-24T09:10:25.888163-06:00",
+  "last_used_at": "2026-12-26T13:07:46.213890-06:00",
   "last_tool": "complete_todo",
   "calls": 6
 }

@@ -1,4 +1,4 @@
-"""A to-do with no time of day is due right now (not at the 4 pm default)."""
+"""A to-do with no time of day is due right now; one for a later day goes on that day at the default time."""
 from datetime import datetime, timedelta
 
 from conftest import TZ, extraction, make_cfg, reminder
@@ -31,11 +31,26 @@ def test_today_without_time_is_due_now_but_tonight_keeps_its_time(tmp_path):
     assert not p.review_reasons
 
 
-def test_later_days_keep_the_default_time(tmp_path):
+def test_later_days_go_on_the_default_time(tmp_path):
     cfg = make_cfg(tmp_path)
     cfg.rules.no_time_due_now = True
+    cfg.rules.default_alert_time = "07:00"
+    p = run(cfg, reminder("Grab eggs", due="2026-11-23"), reminder("Call the vet", due="2026-11-27", time="09:30"))
+    a, b = (c.payload for c in p.commands)
+    assert a["due_time"] == "07:00" and a["alert"].startswith("2026-11-23T07:00")
+    assert b["due_time"] == "09:30" and b["alert"].startswith("2026-11-27T09:30")   # a given time is kept
+    assert not p.review_reasons
+
+
+def test_switch_off_leaves_later_days_without_a_time(tmp_path):
+    cfg = make_cfg(tmp_path)
     c = run(cfg, reminder("Grab eggs", due="2026-11-23")).commands[0].payload
     assert c["due_time"] is None and c["alert"].startswith("2026-11-23T16:00")
+
+
+def test_default_time_is_seven():
+    from app.config import RulesConfig
+    assert RulesConfig().default_alert_time == "07:00"
 
 
 def test_switch_off_keeps_undated(tmp_path):
