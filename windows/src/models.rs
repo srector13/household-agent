@@ -123,6 +123,8 @@ pub struct TimelineEntry {
     /// Second Brain's event whose twin on a shared calendar was left out, e.g. ["Family"] (brain ≥ 0.26).
     #[serde(deserialize_with = "nn")]
     pub also_on: Vec<String>,
+    pub notes: Option<String>,
+    pub url: Option<String>,
 }
 
 impl TimelineEntry {
@@ -219,6 +221,8 @@ pub struct ReviewEntry {
     pub proposals: Vec<Proposal>,
     #[serde(deserialize_with = "nn")]
     pub reasons: Vec<String>,
+    /// Why it asks, in plain words ("Not sure this is a to-do"); brain ≥ 0.32.
+    pub reasons_text: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -310,6 +314,9 @@ pub struct Item {
     pub origin_event_id: Option<String>,
     pub origin: Option<Origin>,
     pub why: Option<String>,
+    /// History: one of your own Apple reminders, ticked in the app (its id is "apple:…").
+    pub apple_id: Option<String>,
+    pub completed_at: Option<String>,
 }
 
 impl Item {
@@ -440,6 +447,13 @@ pub struct Person {
     pub last_talked: Option<String>,
     pub cadence_days: Option<i64>,
     pub next_date: Option<PersonDate>,
+    // Redesign (brain 0.32): pinned faces, and the caption's words
+    #[serde(deserialize_with = "nn")]
+    pub pinned: bool,
+    #[serde(deserialize_with = "nn")]
+    pub between_you: i64,
+    pub relationship_short: Option<String>,
+    pub section_label: Option<String>,
 }
 
 /// A birthday, anniversary or other date; `on`/`days` = when it next comes round (None: a one-off that passed).
@@ -479,6 +493,9 @@ pub struct Attention {
     /// What snooze / dismiss refer to ("checkin:mom", "date:sarah:2026-12-22"); brain ≥ 0.25.
     #[serde(rename = "id")]
     pub nudge_id: Option<String>,
+    /// The reminder a call-back or a late promise already has: Done ticks it.
+    pub item_id: Option<String>,
+    pub at: Option<String>,
 }
 
 /// POST /api/v1/people/attention → hidden until (YYYY-MM-DD, "9999-12-31" = for good; None after clear).
@@ -523,6 +540,24 @@ pub struct OwesReply {
     pub at: String,
 }
 
+/// A missed call to return, from the person's own page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Callback {
+    pub item: Item,
+    pub at: Option<String>,
+}
+
+/// GET /api/v1/people/{key}/timeline?before= — older history.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OlderHistory {
+    #[serde(deserialize_with = "nn")]
+    pub timeline: Vec<PersonMoment>,
+    #[serde(deserialize_with = "nn")]
+    pub more: bool,
+}
+
 /// Coming up with someone: `kind` date | event.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -534,6 +569,9 @@ pub struct ComingUp {
     pub on: Option<String>,
     pub days: Option<i64>,
     pub detail: Option<String>,
+    pub item_id: Option<String>,
+    pub color: Option<String>,
+    pub all_day: Option<bool>,
 }
 
 /// One line of the person's timeline: `kind` message | sent | added | event | done.
@@ -548,6 +586,9 @@ pub struct PersonMoment {
     pub at: String,
     pub event_id: Option<String>,
     pub item_id: Option<String>,
+    pub preview: Option<String>,
+    pub status: Option<String>,
+    pub from: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -616,6 +657,15 @@ pub struct PersonDetail {
     pub timeline: Vec<PersonMoment>,
     #[serde(deserialize_with = "nn")]
     pub gifts_given: Vec<GiftGiven>,
+    // Redesign (brain 0.32)
+    #[serde(deserialize_with = "nn")]
+    pub open_todos: Vec<Item>,
+    #[serde(deserialize_with = "nn")]
+    pub other: Vec<Item>,
+    #[serde(deserialize_with = "nn")]
+    pub callbacks: Vec<Callback>,
+    #[serde(deserialize_with = "nn")]
+    pub timeline_more: bool,
 }
 
 // ---- Lists v2 (brain 0.24) ---------------------------------------------------------------------------
@@ -630,6 +680,8 @@ pub struct SmartList {
     pub title: String,
     #[serde(deserialize_with = "nn")]
     pub count: i64,
+    #[serde(deserialize_with = "nn")]
+    pub overdue: i64,
 }
 
 /// One of your Apple Reminders lists.
@@ -647,6 +699,11 @@ pub struct MyList {
     pub shopping: bool,
     #[serde(deserialize_with = "nn")]
     pub hidden: bool,
+    /// Second Brain's own list (Waiting on, a saved collection): not one of yours.
+    #[serde(deserialize_with = "nn")]
+    pub system: bool,
+    #[serde(deserialize_with = "nn")]
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -672,6 +729,8 @@ pub struct ListsOverview {
     pub mine: Vec<MyList>,
     #[serde(deserialize_with = "nn")]
     pub saved: Vec<SavedSummary>,
+    #[serde(deserialize_with = "nn")]
+    pub done_today: i64,
 }
 
 /// GET /api/v1/lists/smart/{key}
@@ -701,6 +760,9 @@ pub struct CheckedItem {
     #[serde(deserialize_with = "nn")]
     pub title: String,
     pub at: Option<String>,
+    pub apple_id: Option<String>,
+    /// Ticked today ("In cart"); earlier ones are "Bought earlier".
+    pub today: Option<bool>,
 }
 
 /// GET /api/v1/lists/mine/{name}
@@ -759,6 +821,11 @@ pub struct SavedCard {
     #[serde(deserialize_with = "nn")]
     pub status: String,
     pub notes: Option<String>,
+    pub who_ref: Option<PersonRef>,
+    /// The first whole sentence of the message, never cut mid-word.
+    pub quote_short: Option<String>,
+    pub collection: Option<String>,
+    pub collection_label: Option<String>,
 }
 
 /// GET /api/v1/lists/saved/{key}
@@ -771,6 +838,43 @@ pub struct SavedPage {
     pub label: String,
     #[serde(deserialize_with = "nn")]
     pub cards: Vec<SavedCard>,
+    /// false for facts (Things to remember): nothing to tick or love.
+    pub tracks_status: Option<bool>,
+}
+
+/// GET /api/v1/lists/all — everything open, kept on this PC and searched here.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Everything {
+    #[serde(deserialize_with = "nn")]
+    pub entries: Vec<TimelineEntry>,
+    #[serde(deserialize_with = "nn")]
+    pub saved: Vec<SavedCard>,
+    #[serde(deserialize_with = "nn")]
+    pub events: Vec<Item>,
+    #[serde(deserialize_with = "nn")]
+    pub review: Vec<Item>,
+}
+
+/// GET /api/v1/move-options: where a to-do can go.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MoveOption {
+    #[serde(deserialize_with = "nn")]
+    pub key: String,
+    #[serde(deserialize_with = "nn")]
+    pub label: String,
+    #[serde(deserialize_with = "nn")]
+    pub sub: String,
+    pub due: Option<String>,
+    pub due_time: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MoveOptions {
+    #[serde(deserialize_with = "nn")]
+    pub options: Vec<MoveOption>,
 }
 
 // ---- Nightly learning: things learned wait for keep / ignore (brain 0.22) ---------------------------
@@ -1092,6 +1196,35 @@ mod tests {
         let plan: PlanCards = serde_json::from_str(r#"{"cards": [{"entry": {"id": "checkin:p1", "title": "Call Mom"}, "checkin_key": "p1", "nudge_id": "checkin:mom"}]}"#).unwrap();
         assert_eq!(plan.cards[0].checkin_key.as_deref(), Some("p1"));
         assert_eq!(plan.cards[0].nudge_id.as_deref(), Some("checkin:mom"));
+    }
+
+    #[test]
+    fn decodes_the_redesign_fields() {
+        let p: PeopleList = fixture("people_v3");
+        assert!(p.people.iter().any(|x| x.pinned), "someone is pinned");
+        assert!(p.people.iter().any(|x| x.section_label.is_some()));
+        assert!(p.attention.iter().any(|a| a.item_id.is_some()), "a call-back knows its reminder");
+        let d: PersonDetail = fixture("person_v3");
+        assert!(!d.open_todos.is_empty());
+        let c: PersonDetail = fixture("person_callback");
+        assert!(!c.callbacks.is_empty() && !c.callbacks[0].item.title.is_empty());
+        let h: OlderHistory = fixture("person_timeline");
+        assert!(!h.timeline.is_empty());
+        let o: ListsOverview = fixture("lists_v2");
+        assert!(o.mine.iter().all(|l| !l.title.is_empty()));
+        let l: ListDetail = fixture("list_checked");
+        assert!(l.checked.iter().any(|c| c.today.is_some()));
+        let all: Everything = fixture("lists_all");
+        assert!(!all.entries.is_empty() && !all.saved.is_empty());
+        let s: SavedPage = fixture("saved_facts");
+        assert_eq!(s.tracks_status, Some(false));
+        let m: MoveOptions = fixture("move_options");
+        assert!(m.options.iter().any(|o| o.key == "tomorrow" && o.due.is_some()));
+        let r: ReviewList = fixture("review");
+        assert!(r.items.iter().any(|e| e.reasons_text.is_some()));
+        // the Completed page: your own ticked reminders come along
+        let done: ItemsPage = fixture("items_completed");
+        assert!(done.items.iter().any(|i| i.id.starts_with("apple:")));
     }
 
     #[test]

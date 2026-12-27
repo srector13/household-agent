@@ -18,11 +18,12 @@ use crate::conn;
 use crate::feed;
 use crate::models::*;
 use crate::platform::{self, Platform, Signal, Toast};
+use crate::photos;
 use crate::present;
 use crate::store::{self, Settings};
 use crate::{
-    AisleCard, AttnRow, CapturePalette, Chip, SavedCardView, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanCardView, PlanNext, RemovedRow, ReviewCard,
-    ReviewNext, ReviewProp, SnoozeOpt, Step, Todo, TrayFlyout, WrapCardView,
+    AisleCard, AttnRow, CapturePalette, Chip, Face, MenuItem, SavedCardView, LearnedCard, LearnedRow, ListRow, MainWindow, PersonRow, PlanCardView, PlanNext, RemovedRow, ReviewCard,
+    ReviewNext, ReviewProp, Step, Todo, TrayFlyout, WrapCardView,
 };
 
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -64,9 +65,45 @@ struct Detail {
     entry_id: String,
     item_id: Option<String>,
     apple_id: Option<String>,
+    due: Option<String>,
     due_time: Option<String>,
     item: Option<Item>,
     is_event: bool,
+    /// The event's row on Today: its calendar, place and twin.
+    event: Option<TimelineEntry>,
+}
+
+/// A to-do from any page: enough to tick, move, delete it and take that back.
+#[derive(Default, Clone)]
+struct Target {
+    title: String,
+    item_id: Option<String>,
+    apple_id: Option<String>,
+    due: Option<String>,
+    due_time: Option<String>,
+}
+
+impl Target {
+    fn of(e: &TimelineEntry) -> Target {
+        Target { title: e.title.clone(), item_id: e.item_id.clone(), apple_id: e.apple_id.clone(), due: e.due.clone(), due_time: e.due_time.clone() }
+    }
+    fn item(i: &Item) -> Target {
+        Target { title: i.title.clone(), item_id: Some(i.id.clone()), apple_id: None, due: i.due.clone(), due_time: i.due_time.clone() }
+    }
+}
+
+enum Undo {
+    Person(String),
+    Nudge(String),
+    /// Back to the day and time each had.
+    Moved(Vec<Target>),
+    Deleted(String),
+    ForceAdd { list: String, title: String },
+}
+
+#[derive(Clone)]
+enum MenuFor {
+    Move(Vec<Target>),
 }
 
 #[derive(Default)]
@@ -86,10 +123,13 @@ struct State {
     learned: Vec<LearnedProposal>,
     /// People you removed (Settings → Removed people).
     removed: Vec<RemovedPerson>,
-    /// The banner's Undo restores this person.
-    undo_label: Option<String>,
-    /// … or brings back this snoozed / dismissed nudge.
-    undo_nudge: Option<String>,
+    /// What the banner's button does ("Undo", or "Add anyway").
+    undo: Option<Undo>,
+    /// What the open pop-up menu acts on, and the moves it offers.
+    menu: Option<MenuFor>,
+    moves: Vec<MoveOption>,
+    /// Which long groups on Today are opened up.
+    open: present::Open,
     people: Vec<Person>,
     person: Option<PersonDetail>,
     /// People v2: needs attention (most urgent first) and the sections, in order.
@@ -105,8 +145,6 @@ struct State {
     saved_images: HashMap<String, Option<std::path::PathBuf>>,
     /// The entry the aisle picker is for.
     aisle_entry: Option<String>,
-    /// "Already on the list" → the banner's "Add anyway" adds (list, title) with force.
-    force_add: Option<(String, String)>,
     /// item id → done, for the check boxes on People and Lists.
     item_done: HashMap<String, bool>,
     detail: Option<Detail>,
@@ -126,6 +164,8 @@ struct State {
     wrap_busy: bool,
     fired: HashSet<String>,
     online: bool,
+    /// The last try to reach the brain failed.
+    unreachable: bool,
     last_sync: Option<chrono::DateTime<Local>>,
     offline_since: Option<SystemTime>,
     banner_dismissed: bool,
@@ -339,6 +379,7 @@ fn show_main(ctx: &Rc<Ctx>) {
         ctx.st.borrow_mut().shown = true;
         // 1280×800, or the work area if the screen is smaller
         let scale = ctx.main.window().scale_factor();
+        photos::set_scale(scale);
         let (mut w, mut h) = (1280.0_f32, 800.0_f32);
         if let Some((l, t, r, b)) = platform::work_area() {
             w = w.min((r - l) as f32 / scale - 40.0);
@@ -482,6 +523,7 @@ fn refresh_all(ctx: &Rc<Ctx>) {
                 {
                     let mut st = ctx.st.borrow_mut();
                     st.online = true;
+                    st.unreachable = false;
                     st.review_count = info.review_count;
                     st.last_sync = Some(Local::now());
                     st.offline_since = None;
@@ -492,13 +534,18 @@ fn refresh_all(ctx: &Rc<Ctx>) {
                 }
             }
             Err(e) => {
-                ctx.st.borrow_mut().online = false;
+                {
+                    let mut st = ctx.st.borrow_mut();
+                    st.online = false;
+                    st.unreachable = true;
+                }
+                show_today(ctx);
                 let saved = store::cache_get("timeline-today").map(|(_, at)| at);
                 ctx.st.borrow_mut().offline_since = saved;
                 let when = saved
                     .map(|t| chrono::DateTime::<Local>::from(t).format(" from %-I:%M %p").to_string())
                     .unwrap_or_default();
-                show_error(ctx, &format!("{e} Showing your saved copy{when}."));
+                show_error(ctx, &if saved.is_some() { format!("{e} Showing your saved copy{when}.") } else { e.to_string() });
             }
         }
         update_status(ctx);
@@ -597,8 +644,7 @@ fn show_learned(ctx: &Rc<Ctx>) {
                 id: ss(p.id.clone()),
                 kind_label: ss(present::learned_kind(p)),
                 has_person: !who.is_empty(),
-                initial: ss(present::initial(&who)),
-                tint: present::tint(&who),
+                face: photos::face(&who, p.person.as_ref().and_then(|x| x.photo.as_deref()), false, 28),
                 night: ss(present::learned_night(&p.at)),
                 text: ss(p.text.clone()),
                 detail: ss(p.detail.clone().unwrap_or_default()),
@@ -685,7 +731,7 @@ fn remove_person(ctx: &Rc<Ctx>, key: &str) {
     run(async move { api.remove_person(&key).await }, |ctx, r| match r {
         Ok(reply) => {
             let label = reply.removed.map(|x| x.label).unwrap_or_else(|| ctx.main.get_p_label().to_string());
-            { let mut st = ctx.st.borrow_mut(); st.undo_label = Some(label.clone()); st.force_add = None; st.undo_nudge = None; }
+            ctx.st.borrow_mut().undo = Some(Undo::Person(label.clone()));
             ctx.main.set_person_key(ss(""));
             load_people(ctx);
             load_removed(ctx);
@@ -702,7 +748,6 @@ fn restore_person(ctx: &Rc<Ctx>, label: &str) {
     let l2 = label.clone();
     run(async move { api.restore_person(&l2).await }, move |ctx, r| match r {
         Ok(()) => {
-            ctx.st.borrow_mut().undo_label = None;
             show_note(ctx, &format!("{label} is back."));
             load_people(ctx);
             load_removed(ctx);
@@ -921,6 +966,41 @@ fn weather_line(st: &State, date: &str) -> String {
     s
 }
 
+/// Someone's face by name, when only the name is known: their picture from People.
+fn face_of(st: &State, label: &str, size: u32) -> Face {
+    let p = st.people.iter().find(|p| p.label.eq_ignore_ascii_case(label));
+    photos::face(label, p.and_then(|p| p.photo.as_deref()), p.is_some_and(|p| p.group), size)
+}
+
+/// Downloads the pictures the page just asked for, then draws the page again.
+fn load_faces(ctx: &Rc<Ctx>) {
+    let want = photos::wanted();
+    let Some(api) = api(ctx).filter(|_| !want.is_empty()) else { return };
+    run(
+        async move {
+            let mut any = false;
+            for path in want {
+                let Some(file) = photos::file(&path) else { continue };
+                if let Ok(b) = api.picture(&path).await
+                    && b.len() < 4_000_000
+                {
+                    let _ = std::fs::create_dir_all(file.parent().unwrap_or(&file));
+                    any |= std::fs::write(&file, b).is_ok();
+                }
+            }
+            any
+        },
+        |ctx, any| {
+            if any {
+                show_today(ctx);
+                show_review(ctx);
+                show_people(ctx);
+                show_list(ctx);
+            }
+        },
+    );
+}
+
 fn review_card(e: &ReviewEntry) -> ReviewCard {
     let who = e.event.sender.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| if e.event.from_me { "You".into() } else { "Someone".into() });
     let first = e.proposals.first();
@@ -936,9 +1016,8 @@ fn review_card(e: &ReviewEntry) -> ReviewCard {
         event_id: ss(e.event.id.clone()),
         command_id: ss(first.map(|p| p.command_id.clone()).unwrap_or_default()),
         who: ss(who.clone()),
-        initial: ss(present::initial(&who)),
-        tint: present::tint(&who),
-        quote: ss(e.event.text.chars().take(280).collect::<String>()),
+        face: photos::face(&who, e.event.photo.as_deref(), false, 32),
+        quote: ss(e.event.text.trim().to_string()),
         title: ss(title),
         more: ss(more.join("\n")),
         when: ss(when),
@@ -948,23 +1027,28 @@ fn review_card(e: &ReviewEntry) -> ReviewCard {
 fn show_today(ctx: &Rc<Ctx>) {
     let st = ctx.st.borrow();
     let Some(t) = &st.timeline else {
-        ctx.main.set_empty_text(ss(if st.api.is_none() { "Connect to your brain in Settings." } else { "Loading…" }));
+        ctx.main.set_empty_text(ss(if st.api.is_none() {
+            "Connect to your brain in Settings."
+        } else if st.unreachable {
+            "Can't reach your brain"
+        } else {
+            "Loading…"
+        }));
+        ctx.main.set_empty_retry(st.unreachable);
         return;
     };
-    let (rows, anytime, chips) = present::today(t, &st.selected_entry);
     ctx.main.set_header_date(ss(present::long_date(&t.date)));
     ctx.main.set_header_weather(ss(weather_line(&st, &t.date)));
     ctx.main.set_week(model(present::week(t, &rainy_days(&st))));
-    ctx.main.set_rows(model(rows));
-    ctx.main.set_anytime(model(anytime));
-    ctx.main.set_all_day(model(chips));
-    ctx.main.set_empty_text(ss(if t.is_today() { "Nothing on today's timeline yet." } else { "Nothing on this day." }));
+    ctx.main.set_rows(model(present::today(t, &st.selected_entry, st.open)));
     match t.weather_suggestions.first() {
         Some(s) => {
-            let day = present::day(&s.suggest_due).map(|d| d.format("%A").to_string()).unwrap_or_else(|| "then".into());
+            let (ask, why) = present::weather_tip(&s.reason, &s.title, &s.suggest_reason);
             ctx.main.set_tip_id(ss(s.id.clone()));
-            ctx.main.set_tip_text(ss(present::weather_tip(&s.reason, &s.title, &s.suggest_reason)));
-            ctx.main.set_tip_button(ss(format!("Move to {day}")));
+            ctx.main.set_tip_text(ss(ask));
+            ctx.main.set_tip_sub(ss(why));
+            let n = t.weather_suggestions.len();
+            ctx.main.set_tip_position(ss(if n > 1 { format!("1 of {n}") } else { String::new() }));
         }
         None => ctx.main.set_tip_id(ss("")),
     }
@@ -973,6 +1057,8 @@ fn show_today(ctx: &Rc<Ctx>) {
     if let Some(e) = top {
         ctx.main.set_review_top(review_card(&e));
     }
+    drop(st);
+    load_faces(ctx);
 }
 
 /// Review → Messages: the oldest message as one card (Add → / ← Skip), then a NEXT list.
@@ -1004,7 +1090,7 @@ fn show_review(ctx: &Rc<Ctx>) {
         m.set_review_current(review_card(e));
         m.set_review_props(model(props));
         m.set_review_people(model(people.into_iter().map(ss).collect()));
-        m.set_review_why(ss(present::review_why(e)));
+        m.set_review_why(ss(e.reasons_text.clone().unwrap_or_default()));
         m.set_review_position(ss(format!("1 of {}", st.review.len())));
     }
     m.set_review_next(model(
@@ -1091,8 +1177,7 @@ fn show_people(ctx: &Rc<Ctx>) {
             key: ss(p.key.clone()),
             label: ss(p.label.clone()),
             sub: ss(present::person_line(p, now)),
-            initial: ss(present::initial(&p.label)),
-            tint: present::tint(&p.label),
+            face: photos::face(&p.label, p.photo.as_deref(), p.group, 32),
             header: ss(header),
         })
         .collect();
@@ -1118,7 +1203,7 @@ fn todo_of(it: &Item, today: &str) -> Todo {
     if !due.is_empty() {
         parts.push(due);
     }
-    Todo { id: ss(it.id.clone()), title: ss(it.title.clone()), sub: ss(parts.join(" · ")), done: it.is_done() }
+    Todo { id: ss(it.id.clone()), title: ss(it.title.clone()), sub: ss(parts.join(" · ")), done: it.is_done(), ..Default::default() }
 }
 
 fn today_str(st: &State) -> String {
@@ -1169,8 +1254,7 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
             m.set_p_watched(d.person.handle.is_some() && !d.person.mentioned);
             m.set_p_label(ss(d.person.label.clone()));
             m.set_p_sub(ss(sub.join(" · ")));
-            m.set_p_initial(ss(present::initial(&d.person.label)));
-            m.set_p_tint(present::tint(&d.person.label));
+            m.set_p_face(photos::face(&d.person.label, d.person.photo.as_deref(), d.person.group, 64));
             m.set_p_summary(ss(prof.summary.clone().unwrap_or_default()));
             m.set_p_likes(model(prof.gift_likes.iter().take(8).map(|g| Chip { text: ss(g.clone()) }).collect()));
             m.set_p_facts(ss(prof.facts.join(" · ")));
@@ -1189,6 +1273,7 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
                         title: ss(i.title.clone()),
                         sub: ss(i.origin.as_ref().and_then(|o| o.sender.clone()).map(|s| format!("from {s}")).unwrap_or_default()),
                         done: false,
+                        ..Default::default()
                     })
                     .collect(),
             ));
@@ -1201,6 +1286,7 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
                         title: ss(format!("“{}”", msg.text.chars().take(120).collect::<String>())),
                         sub: ss(present::naive(&msg.at).map(|d| d.format("%a").to_string()).unwrap_or_default()),
                         done: false,
+                        ..Default::default()
                     })
                     .collect(),
             ));
@@ -1216,6 +1302,7 @@ fn select_person(ctx: &Rc<Ctx>, key: &str) {
                         title: ss(g.title.clone()),
                         sub: ss(g.at.as_deref().and_then(present::local).map(|t| format!("given {}", t.format("%Y"))).unwrap_or_else(|| "given".into())),
                         done: true,
+                        ..Default::default()
                     })
                     .collect(),
             ));
@@ -1263,9 +1350,7 @@ fn nudge(ctx: &Rc<Ctx>, id: String, action: &str, days: Option<u32>) {
             };
             {
                 let mut st = ctx.st.borrow_mut();
-                st.undo_nudge = Some(id.clone());
-                st.undo_label = None;
-                st.force_add = None;
+                st.undo = Some(Undo::Nudge(id.clone()));
                 st.attention.retain(|a| a.nudge_id.as_deref() != Some(id.as_str()));
             }
             show_people(ctx);
@@ -1344,7 +1429,7 @@ fn show_list_nav(ctx: &Rc<Ctx>) {
 }
 
 fn entry_todo(e: &TimelineEntry, today: &str) -> Todo {
-    Todo { id: ss(e.id.clone()), title: ss(e.title.clone()), sub: ss(present::list_entry_sub(e, today)), done: e.done }
+    Todo { id: ss(e.id.clone()), title: ss(e.title.clone()), sub: ss(present::list_entry_sub(e, today)), done: e.done, ..Default::default() }
 }
 
 /// The selected list: a smart list as one card, one of yours as aisle cards + Checked, saved things as cards.
@@ -1392,7 +1477,7 @@ fn show_list(ctx: &Rc<Ctx>) {
         m.set_aisles_left(model(left));
         m.set_aisles_right(model(right));
         m.set_list_checked(model(
-            d.checked.iter().map(|c| Todo { id: ss(c.item_id.clone()), title: ss(c.title.clone()), sub: ss(""), done: true }).collect(),
+            d.checked.iter().map(|c| Todo { id: ss(c.item_id.clone()), title: ss(c.title.clone()), sub: ss(""), done: true, ..Default::default() }).collect(),
         ));
         m.set_aisle_names(model(d.aisles.iter().cloned().map(ss).collect()));
     } else if key.starts_with("saved:") {
@@ -1495,12 +1580,7 @@ fn add_to_list(ctx: &Rc<Ctx>, text: String, force: bool) {
     run(async move { api.list_add(&n2, &t2, force).await }, move |ctx, r| match r {
         Ok(rep) if rep.merged() => {
             let have = rep.existing.map(|e| e.title).unwrap_or_else(|| text.clone());
-            {
-                let mut st = ctx.st.borrow_mut();
-                st.force_add = Some((name.clone(), text.clone()));
-                st.undo_label = None;
-                st.undo_nudge = None;
-            }
+            ctx.st.borrow_mut().undo = Some(Undo::ForceAdd { list: name.clone(), title: text.clone() });
             show_note_action(ctx, &format!("Already on the list: {have}"), "Add anyway");
         }
         Ok(rep) => {
@@ -1594,13 +1674,14 @@ fn fill_flyout(ctx: &Rc<Ctx>) {
         Some((e, when)) => {
             f.set_has_next(true);
             f.set_next_id(ss(e.id.clone()));
-            f.set_next_title(ss(present::fit(e, present::FLYOUT_NEXT)));
+            f.set_next_title(ss(e.title.clone()));
             f.set_next_when(ss(when.clone()));
             f.set_next_sub(ss(present::next_sub(e)));
+            f.set_next_todo(!e.is_event());
         }
         None => f.set_has_next(false),
     }
-    f.set_note(ss(if up.next.is_none() && up.anytime.is_empty() { "Nothing else today." } else { "" }));
+    f.set_note(ss(if up.next.is_none() && up.anytime.is_empty() { "The rest of today is yours" } else { "" }));
     f.set_later(model(up.later));
     f.set_anytime_more(up.more as i32);
     f.set_anytime(model(up.anytime));
@@ -1670,8 +1751,127 @@ fn find_entry(st: &State, id: &str) -> Option<TimelineEntry> {
         .into_iter()
         .flatten()
         .flat_map(|t| t.entries.iter().chain(t.all_day.iter()))
+        .chain(st.list_entries.iter())
         .find(|e| e.id == id)
         .cloned()
+}
+
+fn today_date(st: &State) -> NaiveDate {
+    present::day(&today_str(st)).unwrap_or_else(|| Local::now().date_naive())
+}
+
+/// Opens the pop-up menu at (x, y).
+fn open_menu(ctx: &Rc<Ctx>, what: MenuFor, title: &str, items: Vec<MenuItem>, x: f32, y: f32) {
+    ctx.st.borrow_mut().menu = Some(what);
+    let m = &ctx.main;
+    m.set_menu_title(ss(title));
+    m.set_menu_items(model(items));
+    m.set_menu_x(x);
+    m.set_menu_y(y);
+    m.set_menu_open(true);
+}
+
+fn menu_item(key: &str, label: impl Into<SharedString>, glyph: &str) -> MenuItem {
+    MenuItem { key: ss(key), label: label.into(), glyph: ss(glyph), ..Default::default() }
+}
+
+/// Move: the brain's presets, then "No date".
+fn open_move(ctx: &Rc<Ctx>, targets: Vec<Target>, title: &str, x: f32, y: f32) {
+    let Some(api) = api(ctx) else { return };
+    let Some(first) = targets.first() else { return };
+    let time = first.due_time.clone();
+    let title = title.to_string();
+    run(async move { api.move_options(time.as_deref()).await }, move |ctx, r| {
+        let options = match r {
+            Ok(o) if !o.options.is_empty() => o.options,
+            _ => present::move_options(Local::now().naive_local()),
+        };
+        let mut items: Vec<MenuItem> = options.iter().map(|o| MenuItem { sub: ss(o.sub.clone()), ..menu_item(&o.key, o.label.clone(), "") }).collect();
+        items.push(menu_item("nodate", "No date", ""));
+        ctx.st.borrow_mut().moves = options;
+        open_menu(ctx, MenuFor::Move(targets.clone()), &title, items, x, y);
+    });
+}
+
+fn menu_pick(ctx: &Rc<Ctx>, key: &str) {
+    ctx.main.set_menu_open(false);
+    let Some(what) = ctx.st.borrow_mut().menu.take() else { return };
+    match what {
+        MenuFor::Move(targets) => {
+            let to = ctx.st.borrow().moves.iter().find(|o| o.key == key).cloned().unwrap_or_default();
+            move_all(ctx, targets, to.due, to.due_time);
+        }
+    }
+}
+
+async fn move_one(api: &Api, t: &Target, due: Option<&str>, time: Option<&str>) -> Result<()> {
+    match (&t.item_id, &t.apple_id) {
+        (Some(id), _) => api.reschedule(id, due, time).await.map(|_| ()),
+        (None, Some(a)) => api.apple_move(a, due, time).await.map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
+/// Moves each one; one note, and its Undo puts every one back.
+fn move_all(ctx: &Rc<Ctx>, targets: Vec<Target>, due: Option<String>, time: Option<String>) {
+    let Some(api) = api(ctx) else { return };
+    let msg = present::moved_to(due.as_deref(), time.as_deref(), today_date(&ctx.st.borrow()));
+    let going = targets.clone();
+    run(
+        async move {
+            let mut moved = vec![];
+            for t in going {
+                if let Err(e) = move_one(&api, &t, due.as_deref(), time.as_deref()).await {
+                    return (moved, Some(e));
+                }
+                moved.push(t);
+            }
+            (moved, None)
+        },
+        move |ctx, (moved, err)| {
+            let any = !moved.is_empty();
+            if any {
+                close_detail(ctx);
+                after_change(ctx, None);
+            }
+            match err {
+                Some(e) => show_error(ctx, &e.to_string()),
+                None if any => {
+                    ctx.st.borrow_mut().undo = Some(Undo::Moved(moved));
+                    show_note_action(ctx, &msg, "Undo");
+                }
+                None => {}
+            }
+        },
+    );
+}
+
+fn put_back(ctx: &Rc<Ctx>, back: Vec<Target>) {
+    let Some(api) = api(ctx) else { return };
+    act(
+        ctx,
+        async move {
+            for t in &back {
+                move_one(&api, t, t.due.as_deref(), t.due_time.as_deref()).await?;
+            }
+            Ok(())
+        },
+        Some("Put back.".into()),
+    );
+}
+
+/// Only Second Brain's own can be deleted; Undo brings it back.
+fn delete_target(ctx: &Rc<Ctx>, t: Target) {
+    let (Some(api), Some(id)) = (api(ctx), t.item_id) else { return };
+    let id2 = id.clone();
+    run(async move { api.delete(&id2).await }, move |ctx, r| match r {
+        Ok(_) => {
+            after_change(ctx, None);
+            ctx.st.borrow_mut().undo = Some(Undo::Deleted(id.clone()));
+            show_note_action(ctx, "Deleted", "Undo");
+        }
+        Err(e) => show_error(ctx, &e.to_string()),
+    });
 }
 
 /// After any change: reload what's on screen and today.
@@ -1722,7 +1922,7 @@ fn move_entry(ctx: &Rc<Ctx>, api: Api, e: TimelineEntry, day: NaiveDate, time: S
             match (e.item_id, e.apple_id, e.kind.as_str()) {
                 (Some(id), _, "event") => api.reschedule_event(&id, &format!("{d}T{time}")).await.map(|_| ()),
                 (Some(id), _, _) => api.reschedule(&id, Some(&d), Some(&time)).await.map(|_| ()),
-                (None, Some(a), _) => api.apple_move(&a, &d, Some(&time)).await.map(|_| ()),
+                (None, Some(a), _) => api.apple_move(&a, Some(&d), Some(&time)).await.map(|_| ()),
                 _ => Ok(()),
             }
         },
@@ -1756,6 +1956,14 @@ fn nav(ctx: &Rc<Ctx>, page: &str) {
 }
 
 fn open_entry(ctx: &Rc<Ctx>, id: &str) {
+    if id == present::FOLD_EARLIER || id == present::FOLD_DUE {
+        {
+            let open = &mut ctx.st.borrow_mut().open;
+            if id == present::FOLD_DUE { open.due = !open.due } else { open.earlier = !open.earlier }
+        }
+        show_today(ctx);
+        return;
+    }
     let Some(e) = find_entry(&ctx.st.borrow(), id) else { return };
     ctx.st.borrow_mut().selected_entry = id.to_string();
     show_today(ctx);
@@ -1763,12 +1971,21 @@ fn open_entry(ctx: &Rc<Ctx>, id: &str) {
         entry_id: e.id.clone(),
         item_id: e.item_id.clone(),
         apple_id: e.apple_id.clone(),
+        due: e.due.clone(),
         due_time: e.due_time.clone(),
         item: None,
         is_event: e.is_event(),
+        event: e.is_event().then(|| e.clone()),
     };
     let m = &ctx.main;
-    m.set_d_kind(ss(if e.item_id.is_none() { "apple" } else if e.is_event() { "event" } else { "reminder" }));
+    m.set_d_kind(ss(match (e.item_id.is_some(), e.is_event()) {
+        (false, true) => "apple-event",
+        (false, false) => "apple",
+        (true, true) => "event",
+        (true, false) => "reminder",
+    }));
+    let map = if e.is_event() { present::map_query(e.location.as_deref()) } else { None };
+    m.set_d_map(ss(map.unwrap_or_default()));
     m.set_d_title(ss(e.title.clone()));
     m.set_d_person(ss(e.person.as_ref().map(|p| p.label.clone()).unwrap_or_default()));
     let (due, time) = if e.is_event() {
@@ -1783,8 +2000,8 @@ fn open_entry(ctx: &Rc<Ctx>, id: &str) {
     m.set_d_notes(ss(""));
     m.set_d_steps(model(vec![]));
     m.set_d_from(ss(""));
-    m.set_d_when(ss(e.calendar.clone().map(|c| format!("In {c}")).unwrap_or_default()));
-    m.set_snooze_open(false);
+    let line = present::detail_line(&e, today_date(&ctx.st.borrow()));
+    m.set_d_when(ss(line));
     m.set_detail_open(true);
     let item_id = e.item_id.clone();
     ctx.st.borrow_mut().detail = Some(detail);
@@ -1806,7 +2023,7 @@ fn open_item(ctx: &Rc<Ctx>, item_id: &str) {
     m.set_d_steps(model(vec![]));
     m.set_d_from(ss(""));
     m.set_d_when(ss(""));
-    m.set_snooze_open(false);
+    m.set_d_map(ss(""));
     m.set_detail_open(true);
     load_item(ctx, item_id);
 }
@@ -1871,8 +2088,11 @@ fn fill_item(ctx: &Rc<Ctx>, it: Item) {
         })
         .unwrap_or_default();
     m.set_d_from(ss(from));
-    let mut when = vec![];
-    if let Some(l) = it.list.as_deref().or(it.collection_label.as_deref()) {
+    let event = ctx.st.borrow().detail.as_ref().and_then(|d| d.event.clone());
+    let mut when: Vec<String> = event.iter().map(|e| present::detail_line(e, today_date(&ctx.st.borrow()))).collect();
+    if event.is_some() {
+        // the row already said it all
+    } else if let Some(l) = it.list.as_deref().or(it.collection_label.as_deref()) {
         when.push(format!("In {l}"));
     }
     if let Some(r) = &it.repeat_rule {
@@ -1882,6 +2102,7 @@ fn fill_item(ctx: &Rc<Ctx>, it: Item) {
     let mut st = ctx.st.borrow_mut();
     if let Some(d) = &mut st.detail {
         d.is_event = is_event;
+        d.due = it.due.clone();
         d.due_time = it.due_time.clone();
         d.item = Some(it);
     }
@@ -1894,7 +2115,6 @@ fn detail(ctx: &Rc<Ctx>) -> Option<(Api, Detail)> {
 
 fn close_detail(ctx: &Rc<Ctx>) {
     ctx.main.set_detail_open(false);
-    ctx.main.set_snooze_open(false);
     let mut st = ctx.st.borrow_mut();
     st.detail = None;
     st.selected_entry.clear();
@@ -1982,71 +2202,27 @@ fn detail_done(ctx: &Rc<Ctx>) {
     );
 }
 
-fn detail_snooze_menu(ctx: &Rc<Ctx>) {
-    let Some((api, d)) = detail(ctx) else { return };
-    let local = vec![
-        SnoozeOpt { key: ss("local:1h"), label: ss("In 1 hour"), sub: ss("") },
-        SnoozeOpt { key: ss("local:tonight"), label: ss("This evening"), sub: ss("7:00 PM") },
-        SnoozeOpt { key: ss("local:tomorrow"), label: ss("Tomorrow"), sub: ss("") },
-    ];
-    match d.item_id {
-        Some(id) if !d.is_event => run(async move { api.snooze_options(&id).await }, move |ctx, r| {
-            let opts: Vec<SnoozeOpt> = match r {
-                Ok(o) if !o.options.is_empty() => {
-                    let mut v = vec![SnoozeOpt { key: ss("local:1h"), label: ss("In 1 hour"), sub: ss("") }];
-                    v.extend(o.options.into_iter().map(|o| SnoozeOpt { key: ss(o.key), label: ss(o.label), sub: ss(o.sub) }));
-                    v
-                }
-                _ => local,
-            };
-            ctx.main.set_snooze_options(model(opts));
-            ctx.main.set_snooze_open(true);
-        }),
-        _ => {
-            ctx.main.set_snooze_options(model(local));
-            ctx.main.set_snooze_open(true);
-        }
-    }
+fn detail_target(d: &Detail, title: String) -> Target {
+    Target { title, item_id: d.item_id.clone(), apple_id: d.apple_id.clone(), due: d.due.clone(), due_time: d.due_time.clone() }
 }
 
-fn detail_snooze(ctx: &Rc<Ctx>, key: &str) {
-    let Some((api, d)) = detail(ctx) else { return };
-    close_detail(ctx);
-    if let Some(choice) = key.strip_prefix("local:") {
-        let (day, time) = feed::snooze_target(choice, Local::now().naive_local(), d.due_time.as_deref());
-        let e = TimelineEntry {
-            id: d.entry_id.clone(),
-            kind: if d.is_event { "event".into() } else { "reminder".into() },
-            item_id: d.item_id.clone(),
-            apple_id: d.apple_id.clone(),
-            ..Default::default()
-        };
-        move_entry(ctx, api, e, day, time);
-    } else if let Some(id) = d.item_id {
-        let key = key.to_string();
-        act(ctx, async move { api.snooze(&id, &key).await.map(|_| ()) }, Some("Snoozed.".into()));
-    }
+fn detail_move(ctx: &Rc<Ctx>, x: f32, y: f32) {
+    let Some((_, d)) = detail(ctx) else { return };
+    open_move(ctx, vec![detail_target(&d, ctx.main.get_d_title().to_string())], "", x, y);
 }
 
-fn detail_tomorrow(ctx: &Rc<Ctx>) {
-    let Some((api, d)) = detail(ctx) else { return };
-    close_detail(ctx);
-    let (day, time) = feed::snooze_target("tomorrow", Local::now().naive_local(), d.due_time.as_deref());
-    let e = TimelineEntry {
-        id: d.entry_id.clone(),
-        kind: if d.is_event { "event".into() } else { "reminder".into() },
-        item_id: d.item_id.clone(),
-        apple_id: d.apple_id.clone(),
-        ..Default::default()
-    };
-    move_entry(ctx, api, e, day, time);
+fn open_map(ctx: &Rc<Ctx>) {
+    let place = ctx.main.get_d_map().to_string();
+    if let Err(e) = platform::open_web(&format!("https://www.google.com/maps/search/?api=1&query={}", crate::api::seg(&place))) {
+        show_error(ctx, &format!("Couldn't open the map: {e}"));
+    }
 }
 
 fn detail_delete(ctx: &Rc<Ctx>) {
-    let Some((api, d)) = detail(ctx) else { return };
-    let Some(id) = d.item_id else { return };
+    let Some((_, d)) = detail(ctx) else { return };
+    let t = detail_target(&d, ctx.main.get_d_title().to_string());
     close_detail(ctx);
-    act(ctx, async move { api.delete(&id).await.map(|_| ()) }, Some("Deleted.".into()));
+    delete_target(ctx, t);
 }
 
 fn item_call(ctx: &Rc<Ctx>, f: impl FnOnce(Api, String) -> std::pin::Pin<Box<dyn Future<Output = Result<Item>> + Send>> + 'static) {
@@ -2110,7 +2286,7 @@ fn ask(ctx: &Rc<Ctx>, q: String) {
             Ok(a) => {
                 ctx.main.set_ask_answer(ss(if a.answer.is_empty() { "I couldn't find anything about that.".to_string() } else { a.answer }));
                 ctx.main.set_ask_sources(model(
-                    a.sources.into_iter().map(|s| Todo { id: ss(s.id), title: ss(s.title), sub: ss(s.subtitle.unwrap_or_default()), done: false }).collect(),
+                    a.sources.into_iter().map(|s| Todo { id: ss(s.id), title: ss(s.title), sub: ss(s.subtitle.unwrap_or_default()), done: false, ..Default::default() }).collect(),
                 ));
             }
             Err(e) => ctx.main.set_ask_answer(ss(e.to_string())),
@@ -2246,7 +2422,7 @@ fn wire_main(ctx: &Rc<Ctx>) {
     m.on_add_todo(|text| {
         with_ctx(|ctx| {
             capture(ctx, text.to_string(), |ctx, r| match r {
-                Ok(_) => show_note(ctx, "Added — your brain is putting it on today."),
+                Ok(_) => show_note(ctx, "Added"),
                 Err(e) => show_error(ctx, &e.to_string()),
             })
         })
@@ -2287,22 +2463,18 @@ fn wire_main(ctx: &Rc<Ctx>) {
     m.on_banner_act(|| {
         with_ctx(|ctx| {
             ctx.main.set_banner_action(ss(""));
-            let force = ctx.st.borrow_mut().force_add.take();
-            if let Some((list, title)) = force {
+            let undo = ctx.st.borrow_mut().undo.take();
+            match undo {
                 // "Already on the list" → Add anyway (only while that list is still on screen)
-                if current_list_name(ctx).as_deref() == Some(list.as_str()) {
-                    add_to_list(ctx, title, true);
+                Some(Undo::ForceAdd { list, title }) if current_list_name(ctx).as_deref() == Some(list.as_str()) => add_to_list(ctx, title, true),
+                Some(Undo::Nudge(id)) => undo_nudge(ctx, id),
+                Some(Undo::Person(label)) => restore_person(ctx, &label),
+                Some(Undo::Moved(back)) => put_back(ctx, back),
+                Some(Undo::Deleted(id)) => {
+                    let Some(api) = api(ctx) else { return };
+                    act(ctx, async move { api.restore(&id).await.map(|_| ()) }, Some("It's back.".into()));
                 }
-                return;
-            }
-            let nudge = ctx.st.borrow_mut().undo_nudge.take();
-            if let Some(id) = nudge {
-                undo_nudge(ctx, id);
-                return;
-            }
-            let label = ctx.st.borrow_mut().undo_label.take();
-            if let Some(l) = label {
-                restore_person(ctx, &l);
+                _ => {}
             }
         })
     });
@@ -2311,9 +2483,21 @@ fn wire_main(ctx: &Rc<Ctx>) {
     m.on_detail_close(|| with_ctx(close_detail));
     m.on_detail_save(|| with_ctx(detail_save));
     m.on_detail_done(|| with_ctx(detail_done));
-    m.on_detail_snooze_menu(|| with_ctx(detail_snooze_menu));
-    m.on_detail_snooze(|k| with_ctx(|ctx| detail_snooze(ctx, &k)));
-    m.on_detail_tomorrow(|| with_ctx(detail_tomorrow));
+    m.on_detail_move(|x, y| with_ctx(|ctx| detail_move(ctx, x, y)));
+    m.on_open_map(|| with_ctx(open_map));
+    m.on_menu_pick(|k| with_ctx(|ctx| menu_pick(ctx, &k)));
+    m.on_move_entry(|id, x, y| {
+        with_ctx(|ctx| {
+            let Some(e) = find_entry(&ctx.st.borrow(), &id) else { return };
+            open_move(ctx, vec![Target::of(&e)], "", x, y);
+        })
+    });
+    m.on_delete_entry(|id| {
+        with_ctx(|ctx| {
+            let Some(e) = find_entry(&ctx.st.borrow(), &id) else { return };
+            delete_target(ctx, Target::of(&e));
+        })
+    });
     m.on_detail_delete(|| with_ctx(detail_delete));
     m.on_detail_breakdown(|| {
         with_ctx(|ctx| {
@@ -2399,7 +2583,6 @@ fn wire_flyout(ctx: &Rc<Ctx>) {
         let _ = ctx.flyout.hide();
     }));
     f.on_next_done(|id| with_ctx(|ctx| entry_done(ctx, &id)));
-    f.on_next_snooze(|id| with_ctx(|ctx| entry_snooze(ctx, &id, "1h")));
     f.on_next_move(|id| with_ctx(|ctx| entry_snooze(ctx, &id, "tomorrow")));
     f.on_toggle_todo(|id| with_ctx(|ctx| entry_done(ctx, &id)));
     f.on_capture(|text| {
@@ -2418,6 +2601,16 @@ fn wire_flyout(ctx: &Rc<Ctx>) {
             let _ = ctx.flyout.hide();
             show_main(ctx);
             nav(ctx, "today");
+        })
+    });
+    f.on_add_to_groceries(|| {
+        with_ctx(|ctx| {
+            let _ = ctx.flyout.hide();
+            show_main(ctx);
+            let list = ctx.flyout.get_grocery_list();
+            ctx.st.borrow_mut().list_key = format!("mine:{list}");
+            nav(ctx, "lists");
+            ctx.main.invoke_focus_list_add();
         })
     });
     f.on_ask(|| with_ctx(|ctx| show_palette(ctx, "ask")));
@@ -2456,7 +2649,7 @@ fn wire_palette(ctx: &Rc<Ctx>) {
                         Ok(a) => {
                             ctx.palette.set_result(ss(if a.answer.is_empty() { "I couldn't find anything about that.".to_string() } else { a.answer }));
                             ctx.palette.set_sources(model(
-                                a.sources.into_iter().take(4).map(|s| Todo { id: ss(s.id), title: ss(s.title), sub: ss(s.subtitle.unwrap_or_default()), done: false }).collect(),
+                                a.sources.into_iter().take(4).map(|s| Todo { id: ss(s.id), title: ss(s.title), sub: ss(s.subtitle.unwrap_or_default()), done: false, ..Default::default() }).collect(),
                             ));
                         }
                         Err(e) => {
@@ -2582,8 +2775,7 @@ fn show_plan(ctx: &Rc<Ctx>) {
             why: ss(present::sentence(c.why.as_deref().unwrap_or(""))),
             why_red: e.late,
             has_person: who.is_some(),
-            initial: ss(who.as_deref().map(present::initial).unwrap_or_default()),
-            tint: who.as_deref().map(present::tint).unwrap_or_default(),
+            face: who.as_deref().map(|w| face_of(&st, w, 28)).unwrap_or_default(),
             title: ss(e.title.clone()),
             chip: ss(if c.suggest_label.is_empty() { "Anytime today".to_string() } else { c.suggest_label.clone() }),
             steps: model(steps.into_iter().map(ss).collect()),
@@ -2682,7 +2874,7 @@ fn plan_schedule(ctx: &Rc<Ctx>, c: PlanSuggestion, day: String, time: Option<Str
             }
             match (&e.item_id, &e.apple_id) {
                 (Some(i), _) => api.reschedule(i, Some(&d2), t2.as_deref()).await.map(|_| ()),
-                (None, Some(a)) => api.apple_move(a, &d2, t2.as_deref()).await.map(|_| ()),
+                (None, Some(a)) => api.apple_move(a, Some(&d2), t2.as_deref()).await.map(|_| ()),
                 _ => Err(anyhow::anyhow!("This one can't be moved from here.")),
             }
         },
@@ -2808,8 +3000,7 @@ fn show_wrap(ctx: &Rc<Ctx>) {
             sub: ss(present::wrap_sub(e)),
             sub_red: e.late,
             has_person: who.is_some(),
-            initial: ss(who.as_deref().map(present::initial).unwrap_or_default()),
-            tint: who.as_deref().map(present::tint).unwrap_or_default(),
+            face: who.as_deref().map(|w| face_of(&st, w, 28)).unwrap_or_default(),
             is_item: e.item_id.is_some(),
         });
         m.set_wrap_position(ss(format!("{} of {}", st.wrap_handled + 1, st.wrap_handled + st.wrap.len())));
@@ -2846,9 +3037,9 @@ fn wrap_act(ctx: &Rc<Ctx>, id: &str, what: &str) {
                 ("done", Some(i), _) => api.set_done(i, true).await.map(|_| ()),
                 ("done", None, Some(a)) => api.apple_done(a, true).await.map(|_| ()),
                 ("tomorrow", Some(i), _) => api.reschedule(i, Some(&d1), Some(&time)).await.map(|_| ()),
-                ("tomorrow", None, Some(a)) => api.apple_move(a, &d1, Some(&time)).await.map(|_| ()),
+                ("tomorrow", None, Some(a)) => api.apple_move(a, Some(&d1), Some(&time)).await.map(|_| ()),
                 ("nextweek", Some(i), _) => api.reschedule(i, Some(&d7), Some(&time)).await.map(|_| ()),
-                ("nextweek", None, Some(a)) => api.apple_move(a, &d7, Some(&time)).await.map(|_| ()),
+                ("nextweek", None, Some(a)) => api.apple_move(a, Some(&d7), Some(&time)).await.map(|_| ()),
                 ("nodate", Some(i), _) => api.reschedule(i, None, None).await.map(|_| ()),
                 ("delete", Some(i), _) => api.delete(i).await.map(|_| ()),
                 _ => Err(anyhow::anyhow!("That doesn't work for this one.")),

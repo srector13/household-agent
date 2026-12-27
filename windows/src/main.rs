@@ -9,6 +9,7 @@ mod app;
 mod conn;
 mod feed;
 mod models;
+mod photos;
 mod platform;
 mod present;
 mod store;

@@ -3,16 +3,15 @@
 // WinTray, WinCapture).
 import { ScrollView, TextEdit, ComboBox, Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Entry, Todo, Day, Chip, Glyph, Icon, Card, Caption, FButton, CheckSquare, Avatar, Logo, TimelineRow, TodoRow, Field, SettingsCard, Toggle, KeyCap } from "parts.slint";
+import { Entry, Todo, Day, Chip, Face, Meta, MenuItem, MetaLine, TitleText, Glyph, Icon, Card, Caption, FButton, CheckRing, Avatar, Logo, TimelineRow, TodoRow, Field, SettingsCard, Toggle, KeyCap } from "parts.slint";
 
-export { Entry, Todo, Day, Chip, Theme }
+export { Entry, Todo, Day, Chip, Face, Meta, MenuItem, Theme }
 
 export struct PersonRow {
     key: string,
     label: string,
     sub: string,
-    initial: string,
-    tint: color,
+    face: Face,
     // the section title ("FAMILY") shown above the first person of a section
     header: string,
 }
@@ -80,8 +79,7 @@ export struct ReviewCard {
     event-id: string,
     command-id: string,
     who: string,
-    initial: string,
-    tint: color,
+    face: Face,
     quote: string,
     title: string,
     more: string,
@@ -93,8 +91,7 @@ export struct LearnedCard {
     id: string,
     kind-label: string,
     has-person: bool,
-    initial: string,
-    tint: color,
+    face: Face,
     night: string,
     text: string,
     detail: string,
@@ -115,20 +112,13 @@ export struct Step {
     done: bool,
 }
 
-export struct SnoozeOpt {
-    key: string,
-    label: string,
-    sub: string,
-}
-
 /// Plan today: one loose to-do, with the suggested free time and (once broken down) its steps.
 export struct PlanCardView {
     id: string,
     why: string,
     why-red: bool,
     has-person: bool,
-    initial: string,
-    tint: color,
+    face: Face,
     title: string,
     chip: string,
     steps: [string],
@@ -151,8 +141,7 @@ export struct WrapCardView {
     sub: string,
     sub-red: bool,
     has-person: bool,
-    initial: string,
-    tint: color,
+    face: Face,
     is-item: bool,
 }
 
@@ -223,19 +212,24 @@ component NavItem inherits Rectangle {
 component SectionTitle inherits HorizontalLayout {
     in property <string> text;
     in property <string> detail;
-    padding-left: 14px;
-    padding-right: 14px;
-    padding-top: 12px;
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    padding-top: Theme.s3;
     padding-bottom: 6px;
+    spacing: 6px;
     Text {
         text: root.text;
-        font-size: 14px;
+        font-size: Theme.f-body;
         font-weight: 600;
         color: Theme.text;
-        horizontal-stretch: 1;
+        vertical-alignment: center;
     }
-    Caption {
+    Text {
         text: root.detail;
+        font-size: Theme.f-caption;
+        color: Theme.sub;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
     }
 }
 
@@ -245,14 +239,16 @@ component PageTitle inherits VerticalLayout {
     spacing: 2px;
     Text {
         text: root.title;
-        font-size: 28px;
+        font-size: Theme.f-title;
         font-weight: 600;
         color: Theme.text;
+        wrap: word-wrap;
     }
     if root.subtitle != "": Text {
         text: root.subtitle;
-        font-size: 14px;
+        font-size: Theme.f-caption;
         color: Theme.sub;
+        wrap: word-wrap;
     }
 }
 
@@ -260,38 +256,140 @@ component DayCell inherits Rectangle {
     in property <Day> day;
     callback clicked;
     height: 52px;
-    border-radius: 6px;
+    border-radius: Theme.r-ctl;
     background: day.selected ? Theme.accent : ta.has-hover ? Theme.layer : Theme.card;
     border-width: day.selected ? 0px : 1px;
-    border-color: day.today ? Theme.accent : Theme.border;
+    border-color: Theme.border;
     accessible-role: button;
     accessible-label: day.label + " " + day.num;
+    accessible-action-default => { root.clicked(); }
     VerticalLayout {
-        alignment: center;
+        padding-top: 6px;
+        alignment: start;
         Text {
             text: root.day.label;
-            font-size: 12px;
+            font-size: Theme.f-caption;
             color: root.day.selected ? Theme.on-accent : Theme.sub;
             horizontal-alignment: center;
         }
         Text {
             text: root.day.num;
-            font-size: 18px;
+            font-size: Theme.f-body;
             font-weight: 600;
-            color: root.day.selected ? Theme.on-accent : Theme.text;
+            color: root.day.selected ? Theme.on-accent : root.day.today ? Theme.red : Theme.text;
             horizontal-alignment: center;
         }
+    }
+    if root.day.dot: Rectangle {
+        y: parent.height - 9px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: root.day.selected ? Theme.on-accent : Theme.sub;
     }
     if root.day.rain: Icon {
         x: parent.width - 22px;
         y: 6px;
         glyph: Glyph.rain;
-        size: 13px;
-        color: root.day.selected ? Theme.on-accent : Theme.orange;
+        size: 14px;
+        color: root.day.selected ? Theme.on-accent : Theme.sub;
     }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+}
+
+/// Today's second column: what needs a look, and adding a to-do.
+component TodaySide inherits VerticalLayout {
+    in property <bool> has-review;
+    in property <int> review-count;
+    in property <ReviewCard> review;
+    callback add-review();
+    callback edit-review();
+    callback skip-review();
+    callback add-todo(string);
+    spacing: Theme.s4;
+    alignment: start;
+    if root.has-review: Card {
+        VerticalLayout {
+            padding: Theme.s4;
+            spacing: Theme.s3;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text {
+                    text: "Needs a look";
+                    font-size: Theme.f-body;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    text: "· " + root.review-count;
+                    font-size: Theme.f-body;
+                    color: Theme.sub;
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.s3;
+                VerticalLayout {
+                    alignment: start;
+                    Avatar {
+                        face: root.review.face;
+                        size: 32px;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: root.review.title;
+                        font-size: Theme.f-body;
+                        font-weight: 600;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.review.who + ": “" + root.review.quote + "”";
+                        font-size: Theme.f-caption;
+                        color: Theme.sub;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        padding-top: Theme.s2;
+                        spacing: Theme.s2;
+                        alignment: start;
+                        FButton {
+                            text: "Add";
+                            clicked => { root.add-review(); }
+                        }
+                        FButton {
+                            text: "Edit";
+                            clicked => { root.edit-review(); }
+                        }
+                        FButton {
+                            text: "Skip";
+                            clicked => { root.skip-review(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Card {
+        HorizontalLayout {
+            padding: Theme.s3;
+            Field {
+                glyph: Glyph.add;
+                placeholder: "Add a to-do";
+                accepted(t) => {
+                    if (t != "") {
+                        root.add-todo(t);
+                        self.clear();
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -314,7 +412,7 @@ component ItemLine inherits Rectangle {
         spacing: 12px;
         if root.checkable: VerticalLayout {
             alignment: center;
-            CheckSquare {
+            CheckRing {
                 checked: root.item.done;
                 toggled => { root.toggled(); }
             }
@@ -481,11 +579,13 @@ export component MainWindow inherits Window {
     in property <[Day]> week;
     in property <string> tip-id;
     in property <string> tip-text;
-    in property <string> tip-button;
-    in property <[Chip]> all-day;
+    in property <string> tip-sub;
+    // "1 of 3" when more are waiting
+    in property <string> tip-position;
     in property <[Entry]> rows;
-    in property <string> empty-text: "Nothing on the timeline.";
-    in property <[Todo]> anytime;
+    // nothing to show at all: "Can't reach your brain", "Loading…"
+    in property <string> empty-text: "Loading…";
+    in property <bool> empty-retry;
     in property <ReviewCard> review-top;
     in property <bool> has-review;
     callback prev-week();
@@ -500,9 +600,24 @@ export component MainWindow inherits Window {
     callback review-approve(string, string, string);
     callback review-skip(string);
 
+    // the one pop-up menu: Move, and every row's "⋯"
+    in-out property <bool> menu-open;
+    in property <string> menu-title;
+    in property <[MenuItem]> menu-items;
+    in property <length> menu-x;
+    in property <length> menu-y;
+    callback menu-pick(string);
+    callback focus-list-add();
+    // a to-do anywhere: (its row id, where the menu goes)
+    callback move-entry(string, length, length);
+    callback delete-entry(string);
+    callback detail-move(length, length);
+    callback open-map();
+
     // item details
     in property <bool> detail-open;
-    in property <string> d-kind;  // reminder | event | apple
+    in property <string> d-kind;  // reminder | event | apple | apple-event
+    in property <string> d-map;
     in-out property <string> d-title;
     in-out property <string> d-person;
     in-out property <string> d-due;
@@ -513,14 +628,9 @@ export component MainWindow inherits Window {
     in property <string> d-when;
     in property <[Step]> d-steps;
     in property <bool> d-busy;
-    in property <[SnoozeOpt]> snooze-options;
-    in-out property <bool> snooze-open;
     callback detail-close();
     callback detail-save();
     callback detail-done();
-    callback detail-snooze-menu();
-    callback detail-snooze(string);
-    callback detail-tomorrow();
     callback detail-delete();
     callback detail-breakdown();
     callback step-toggle(int);
@@ -567,8 +677,7 @@ export component MainWindow inherits Window {
     in property <string> person-key;
     in property <string> p-label;
     in property <string> p-sub;
-    in property <string> p-initial;
-    in property <color> p-tint;
+    in property <Face> p-face;
     in property <string> p-summary;
     in property <[Chip]> p-likes;
     in property <string> p-facts;
@@ -707,6 +816,10 @@ export component MainWindow inherits Window {
             }
             if (e.text == Key.F5 || (e.modifiers.control && (e.text == "r" || e.text == "R"))) {
                 root.refresh();
+                return accept;
+            }
+            if (e.text == Key.Escape && root.menu-open) {
+                root.menu-open = false;
                 return accept;
             }
             if (e.text == Key.Escape && root.remove-open) {
@@ -910,8 +1023,8 @@ export component MainWindow inherits Window {
 
                     VerticalLayout {
                         if root.banner != "": Rectangle {
-                            height: 40px;
-                            background: root.banner-error ? (Theme.dark ? #44272A : #FDE7E9) : Theme.orange-bg;
+                            min-height: 40px;
+                            background: root.banner-error ? Theme.error-bg : Theme.orange-bg;
                             HorizontalLayout {
                                 padding-left: 16px;
                                 padding-right: 8px;
@@ -923,11 +1036,11 @@ export component MainWindow inherits Window {
                                 }
                                 Text {
                                     text: root.banner;
-                                    font-size: 13px;
+                                    font-size: Theme.f-body;
                                     color: Theme.text;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
-                                    overflow: elide;
+                                    wrap: word-wrap;
                                 }
                                 if root.banner-action != "": VerticalLayout {
                                     alignment: center;
@@ -950,25 +1063,24 @@ export component MainWindow inherits Window {
                         }
 
                         // ================= Today =================
-                        if root.page == "today": VerticalLayout {
+                        if root.page == "today": today-page := VerticalLayout {
                             padding-left: 32px;
-                            padding-right: 32px;
-                            padding-top: 24px;
-                            padding-bottom: 24px;
-                            spacing: 16px;
+                            padding-right: 16px;
+                            padding-top: Theme.s4;
                             HorizontalLayout {
-                                spacing: 8px;
+                                padding-right: 16px;
+                                spacing: Theme.s2;
                                 PageTitle {
                                     title: "Today";
                                     subtitle: root.header-date + (root.header-weather != "" ? " · " + root.header-weather : "");
                                     horizontal-stretch: 1;
                                 }
                                 VerticalLayout {
-                                    alignment: end;
+                                    padding-top: Theme.s1;
+                                    alignment: start;
                                     HorizontalLayout {
-                                        spacing: 8px;
+                                        spacing: Theme.s2;
                                         FButton {
-                                            kind: "accent";
                                             glyph: Glyph.sparkle;
                                             text: "Plan today";
                                             clicked => { root.plan-today(); }
@@ -987,11 +1099,13 @@ export component MainWindow inherits Window {
                                 }
                             }
                             HorizontalLayout {
+                                padding-top: 14px;
+                                padding-right: 16px;
+                                padding-bottom: Theme.s3;
                                 spacing: 6px;
                                 VerticalLayout {
                                     alignment: center;
                                     FButton {
-                                        kind: "subtle";
                                         glyph: Glyph.left;
                                         width: 32px;
                                         clicked => { root.prev-week(); }
@@ -999,207 +1113,143 @@ export component MainWindow inherits Window {
                                 }
                                 for d in root.week: DayCell {
                                     horizontal-stretch: 1;
+                                    preferred-width: 40px;
                                     day: d;
                                     clicked => { root.pick-day(d.date); }
                                 }
                                 VerticalLayout {
                                     alignment: center;
                                     FButton {
-                                        kind: "subtle";
                                         glyph: Glyph.right;
                                         width: 32px;
                                         clicked => { root.next-week(); }
                                     }
                                 }
                             }
-                            if root.tip-id != "": Rectangle {
-                                height: 48px;
-                                border-radius: 6px;
-                                background: Theme.orange-bg;
-                                border-width: 1px;
-                                border-color: Theme.orange-border;
-                                HorizontalLayout {
-                                    padding-left: 14px;
-                                    padding-right: 8px;
-                                    spacing: 12px;
-                                    Icon {
-                                        glyph: Glyph.rain;
-                                        color: Theme.orange;
-                                        width: 18px;
-                                    }
-                                    Text {
-                                        text: root.tip-text;
-                                        font-size: 14px;
-                                        color: Theme.text;
-                                        vertical-alignment: center;
-                                        horizontal-stretch: 1;
-                                        overflow: elide;
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            FButton {
-                                                kind: "accent";
-                                                text: root.tip-button;
-                                                clicked => { root.tip-accept(root.tip-id); }
-                                            }
-                                            FButton {
-                                                text: "Keep";
-                                                clicked => { root.tip-dismiss(root.tip-id); }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 16px;
+                            sv1 := ScrollView {
                                 vertical-stretch: 1;
-                                Card {
-                                    horizontal-stretch: 1;
-                                    VerticalLayout {
-                                        padding-top: 12px;
-                                        padding-bottom: 12px;
-                                        spacing: 6px;
-                                        if root.all-day.length > 0: HorizontalLayout {
-                                            padding-left: 90px;
-                                            spacing: 6px;
-                                            alignment: start;
-                                            for c in root.all-day: Rectangle {
-                                                height: 24px;
-                                                border-radius: 4px;
-                                                background: Theme.orange-bg;
-                                                HorizontalLayout {
-                                                    padding-left: 8px;
-                                                    padding-right: 8px;
-                                                    Text {
-                                                        text: c.text;
-                                                        font-size: 12px;
-                                                        color: Theme.orange;
-                                                        vertical-alignment: center;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if root.rows.length == 0: Text {
-                                            text: root.empty-text;
-                                            color: Theme.sub;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                            vertical-stretch: 1;
-                                        }
-                                        if root.rows.length > 0: sv1 := ScrollView {
-                                            vertical-stretch: 1;
-                                            VerticalLayout {
-                                                width: sv1.visible-width;
-                                                padding-right: 16px;
-                                                spacing: 2px;
-                                                for r in root.rows: TimelineRow {
-                                                    entry: r;
-                                                    clicked => { root.open-entry(r.id); }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                                 VerticalLayout {
-                                    width: 340px;
-                                    spacing: 12px;
-                                    if root.has-review: Card {
-                                        VerticalLayout {
-                                            SectionTitle {
-                                                text: "Needs a look";
-                                                detail: root.review-count;
+                                    x: 0;
+                                    width: sv1.visible-width - 16px;
+                                    padding-bottom: Theme.s5;
+                                    spacing: Theme.s4;
+                                    alignment: start;
+                                    if root.tip-id != "": Rectangle {
+                                        border-radius: Theme.r-card;
+                                        background: Theme.orange-bg;
+                                        border-width: 1px;
+                                        border-color: Theme.orange-border;
+                                        HorizontalLayout {
+                                            padding-left: Theme.s4;
+                                            padding-right: Theme.s4;
+                                            padding-top: Theme.s3;
+                                            padding-bottom: Theme.s3;
+                                            spacing: Theme.s3;
+                                            Icon {
+                                                glyph: Glyph.rain;
+                                                size: 20px;
+                                                color: Theme.sub;
+                                                width: 28px;
                                             }
-                                            HorizontalLayout {
-                                                padding-left: 14px;
-                                                padding-right: 14px;
-                                                padding-bottom: 12px;
-                                                spacing: 10px;
-                                                VerticalLayout {
-                                                    alignment: start;
-                                                    Avatar {
-                                                        initial: root.review-top.initial;
-                                                        tint: root.review-top.tint;
-                                                        size: 28px;
-                                                    }
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: root.tip-text;
+                                                    font-size: Theme.f-body;
+                                                    color: Theme.text;
+                                                    wrap: word-wrap;
                                                 }
-                                                VerticalLayout {
-                                                    spacing: 6px;
-                                                    horizontal-stretch: 1;
-                                                    Text {
-                                                        text: root.review-top.title;
-                                                        font-size: 14px;
-                                                        font-weight: 600;
-                                                        color: Theme.text;
-                                                        wrap: word-wrap;
+                                                Text {
+                                                    text: root.tip-sub;
+                                                    font-size: Theme.f-caption;
+                                                    color: Theme.sub;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                            if root.tip-position != "": Text {
+                                                text: root.tip-position;
+                                                font-size: Theme.f-caption;
+                                                color: Theme.sub;
+                                                vertical-alignment: center;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                HorizontalLayout {
+                                                    spacing: Theme.s2;
+                                                    FButton {
+                                                        kind: "accent";
+                                                        text: "Move it";
+                                                        clicked => { root.tip-accept(root.tip-id); }
                                                     }
-                                                    Text {
-                                                        text: root.review-top.quote;
-                                                        font-size: 13px;
-                                                        color: Theme.sub;
-                                                        wrap: word-wrap;
-                                                        max-height: 54px;
-                                                        overflow: elide;
-                                                    }
-                                                    HorizontalLayout {
-                                                        spacing: 6px;
-                                                        alignment: start;
-                                                        FButton {
-                                                            kind: "accent";
-                                                            text: "Add";
-                                                            height: 28px;
-                                                            clicked => { root.review-approve(root.review-top.event-id, "", ""); }
-                                                        }
-                                                        FButton {
-                                                            text: "Edit";
-                                                            height: 28px;
-                                                            clicked => { root.open-review(); }
-                                                        }
-                                                        FButton {
-                                                            kind: "subtle";
-                                                            text: "Skip";
-                                                            height: 28px;
-                                                            clicked => { root.review-skip(root.review-top.event-id); }
-                                                        }
+                                                    FButton {
+                                                        text: "Keep";
+                                                        clicked => { root.tip-dismiss(root.tip-id); }
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                    Card {
-                                        vertical-stretch: 1;
+                                    HorizontalLayout {
+                                        spacing: Theme.s4;
                                         VerticalLayout {
-                                            SectionTitle {
-                                                text: "Anytime today";
-                                                detail: root.anytime.length;
+                                            alignment: start;
+                                            horizontal-stretch: 1;
+                                            spacing: Theme.s4;
+                                            if sv1.visible-width < 700px: TodaySide {
+                                                has-review: root.has-review;
+                                                review-count: root.review-count;
+                                                review: root.review-top;
+                                                add-review => { root.review-approve(root.review-top.event-id, "", ""); }
+                                                edit-review => { root.open-review(); }
+                                                skip-review => { root.review-skip(root.review-top.event-id); }
+                                                add-todo(t) => { root.add-todo(t); }
                                             }
-                                            sv2 := ScrollView {
-                                                vertical-stretch: 1;
+                                            Card {
                                                 VerticalLayout {
-                                                    width: sv2.visible-width;
+                                                    padding-left: Theme.s2;
+                                                    padding-right: Theme.s4;
+                                                    padding-top: Theme.s3;
+                                                    padding-bottom: Theme.s3;
                                                     alignment: start;
-                                                    for t[i] in root.anytime: TodoRow {
-                                                        todo: t;
-                                                        divider: true;
-                                                        toggled => { root.toggle-todo(t.id); }
-                                                        clicked => { root.open-entry(t.id); }
-                                                    }
-                                                }
-                                            }
-                                            HorizontalLayout {
-                                                padding: 10px;
-                                                add-field := Field {
-                                                    glyph: Glyph.add;
-                                                    placeholder: "Add a to-do";
-                                                    accepted(t) => {
-                                                        if (t != "") {
-                                                            root.add-todo(t);
-                                                            self.clear();
+                                                    if root.rows.length == 0: VerticalLayout {
+                                                        padding: Theme.s5;
+                                                        spacing: Theme.s3;
+                                                        Text {
+                                                            text: root.empty-text;
+                                                            font-size: Theme.f-body;
+                                                            color: Theme.sub;
+                                                            horizontal-alignment: center;
+                                                            wrap: word-wrap;
+                                                        }
+                                                        if root.empty-retry: HorizontalLayout {
+                                                            alignment: center;
+                                                            FButton {
+                                                                text: "Try again";
+                                                                clicked => { root.refresh(); }
+                                                            }
                                                         }
                                                     }
+                                                    for r in root.rows: TimelineRow {
+                                                        entry: r;
+                                                        clicked => { root.open-entry(r.id); }
+                                                        toggled => { root.toggle-todo(r.id); }
+                                                        move(x, y) => { root.move-entry(r.id, x, y); }
+                                                        remove => { root.delete-entry(r.id); }
+                                                    }
                                                 }
                                             }
+                                        }
+                                        if sv1.visible-width >= 700px: TodaySide {
+                                            width: 340px;
+                                            has-review: root.has-review;
+                                            review-count: root.review-count;
+                                            review: root.review-top;
+                                            add-review => { root.review-approve(root.review-top.event-id, "", ""); }
+                                            edit-review => { root.open-review(); }
+                                            skip-review => { root.review-skip(root.review-top.event-id); }
+                                            add-todo(t) => { root.add-todo(t); }
                                         }
                                     }
                                 }
@@ -1332,8 +1382,7 @@ export component MainWindow inherits Window {
                                                 VerticalLayout {
                                                     alignment: center;
                                                     Avatar {
-                                                        initial: p.initial;
-                                                        tint: p.tint;
+                                                        face: p.face;
                                                     }
                                                 }
                                                 VerticalLayout {
@@ -1383,8 +1432,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 16px;
                                         Avatar {
-                                            initial: root.p-initial;
-                                            tint: root.p-tint;
+                                            face: root.p-face;
                                             size: 64px;
                                         }
                                         PageTitle {
@@ -2096,8 +2144,7 @@ export component MainWindow inherits Window {
                                                 VerticalLayout {
                                                     alignment: center;
                                                     Avatar {
-                                                        initial: root.review-current.initial;
-                                                        tint: root.review-current.tint;
+                                                        face: root.review-current.face;
                                                         size: 26px;
                                                     }
                                                 }
@@ -2224,8 +2271,7 @@ export component MainWindow inherits Window {
                                             if root.learned-top.has-person: VerticalLayout {
                                                 alignment: center;
                                                 Avatar {
-                                                    initial: root.learned-top.initial;
-                                                    tint: root.learned-top.tint;
+                                                    face: root.learned-top.face;
                                                     size: 22px;
                                                 }
                                             }
@@ -2683,8 +2729,7 @@ export component MainWindow inherits Window {
                             HorizontalLayout {
                                 spacing: 12px;
                                 Avatar {
-                                    initial: root.p-initial;
-                                    tint: root.p-tint;
+                                    face: root.p-face;
                                     size: 44px;
                                 }
                                 VerticalLayout {
@@ -2777,7 +2822,7 @@ export component MainWindow inherits Window {
                                 padding-right: 8px;
                                 padding-top: 10px;
                                 Caption {
-                                    text: root.d-kind == "event" ? "EVENT" : "REMINDER";
+                                    text: root.d-kind == "event" || root.d-kind == "apple-event" ? "Event" : "To-do";
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
                                 }
@@ -2798,18 +2843,26 @@ export component MainWindow inherits Window {
                                     padding-bottom: 12px;
                                     spacing: 10px;
                                     alignment: start;
-                                    Field {
+                                    if root.d-kind == "apple" || root.d-kind == "apple-event": Text {
+                                        text: root.d-title;
+                                        font-size: Theme.f-subtitle;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                        wrap: word-wrap;
+                                    }
+                                    if root.d-kind != "apple" && root.d-kind != "apple-event": Field {
                                         height: 40px;
-                                        font-size: 18px;
+                                        font-size: 16px;
                                         text <=> root.d-title;
                                         placeholder: "Title";
                                     }
                                     if root.d-when != "": Text {
                                         text: root.d-when;
-                                        font-size: 13px;
+                                        font-size: Theme.f-body;
                                         color: Theme.sub;
+                                        wrap: word-wrap;
                                     }
-                                    if root.d-kind != "apple": GridLayout {
+                                    if root.d-kind != "apple" && root.d-kind != "apple-event": GridLayout {
                                         spacing: 8px;
                                         Row {
                                             Text {
@@ -2854,11 +2907,11 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
-                                    if root.d-kind != "apple": VerticalLayout {
+                                    if root.d-kind != "apple" && root.d-kind != "apple-event": VerticalLayout {
                                         spacing: 6px;
                                         HorizontalLayout {
                                             Caption {
-                                                text: "STEPS";
+                                                text: "Steps";
                                                 horizontal-stretch: 1;
                                                 vertical-alignment: center;
                                             }
@@ -2875,7 +2928,7 @@ export component MainWindow inherits Window {
                                             min-height: 30px;
                                             VerticalLayout {
                                                 alignment: center;
-                                                CheckSquare {
+                                                CheckRing {
                                                     checked: s.done;
                                                     toggled => { root.step-toggle(i); }
                                                 }
@@ -2900,9 +2953,9 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
-                                    if root.d-kind != "apple": VerticalLayout {
+                                    if root.d-kind != "apple" && root.d-kind != "apple-event": VerticalLayout {
                                         spacing: 6px;
-                                        Caption { text: "NOTES"; }
+                                        Caption { text: "Notes"; }
                                         TextEdit {
                                             height: 72px;
                                             text <=> root.d-notes;
@@ -2911,7 +2964,7 @@ export component MainWindow inherits Window {
                                     }
                                     if root.d-from != "": VerticalLayout {
                                         spacing: 6px;
-                                        Caption { text: "FROM"; }
+                                        Caption { text: "From"; }
                                         Rectangle {
                                             border-radius: 6px;
                                             background: Theme.layer;
@@ -2935,78 +2988,35 @@ export component MainWindow inherits Window {
                             HorizontalLayout {
                                 padding: 12px;
                                 spacing: 6px;
-                                FButton {
+                                if root.d-kind != "event" && root.d-kind != "apple-event": FButton {
                                     kind: "accent";
                                     glyph: Glyph.check;
                                     text: "Done";
                                     enabled: !root.d-busy;
                                     clicked => { root.detail-done(); }
                                 }
-                                snooze-btn := FButton {
-                                    text: "Snooze";
+                                if root.d-kind != "event" && root.d-kind != "apple-event": FButton {
+                                    text: "Move";
                                     glyph: Glyph.clock;
                                     enabled: !root.d-busy;
-                                    clicked => { root.detail-snooze-menu(); }
+                                    clicked => { root.detail-move(self.absolute-position.x, self.absolute-position.y); }
                                 }
-                                FButton {
-                                    text: "Tomorrow";
-                                    enabled: !root.d-busy;
-                                    clicked => { root.detail-tomorrow(); }
+                                if root.d-map != "": FButton {
+                                    text: "Open in Maps";
+                                    glyph: Glyph.map;
+                                    clicked => { root.open-map(); }
                                 }
-                                if root.d-kind != "apple": FButton {
+                                if root.d-kind != "apple" && root.d-kind != "apple-event": FButton {
                                     glyph: Glyph.delete;
                                     width: 32px;
                                     enabled: !root.d-busy;
                                     clicked => { root.detail-delete(); }
                                 }
                                 Rectangle { horizontal-stretch: 1; }
-                                if root.d-kind != "apple": FButton {
+                                if root.d-kind != "apple" && root.d-kind != "apple-event": FButton {
                                     text: "Save";
                                     enabled: !root.d-busy;
                                     clicked => { root.detail-save(); }
-                                }
-                            }
-                        }
-                        if root.snooze-open: Rectangle {
-                            x: 12px;
-                            y: parent.height - self.height - 58px;
-                            width: 260px;
-                            height: snooze-list.preferred-height;
-                            border-radius: 8px;
-                            background: Theme.flyout;
-                            border-width: 1px;
-                            border-color: Theme.border;
-                            drop-shadow-blur: 16px;
-                            drop-shadow-color: #00000035;
-                            snooze-list := VerticalLayout {
-                                padding: 4px;
-                                for o in root.snooze-options: Rectangle {
-                                    height: 44px;
-                                    border-radius: 4px;
-                                    background: ota.has-hover ? Theme.sel : transparent;
-                                    HorizontalLayout {
-                                        padding-left: 10px;
-                                        padding-right: 10px;
-                                        Text {
-                                            text: o.label;
-                                            color: Theme.text;
-                                            vertical-alignment: center;
-                                            horizontal-stretch: 1;
-                                        }
-                                        Text {
-                                            text: o.sub;
-                                            font-size: 12px;
-                                            color: Theme.sub;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                    ota := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => {
-                                            root.snooze-open = false;
-                                            root.detail-snooze(o.key);
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -3077,8 +3087,7 @@ export component MainWindow inherits Window {
                                         if root.plan-top.has-person: VerticalLayout {
                                             alignment: center;
                                             Avatar {
-                                                initial: root.plan-top.initial;
-                                                tint: root.plan-top.tint;
+                                                face: root.plan-top.face;
                                                 size: 22px;
                                             }
                                         }
@@ -3362,8 +3371,7 @@ export component MainWindow inherits Window {
                                         if root.wrap-top.has-person: VerticalLayout {
                                             alignment: center;
                                             Avatar {
-                                                initial: root.wrap-top.initial;
-                                                tint: root.wrap-top.tint;
+                                                face: root.wrap-top.face;
                                                 size: 22px;
                                             }
                                         }
@@ -3483,6 +3491,81 @@ export component MainWindow inherits Window {
                 }
             }
         }
+
+        // ---- the pop-up menu (Move, "⋯"): opens where it was asked for ---------------------------------
+        if root.menu-open: TouchArea {
+            clicked => { root.menu-open = false; }
+        }
+        if root.menu-open: Rectangle {
+            width: 240px;
+            height: menu-list.preferred-height;
+            x: max(8px, min(root.menu-x, parent.width - self.width - 8px));
+            y: max(8px, min(root.menu-y + 4px, parent.height - self.height - 8px));
+            border-radius: Theme.r-card;
+            background: Theme.flyout;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: Theme.shadow;
+            TouchArea { }
+            menu-list := VerticalLayout {
+                padding: Theme.s1;
+                if root.menu-title != "": HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    Text {
+                        text: root.menu-title;
+                        font-size: Theme.f-caption;
+                        font-weight: 600;
+                        color: Theme.sub;
+                        wrap: word-wrap;
+                    }
+                }
+                for m in root.menu-items: Rectangle {
+                    min-height: 36px;
+                    border-radius: Theme.r-ctl;
+                    background: item-ta.has-hover ? Theme.sel : transparent;
+                    accessible-role: button;
+                    accessible-label: m.label;
+                    accessible-action-default => { root.menu-pick(m.key); }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        spacing: 10px;
+                        if m.glyph != "": Icon {
+                            glyph: m.glyph;
+                            size: 14px;
+                            width: 16px;
+                            color: m.danger ? Theme.red : Theme.text;
+                        }
+                        Text {
+                            text: m.label;
+                            font-size: Theme.f-body;
+                            color: m.danger ? Theme.red : Theme.text;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                        if m.sub != "": Text {
+                            text: m.sub;
+                            font-size: Theme.f-caption;
+                            color: Theme.sub;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                        }
+                    }
+                    item-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.menu-pick(m.key); }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -3508,6 +3591,8 @@ export component TrayFlyout inherits Window {
     in property <string> next-title;
     in property <string> next-sub;
     in property <string> next-id;
+    // a to-do (an event has nothing to tick)
+    in property <bool> next-todo;
     in property <[Entry]> later;
     in property <[Todo]> anytime;
     // To-dos not shown: others' overdue ones that faded, plus any past the first five ("N more ›").
@@ -3515,8 +3600,10 @@ export component TrayFlyout inherits Window {
     in property <string> note;
     in property <string> hotkey: "Win+Shift+Space";
     callback next-done(string);
-    callback next-snooze(string);
     callback next-move(string);
+    // "Add to Groceries": your first shopping list ("" = none)
+    in property <string> grocery-list;
+    callback add-to-groceries();
     callback toggle-todo(string);
     callback capture(string);
     callback open-app();
@@ -3603,31 +3690,26 @@ export component TrayFlyout inherits Window {
                                 font-size: 16px;
                                 font-weight: 600;
                                 color: Theme.text;
-                                overflow: elide;
+                                wrap: word-wrap;
                             }
                             Text {
                                 text: root.next-sub;
                                 font-size: 12px;
                                 color: Theme.sub;
-                                overflow: elide;
+                                wrap: word-wrap;
                             }
                             HorizontalLayout {
                                 padding-top: 8px;
                                 spacing: 6px;
                                 alignment: start;
-                                FButton {
+                                if root.next-todo: FButton {
                                     kind: "accent";
                                     glyph: Glyph.check;
                                     text: "Done";
                                     height: 28px;
                                     clicked => { root.next-done(root.next-id); }
                                 }
-                                FButton {
-                                    text: "Snooze 1 hr";
-                                    height: 28px;
-                                    clicked => { root.next-snooze(root.next-id); }
-                                }
-                                FButton {
+                                if root.next-todo: FButton {
                                     text: "Tomorrow";
                                     height: 28px;
                                     clicked => { root.next-move(root.next-id); }
@@ -3651,15 +3733,17 @@ export component TrayFlyout inherits Window {
                             color: Theme.sub;
                             wrap: word-wrap;
                         }
-                        if root.later.length > 0: Caption { text: "LATER TODAY"; }
+                        if root.later.length > 0: Caption { text: "Later today"; }
                         for r in root.later: TimelineRow {
                             entry: r;
                             time-width: 60px;
+                            rail: 12px;
+                            actions: false;
                         }
                         if root.anytime.length > 0 || root.anytime-more > 0: HorizontalLayout {
                             height: 28px;
                             Caption {
-                                text: "ANYTIME";
+                                text: "Due now";
                                 vertical-alignment: bottom;
                                 horizontal-stretch: 1;
                             }
@@ -3676,21 +3760,28 @@ export component TrayFlyout inherits Window {
                         }
                         for t in root.anytime: HorizontalLayout {
                             spacing: 12px;
-                            height: 32px;
                             VerticalLayout {
-                                alignment: center;
-                                CheckSquare {
+                                padding-top: 6px;
+                                alignment: start;
+                                CheckRing {
                                     checked: t.done;
+                                    ring: t.ring;
+                                    tint: t.tint;
+                                    label: t.title;
                                     toggled => { root.toggle-todo(t.id); }
                                 }
                             }
-                            Text {
-                                text: t.title;
-                                color: Theme.text;
-                                opacity: t.done ? 0.5 : 1;
-                                vertical-alignment: center;
-                                overflow: elide;
+                            VerticalLayout {
+                                padding-top: 5px;
+                                padding-bottom: 5px;
+                                alignment: center;
                                 horizontal-stretch: 1;
+                                Text {
+                                    text: t.title;
+                                    color: Theme.text;
+                                    opacity: t.done ? 0.6 : 1;
+                                    wrap: word-wrap;
+                                }
                             }
                         }
                     }
@@ -3728,10 +3819,18 @@ export component TrayFlyout inherits Window {
                         Rectangle { horizontal-stretch: 1; }
                         VerticalLayout {
                             alignment: center;
-                            FButton {
-                                glyph: Glyph.sparkle;
-                                text: "Ask";
-                                clicked => { root.ask(); }
+                            HorizontalLayout {
+                                spacing: Theme.s2;
+                                if root.grocery-list != "": FButton {
+                                    glyph: Glyph.cart;
+                                    text: "Add to " + root.grocery-list;
+                                    clicked => { root.add-to-groceries(); }
+                                }
+                                FButton {
+                                    glyph: Glyph.sparkle;
+                                    text: "Ask";
+                                    clicked => { root.ask(); }
+                                }
                             }
                         }
                     }

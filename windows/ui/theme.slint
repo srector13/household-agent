@@ -1,4 +1,4 @@
-// Colors from the Windows mockups (scratchpad gen/win.py): Fluent light / dark, no purple.
+// The shared design tokens in Fluent terms (docs/redesign/specs/design-language.md, section 4.1).
 import { Palette } from "std-widgets.slint";
 
 export global Theme {
@@ -22,10 +22,32 @@ export global Theme {
     out property <color> orange-border: dark ? #FCE10033 : #F3D98A;
     out property <color> orange: dark ? #FCB04A : #9D5D00;
     out property <color> input: dark ? #1F1F1F : #FFFFFF;
-    out property <color> red: #C42B1C;
-    out property <color> teal: dark ? #4CC2C4 : #0E8C96;
+    out property <color> red: dark ? #FF6961 : #C42B1C;
+    // behind white text (the Remove button)
+    out property <color> red-fill: #C42B1C;
+    out property <color> pink: dark ? #FF6482 : #D30F45;
+    // a person without a photo
+    out property <color> avatar: dark ? #636366 : #6C6C70;
+    out property <color> teal: dark ? #4CC2C4 : #006F80;
     out property <color> flyout: dark ? #2B2B2B : #F9F9F9;
     out property <color> flyout-foot: dark ? #202020 : #F0F0F0;
+    out property <color> scrim: #00000030;
+    out property <color> shadow: #00000040;
+    out property <color> error-bg: dark ? #44272A : #FDE7E9;
+    // how much of a calendar's colour shows behind its event
+    out property <float> wash-alpha: dark ? 0.26 : 0.15;
+    out property <length> s1: 4px;
+    out property <length> s2: 8px;
+    out property <length> s3: 12px;
+    out property <length> s4: 16px;
+    out property <length> s5: 24px;
+    out property <length> r-card: 8px;
+    out property <length> r-block: 6px;
+    out property <length> r-ctl: 4px;
+    out property <length> f-title: 28px;
+    out property <length> f-subtitle: 20px;
+    out property <length> f-body: 14px;
+    out property <length> f-caption: 12px;
     // Segoe Fluent Icons (Windows 11)
     in-out property <string> icon-font: "Segoe Fluent Icons";
 }

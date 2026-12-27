@@ -1,17 +1,44 @@
 // Small Fluent-style building blocks shared by the windows.
 import { Theme } from "theme.slint";
 
+/// A person's picture: their photo, or initials on grey (a group chat gets the people glyph).
+export struct Face {
+    initials: string,
+    group: bool,
+    has-photo: bool,
+    photo: image,
+}
+
+/// The line under a to-do's title: a coloured status word, then "when · list", then who.
+export struct Meta {
+    status: string,
+    // red ("Overdue") | teal ("You promised")
+    ink: string,
+    text: string,
+    who: string,
+    face: Face,
+}
+
 export struct Entry {
-    // "event" | "reminder" | "routine" | "now"
+    // event | todo | past (behind you, one line) | now | all-day | fold | empty
     kind: string,
     id: string,
     time: string,
+    // the time is still ahead: drawn in the text colour
+    ahead: bool,
     title: string,
     sub: string,
     weather: string,
     done: bool,
-    late: bool,
     selected: bool,
+    // the calendar's colour (events, all-day chips)
+    tint: color,
+    // to-dos: red | teal | orange | list (then `tint`)
+    ring: string,
+    meta: Meta,
+    sparkle: bool,
+    // Second Brain's own: it can be deleted
+    own: bool,
 }
 
 export struct Todo {
@@ -19,6 +46,11 @@ export struct Todo {
     title: string,
     sub: string,
     done: bool,
+    ring: string,
+    tint: color,
+    meta: Meta,
+    sparkle: bool,
+    own: bool,
 }
 
 export struct Day {
@@ -28,6 +60,7 @@ export struct Day {
     selected: bool,
     today: bool,
     rain: bool,
+    dot: bool,
 }
 
 export struct Chip {
@@ -65,6 +98,20 @@ export global Glyph {
     out property <string> more: "\u{E712}";
     out property <string> sparkle: "\u{E945}";
     out property <string> brain: "\u{E950}";
+    out property <string> sun: "\u{E706}";
+    out property <string> hourglass: "\u{F16A}";
+    out property <string> cart: "\u{E7BF}";
+    out property <string> pin: "\u{E718}";
+    out property <string> heart: "\u{EB51}";
+    out property <string> heart-filled: "\u{EB52}";
+    out property <string> map: "\u{E707}";
+    out property <string> video: "\u{E714}";
+    out property <string> food: "\u{ED56}";
+    out property <string> contact: "\u{E779}";
+    out property <string> bulb: "\u{EA80}";
+    out property <string> up: "\u{E70E}";
+    out property <string> hide: "\u{ED1A}";
+    out property <string> show: "\u{E7B3}";
 }
 
 export component Icon inherits Text {
@@ -92,7 +139,7 @@ export component Caption inherits Text {
     color: Theme.sub;
 }
 
-/// accent | standard | subtle
+/// accent | standard | subtle | danger | link (accent text)
 export component FButton inherits Rectangle {
     in property <string> text;
     in property <string> glyph;
@@ -107,8 +154,8 @@ export component FButton inherits Rectangle {
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
     background: kind == "accent" ? (ta.pressed ? Theme.accent.darker(15%) : ta.has-hover ? Theme.accent.darker(7%) : Theme.accent)
-        : kind == "danger" ? (ta.pressed ? Theme.red.darker(15%) : ta.has-hover ? Theme.red.darker(7%) : Theme.red)
-        : kind == "subtle" ? (ta.has-hover ? Theme.sel : transparent)
+        : kind == "danger" ? (ta.pressed ? Theme.red-fill.darker(15%) : ta.has-hover ? Theme.red-fill.darker(7%) : Theme.red-fill)
+        : kind == "subtle" || kind == "link" ? (ta.has-hover ? Theme.sel : transparent)
         : (ta.has-hover ? Theme.layer : Theme.ctl);
     border-width: kind == "standard" ? 1px : 0px;
     border-color: Theme.border;
@@ -121,13 +168,13 @@ export component FButton inherits Rectangle {
         if root.glyph != "": Icon {
             glyph: root.glyph;
             size: 14px;
-            color: root.kind == "accent" ? Theme.on-accent : root.kind == "danger" ? #FFFFFF : Theme.text;
+            color: root.kind == "accent" ? Theme.on-accent : root.kind == "danger" ? #FFFFFF : root.kind == "link" ? Theme.accent : Theme.text;
         }
         if root.text != "": Text {
             text: root.text;
             font-size: root.font-size;
             font-weight: root.kind == "accent" || root.kind == "danger" ? 600 : 400;
-            color: root.kind == "accent" ? Theme.on-accent : root.kind == "danger" ? #FFFFFF : Theme.text;
+            color: root.kind == "accent" ? Theme.on-accent : root.kind == "danger" ? #FFFFFF : root.kind == "link" ? Theme.accent : Theme.text;
             vertical-alignment: center;
         }
     }
@@ -138,44 +185,144 @@ export component FButton inherits Rectangle {
     }
 }
 
-export component CheckSquare inherits Rectangle {
+/// The round tick: an 18 px ring in a 32 px target. Red when late, teal for a promise, orange while
+/// waiting on someone, otherwise its list's colour.
+export component CheckRing inherits Rectangle {
     in property <bool> checked;
+    in property <string> ring;
+    in property <color> tint: Theme.accent;
+    in property <string> label;
     callback toggled;
+    property <color> ink: ring == "red" ? Theme.red : ring == "teal" ? Theme.teal : ring == "orange" ? Theme.orange : ring == "list" ? tint : Theme.accent;
     width: 18px;
     height: 18px;
-    border-radius: 4px;
-    border-width: checked ? 0px : 1px;
-    border-color: Theme.faint;
-    background: checked ? Theme.accent : Theme.input;
     accessible-role: checkbox;
+    accessible-label: label == "" ? "Mark done" : label;
     accessible-checked: checked;
+    accessible-action-default => { root.toggled(); }
+    Rectangle {
+        border-radius: 9px;
+        border-width: 2px;
+        border-color: root.ink;
+        background: root.checked ? root.ink : ta.has-hover ? root.ink.with-alpha(0.16) : transparent;
+    }
     if root.checked: Icon {
         glyph: Glyph.check;
-        size: 11px;
-        color: Theme.on-accent;
+        size: 10px;
+        color: Theme.dark ? #000000 : #FFFFFF;
     }
-    TouchArea {
+    ta := TouchArea {
+        x: -7px;
+        y: -7px;
+        width: 32px;
+        height: 32px;
         mouse-cursor: pointer;
         clicked => { root.toggled(); }
     }
 }
 
 export component Avatar inherits Rectangle {
-    in property <string> initial;
-    in property <color> tint: #4F8FD6;
+    in property <Face> face;
     in property <length> size: 32px;
     width: size;
     height: size;
     border-radius: size / 2;
-    background: @linear-gradient(160deg, tint.brighter(45%) 0%, tint 100%);
-    Text {
-        text: root.initial;
+    background: face.has-photo ? transparent : Theme.avatar;
+    if root.face.has-photo: Image {
+        width: 100%;
+        height: 100%;
+        source: root.face.photo;
+        accessible-role: none;
+    }
+    if !root.face.has-photo && root.face.group: Icon {
+        glyph: Glyph.people;
+        size: root.size * 0.5;
         color: white;
-        font-size: root.size * 0.44;
+    }
+    if !root.face.has-photo && !root.face.group: Text {
+        text: root.face.initials;
+        color: white;
+        font-size: root.size * (root.face.initials.character-count > 1 ? 0.38 : 0.44);
         font-weight: 600;
         vertical-alignment: center;
         horizontal-alignment: center;
     }
+}
+
+/// "Overdue · Yesterday · Household", "You promised · (S) Sarah". Only the status word is coloured.
+export component MetaLine inherits HorizontalLayout {
+    in property <Meta> meta;
+    alignment: start;
+    spacing: 4px;
+    if root.meta.status != "": Text {
+        text: root.meta.status;
+        font-size: Theme.f-caption;
+        font-weight: 600;
+        color: root.meta.ink == "teal" ? Theme.teal : Theme.red;
+        vertical-alignment: center;
+    }
+    if root.meta.text != "": Text {
+        text: (root.meta.status != "" ? "· " : "") + root.meta.text;
+        font-size: Theme.f-caption;
+        color: Theme.sub;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+    if root.meta.who != "" && (root.meta.status != "" || root.meta.text != ""): Text {
+        text: "·";
+        font-size: Theme.f-caption;
+        color: Theme.sub;
+        vertical-alignment: center;
+    }
+    if root.meta.who != "": VerticalLayout {
+        alignment: center;
+        Avatar {
+            face: root.meta.face;
+            size: 20px;
+        }
+    }
+    if root.meta.who != "": Text {
+        text: root.meta.who;
+        font-size: Theme.f-caption;
+        color: Theme.sub;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+}
+
+/// A title that wraps whole, with Second Brain's sparkle after it.
+export component TitleText inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> sparkle;
+    in property <int> weight: 400;
+    in property <bool> done;
+    alignment: start;
+    spacing: 6px;
+    Text {
+        text: root.text;
+        font-size: Theme.f-body;
+        font-weight: root.weight;
+        color: Theme.text;
+        opacity: root.done ? 0.6 : 1;
+        wrap: word-wrap;
+    }
+    if root.sparkle: VerticalLayout {
+        padding-top: 3px;
+        alignment: start;
+        Icon {
+            glyph: Glyph.sparkle;
+            size: 11px;
+            color: Theme.accent;
+        }
+    }
+}
+
+export struct MenuItem {
+    key: string,
+    label: string,
+    sub: string,
+    glyph: string,
+    danger: bool,
 }
 
 export component Logo inherits Image {
@@ -186,77 +333,221 @@ export component Logo inherits Image {
     accessible-role: none;
 }
 
-/// One row of the Today timeline (also used in the tray flyout's "Later today").
-export component TimelineRow inherits Rectangle {
+/// One row of the Today timeline: time, rail, then what it is.
+export component TimelineRow inherits VerticalLayout {
     in property <Entry> entry;
     in property <length> time-width: 78px;
+    in property <length> rail: 36px;
+    // hover buttons (Move, Delete); off in the tray panel
+    in property <bool> actions: true;
     callback clicked;
-    min-height: entry.kind == "now" ? 16px : 50px;
+    callback toggled;
+    callback move(length, length);
+    callback remove;
+    property <color> wash: entry.tint.with-alpha(Theme.wash-alpha);
+
     if root.entry.kind == "now": HorizontalLayout {
-        spacing: 12px;
+        height: 24px;
         Text {
             width: root.time-width;
             text: root.entry.time;
             color: Theme.red;
-            font-size: 11px;
-            font-weight: 700;
+            font-size: Theme.f-caption;
+            font-weight: 600;
             horizontal-alignment: right;
             vertical-alignment: center;
         }
-        Rectangle {
-            Rectangle {
-                x: -4px;
-                width: 8px;
-                height: 8px;
-                border-radius: 4px;
-                background: Theme.red;
+        VerticalLayout {
+            width: root.rail;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.red;
+                }
             }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
             Rectangle {
                 height: 2px;
                 background: Theme.red;
             }
         }
     }
-    if root.entry.kind != "now": HorizontalLayout {
-        spacing: 12px;
-        padding-top: 3px;
-        padding-bottom: 3px;
-        VerticalLayout {
+
+    if root.entry.kind == "all-day": HorizontalLayout {
+        padding-bottom: 4px;
+        Text {
             width: root.time-width;
-            padding-top: 11px;
-            Text {
-                text: root.entry.time;
-                color: root.entry.late ? Theme.red : Theme.sub;
-                font-size: 12px;
-                horizontal-alignment: right;
-                vertical-stretch: 1;
-                vertical-alignment: top;
+            height: 24px;
+            text: root.entry.time;
+            color: Theme.sub;
+            font-size: Theme.f-caption;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Rectangle { width: root.rail; }
+        HorizontalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            Rectangle {
+                min-height: 24px;
+                border-radius: 12px;
+                background: root.wash;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: root.entry.tint;
+                        }
+                    }
+                    Text {
+                        text: root.entry.title;
+                        font-size: Theme.f-caption;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.clicked(); }
+                }
             }
         }
+    }
+
+    if root.entry.kind == "past": Rectangle {
+        background: past-ta.has-hover ? Theme.hover : transparent;
+        border-radius: Theme.r-ctl;
+        HorizontalLayout {
+            min-height: 28px;
+            Text {
+                width: root.time-width;
+                text: root.entry.time;
+                color: Theme.sub;
+                font-size: Theme.f-caption;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                width: root.rail;
+                if root.entry.ring == "": Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 1px;
+                    background: root.entry.tint;
+                }
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.entry.title;
+                    font-size: Theme.f-body;
+                    color: Theme.text;
+                    opacity: root.entry.done ? 0.6 : 1;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        past-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+        if root.entry.ring != "": CheckRing {
+            x: root.time-width + (root.rail - 18px) / 2;
+            y: 5px;
+            checked: root.entry.done;
+            ring: root.entry.ring;
+            tint: root.entry.tint;
+            label: root.entry.title;
+            toggled => { root.toggled(); }
+        }
+    }
+
+    if root.entry.kind == "fold": HorizontalLayout {
+        min-height: 32px;
+        Rectangle { width: root.time-width + root.rail; }
+        FButton {
+            kind: "link";
+            text: root.entry.title;
+            clicked => { root.clicked(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+
+    if root.entry.kind == "empty": HorizontalLayout {
+        min-height: 48px;
+        Rectangle { width: root.time-width + root.rail + 12px; }
+        Text {
+            text: root.entry.title;
+            font-size: Theme.f-body;
+            color: Theme.sub;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+    }
+
+    if root.entry.kind == "event": HorizontalLayout {
+        padding-top: 2px;
+        padding-bottom: 2px;
+        VerticalLayout {
+            width: root.time-width;
+            padding-top: 7px;
+            alignment: start;
+            Text {
+                text: root.entry.time;
+                color: Theme.text;
+                font-size: Theme.f-caption;
+                horizontal-alignment: right;
+            }
+        }
+        Rectangle { width: root.rail; }
         Rectangle {
-            border-radius: 6px;
+            horizontal-stretch: 1;
+            border-radius: Theme.r-block;
             clip: true;
-            background: root.entry.kind == "event" ? Theme.green-bg : Theme.card;
-            border-width: root.entry.selected ? 2px : (root.entry.kind == "event" ? 0px : 1px);
-            border-color: root.entry.selected ? Theme.accent : Theme.border;
-            opacity: root.entry.done ? 0.5 : 1;
+            background: root.wash;
+            border-width: root.entry.selected ? 2px : 0px;
+            border-color: Theme.accent;
             Rectangle {
                 x: 0;
                 width: 3px;
-                background: root.entry.kind == "event" ? Theme.green : root.entry.kind == "reminder" ? Theme.accent : Theme.faint;
+                background: root.entry.tint;
             }
             VerticalLayout {
-                padding-left: 14px;
+                padding-left: 12px;
                 padding-right: 12px;
-                padding-top: 8px;
-                padding-bottom: 8px;
-                spacing: 1px;
+                padding-top: 5px;
+                padding-bottom: 5px;
+                spacing: 2px;
                 Text {
                     text: root.entry.title;
-                    font-size: 14px;
+                    font-size: Theme.f-body;
                     font-weight: 600;
                     color: Theme.text;
-                    overflow: elide;
+                    wrap: word-wrap;
+                }
+                if root.entry.sub != "": Text {
+                    text: root.entry.sub;
+                    font-size: Theme.f-caption;
+                    color: Theme.text;
+                    wrap: word-wrap;
                 }
                 if root.entry.weather != "": HorizontalLayout {
                     spacing: 5px;
@@ -264,20 +555,14 @@ export component TimelineRow inherits Rectangle {
                     Icon {
                         glyph: Glyph.rain;
                         size: 12px;
-                        color: Theme.orange;
+                        color: Theme.text;
                     }
                     Text {
                         text: root.entry.weather;
-                        font-size: 12px;
-                        color: Theme.orange;
-                        overflow: elide;
+                        font-size: Theme.f-caption;
+                        color: Theme.text;
+                        wrap: word-wrap;
                     }
-                }
-                if root.entry.weather == "" && root.entry.sub != "": Text {
-                    text: root.entry.sub;
-                    font-size: 12px;
-                    color: root.entry.late ? Theme.red : Theme.sub;
-                    overflow: elide;
                 }
             }
             TouchArea {
@@ -286,50 +571,158 @@ export component TimelineRow inherits Rectangle {
             }
         }
     }
+
+    if root.entry.kind == "todo": todo-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        Rectangle {
+            x: root.time-width + root.rail;
+            width: parent.width - self.x;
+            border-radius: Theme.r-block;
+            background: root.entry.selected ? Theme.sel : todo-ta.has-hover ? Theme.hover : transparent;
+        }
+        HorizontalLayout {
+            min-height: 34px;
+            VerticalLayout {
+                width: root.time-width;
+                padding-top: 8px;
+                alignment: start;
+                Text {
+                    text: root.entry.time;
+                    color: root.entry.ahead ? Theme.text : Theme.sub;
+                    font-size: Theme.f-caption;
+                    horizontal-alignment: right;
+                }
+            }
+            VerticalLayout {
+                width: root.rail;
+                padding-top: 7px;
+                alignment: start;
+                HorizontalLayout {
+                    alignment: center;
+                    CheckRing {
+                        checked: root.entry.done;
+                        ring: root.entry.ring;
+                        tint: root.entry.tint;
+                        label: root.entry.title;
+                        toggled => { root.toggled(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: root.actions && todo-ta.has-hover ? 8px : 12px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 1px;
+                horizontal-stretch: 1;
+                TitleText {
+                    text: root.entry.title;
+                    sparkle: root.entry.sparkle;
+                    weight: 600;
+                    done: root.entry.done;
+                }
+                if root.entry.meta.status != "" || root.entry.meta.text != "" || root.entry.meta.who != "": MetaLine {
+                    meta: root.entry.meta;
+                }
+            }
+            if root.actions && todo-ta.has-hover && !root.entry.done: VerticalLayout {
+                alignment: center;
+                padding-right: 6px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    move-btn := FButton {
+                        text: "Move";
+                        height: 28px;
+                        clicked => { root.move(self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                    if root.entry.own: FButton {
+                        kind: "subtle";
+                        glyph: Glyph.delete;
+                        width: 28px;
+                        height: 28px;
+                        clicked => { root.remove(); }
+                    }
+                }
+            }
+        }
+    }
 }
 
+/// A to-do on a card: ring, whole title, then "status · when · list · who" under it.
 export component TodoRow inherits Rectangle {
     in property <Todo> todo;
     in property <bool> divider: true;
+    in property <bool> actions: true;
     callback toggled;
     callback clicked;
-    min-height: 44px;
-    if root.divider: Rectangle {
-        y: 0;
-        height: 1px;
-        background: Theme.line;
-    }
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 12px;
-        alignment: start;
-        VerticalLayout {
-            alignment: center;
-            CheckSquare {
-                checked: root.todo.done;
-                toggled => { root.toggled(); }
-            }
+    callback move(length, length);
+    callback remove;
+    min-height: 40px;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        Rectangle { background: ta.has-hover ? Theme.hover : transparent; }
+        if root.divider: Rectangle {
+            x: 42px;
+            y: 0;
+            width: parent.width - 42px - 12px;
+            height: 1px;
+            background: Theme.line;
         }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text {
-                text: root.todo.title;
-                font-size: 14px;
-                color: Theme.text;
-                overflow: elide;
-                opacity: root.todo.done ? 0.5 : 1;
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.clicked(); }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 12px;
+            VerticalLayout {
+                padding-top: 11px;
+                alignment: start;
+                CheckRing {
+                    checked: root.todo.done;
+                    ring: root.todo.ring;
+                    tint: root.todo.tint;
+                    label: root.todo.title;
+                    toggled => { root.toggled(); }
                 }
             }
-            if root.todo.sub != "": Text {
-                text: root.todo.sub;
-                font-size: 12px;
-                color: Theme.sub;
-                overflow: elide;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 1px;
+                TitleText {
+                    text: root.todo.title;
+                    sparkle: root.todo.sparkle;
+                    done: root.todo.done;
+                }
+                if root.todo.meta.status != "" || root.todo.meta.text != "" || root.todo.meta.who != "": MetaLine {
+                    meta: root.todo.meta;
+                }
+                if root.todo.sub != "": Text {
+                    text: root.todo.sub;
+                    font-size: Theme.f-caption;
+                    color: Theme.sub;
+                    wrap: word-wrap;
+                }
+            }
+            if root.actions && ta.has-hover && !root.todo.done: VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 4px;
+                    FButton {
+                        text: "Move";
+                        height: 28px;
+                        clicked => { root.move(self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                    if root.todo.own: FButton {
+                        kind: "subtle";
+                        glyph: Glyph.delete;
+                        width: 28px;
+                        height: 28px;
+                        clicked => { root.remove(); }
+                    }
+                }
             }
         }
     }
@@ -478,7 +871,7 @@ export component KeyCap inherits Rectangle {
         padding-right: 8px;
         Text {
             text: root.text;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 600;
             color: Theme.text;
             vertical-alignment: center;

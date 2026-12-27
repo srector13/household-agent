@@ -192,11 +192,24 @@ impl Api {
         self.post(&format!("/api/items/{}/reschedule", seg(item_id)), json!({"due": null, "due_time": null, "start": start}))
             .await
     }
-    pub async fn apple_move(&self, apple_id: &str, due: &str, due_time: Option<&str>) -> Result<ActionReply> {
+    /// `due` None takes the date off.
+    pub async fn apple_move(&self, apple_id: &str, due: Option<&str>, due_time: Option<&str>) -> Result<ActionReply> {
         self.post(&format!("/api/v1/apple/{}/move", seg(apple_id)), json!({"due": due, "due_time": due_time})).await
     }
     pub async fn delete(&self, item_id: &str) -> Result<ActionReply> {
         self.post(&format!("/api/items/{}/delete", seg(item_id)), json!({})).await
+    }
+    /// Undo a delete.
+    pub async fn restore(&self, item_id: &str) -> Result<ActionReply> {
+        self.post(&format!("/api/items/{}/restore", seg(item_id)), json!({})).await
+    }
+    /// Where a to-do can go: Later today, This evening, Tomorrow, … (brain ≥ 0.32).
+    pub async fn move_options(&self, due_time: Option<&str>) -> Result<MoveOptions> {
+        self.get(&format!("/api/v1/move-options{}", query(&[("due_time", due_time)]))).await
+    }
+    /// A picture the brain serves ("/avatars/…"), as raw bytes.
+    pub async fn picture(&self, path: &str) -> Result<Vec<u8>> {
+        self.call(Method::GET, path, None).await
     }
     pub async fn breakdown(&self, item_id: &str) -> Result<()> {
         let _: Breakdown = self.breakdown_steps(item_id).await?;
@@ -275,6 +288,24 @@ impl Api {
         self.send(Method::POST, "/api/v1/people/attention", body).await
     }
 
+    /// Pin to the top of People (eight at most) or unpin.
+    pub async fn set_pinned(&self, key: &str, pinned: bool) -> Result<()> {
+        let _: Value = self.send(Method::PUT, &format!("/api/v1/people/{}/pin", seg(key)), json!({"pinned": pinned})).await?;
+        Ok(())
+    }
+    /// Renaming to someone who's already there merges the two.
+    pub async fn rename_person(&self, key: &str, name: &str) -> Result<Value> {
+        self.send(Method::POST, &format!("/api/v1/people/{}/rename", seg(key)), json!({"to": name})).await
+    }
+    /// Relationship, facts, gift_likes, dates …: only the fields in `fields` change.
+    pub async fn set_profile(&self, key: &str, fields: Value) -> Result<()> {
+        let _: Value = self.send(Method::PUT, &format!("/api/v1/people/{}/profile", seg(key)), fields).await?;
+        Ok(())
+    }
+    pub async fn older_history(&self, key: &str, before: &str) -> Result<OlderHistory> {
+        self.get(&format!("/api/v1/people/{}/timeline{}", seg(key), query(&[("before", Some(before)), ("limit", Some("40"))]))).await
+    }
+
     // ---- Lists v2 (brain 0.24) ---------------------------------------------------------------
     pub fn smart_list_path(key: &str) -> String {
         format!("/api/v1/lists/smart/{}", seg(key))
@@ -287,6 +318,15 @@ impl Api {
     }
     pub async fn set_list_hidden(&self, name: &str, hidden: bool) -> Result<()> {
         let _: Value = self.send(Method::PUT, &Self::my_list_path(name), json!({"hidden": hidden})).await?;
+        Ok(())
+    }
+    /// Your choice for this list; it beats the guess from its name.
+    pub async fn set_list_shopping(&self, name: &str, shopping: bool) -> Result<()> {
+        let _: Value = self.send(Method::PUT, &Self::my_list_path(name), json!({"shopping": shopping})).await?;
+        Ok(())
+    }
+    pub async fn set_list_order(&self, names: &[String]) -> Result<()> {
+        let _: Value = self.send(Method::PUT, "/api/v1/lists/order", json!({"names": names})).await?;
         Ok(())
     }
     /// Add to one of your lists; `merged()` on the reply = it was already there and nothing was added.
