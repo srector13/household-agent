@@ -7,7 +7,7 @@
     "from_me": false,
     "text": "call the plumber at 3 today, and send me the photos",
     "subject": null,
-    "received_at": "2026-12-26T13:07:43.993897-06:00",
+    "received_at": "2026-12-27T17:11:36.663138-06:00",
     "status": "done",
     "status_label": "Done",
     "reason": null,
@@ -40,70 +40,70 @@
       "label": "Received",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-12-26T19:07:43.995+00:00"
+      "at": "2026-12-27T23:11:36.664+00:00"
     },
     {
       "step": "allowlist",
       "label": "Allowlist",
       "summary": "Wife",
       "duration_ms": null,
-      "at": "2026-12-26T19:07:43.996+00:00"
+      "at": "2026-12-27T23:11:36.664+00:00"
     },
     {
       "step": "gate",
       "label": "Gate",
       "summary": "passed",
       "duration_ms": null,
-      "at": "2026-12-26T19:07:43.996+00:00"
+      "at": "2026-12-27T23:11:36.665+00:00"
     },
     {
       "step": "extract",
       "label": "LLM extraction",
       "summary": "2 actions · 95%",
       "duration_ms": 0,
-      "at": "2026-12-26T19:07:43.998+00:00"
+      "at": "2026-12-27T23:11:36.666+00:00"
     },
     {
       "step": "plan",
       "label": "Planner",
       "summary": "2 commands",
       "duration_ms": null,
-      "at": "2026-12-26T19:07:43.999+00:00"
+      "at": "2026-12-27T23:11:36.667+00:00"
     },
     {
       "step": "queue",
       "label": "Queued for Mac",
       "summary": null,
       "duration_ms": null,
-      "at": "2026-12-26T19:07:44.001+00:00"
+      "at": "2026-12-27T23:11:36.669+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-12-26T19:07:44.011+00:00"
+      "at": "2026-12-27T23:11:36.677+00:00"
     },
     {
       "step": "command_sent",
       "label": "Sent to Mac",
       "summary": "create reminder",
       "duration_ms": null,
-      "at": "2026-12-26T19:07:44.012+00:00"
+      "at": "2026-12-27T23:11:36.677+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-12-26T19:07:44.015+00:00"
+      "at": "2026-12-27T23:11:36.680+00:00"
     },
     {
       "step": "command_result",
       "label": "Mac result",
       "summary": "create reminder · done",
       "duration_ms": null,
-      "at": "2026-12-26T19:07:44.018+00:00"
+      "at": "2026-12-27T23:11:36.682+00:00"
     }
   ],
   "read_by": {
@@ -112,7 +112,7 @@
   },
   "commands": [
     {
-      "command_id": "cmd_001a2b3c07400b890b306105f",
+      "command_id": "cmd_001a2b9c616dcf4a972e10bd4",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -120,10 +120,10 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a2b3c073ffed3b1bc0"
+      "item_id": "itm_001a2b9c616dc95055fe0"
     },
     {
-      "command_id": "cmd_001a2b3c074017337d5fa0a0c",
+      "command_id": "cmd_001a2b9c616dd207ab756225f",
       "op": "create_reminder",
       "status": "done",
       "purpose": "create",
@@ -131,12 +131,12 @@
       "error": null,
       "undo": false,
       "generation": 0,
-      "item_id": "itm_001a2b3c074000039e87a"
+      "item_id": "itm_001a2b9c616dcb600014f"
     }
   ],
   "items": [
     {
-      "id": "itm_001a2b3c073ffed3b1bc0",
+      "id": "itm_001a2b9c616dc95055fe0",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -144,7 +144,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "active",
-      "due": "2026-12-26",
+      "due": "2026-12-27",
       "due_time": "15:00",
       "start": null,
       "end": null,
@@ -160,19 +160,19 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Sat Dec 26\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
+      "notes": "👤 Wife · Sun Dec 27\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
       "my_notes": null,
       "short_title": null,
       "tiny_title": "Call plumber",
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-26T19:07:43.999+00:00",
-      "updated_at": "2026-12-26T19:07:44.015+00:00",
+      "created_at": "2026-12-27T23:11:36.668+00:00",
+      "updated_at": "2026-12-27T23:11:36.680+00:00",
       "completed_at": null
     },
     {
-      "id": "itm_001a2b3c074000039e87a",
+      "id": "itm_001a2b9c616dcb600014f",
       "title": "Send Wife the photos",
       "kind": "reminder",
       "category": "todo",
@@ -180,7 +180,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "active",
-      "due": "2026-12-27",
+      "due": "2026-12-28",
       "due_time": null,
       "start": null,
       "end": null,
@@ -196,15 +196,15 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Sat Dec 26\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
+      "notes": "👤 Wife · Sun Dec 27\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
       "my_notes": null,
       "short_title": null,
       "tiny_title": "Wife photos",
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-26T19:07:44.000+00:00",
-      "updated_at": "2026-12-26T19:07:44.019+00:00",
+      "created_at": "2026-12-27T23:11:36.668+00:00",
+      "updated_at": "2026-12-27T23:11:36.683+00:00",
       "completed_at": null
     }
   ],
@@ -212,6 +212,6 @@
   "reasons": [],
   "reasoning": "test",
   "prompt_version": "extract-v8",
-  "extraction": "{\n  \"actionable\": true,\n  \"actions\": [\n    {\n      \"type\": \"create_reminder\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Call the plumber\",\n      \"list\": null,\n      \"due_date\": \"2026-12-26\",\n      \"due_time\": \"15:00\",\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"Call the plumber\"\n    },\n    {\n      \"type\": \"track_promise\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Send Wife the photos\",\n      \"list\": null,\n      \"due_date\": \"2026-12-27\",\n      \"due_time\": null,\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"x\"\n    }\n  ],\n  \"confidence\": 0.95,\n  \"reasoning_brief\": \"test\"\n}",
+  "extraction": "{\n  \"actionable\": true,\n  \"actions\": [\n    {\n      \"type\": \"create_reminder\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Call the plumber\",\n      \"list\": null,\n      \"due_date\": \"2026-12-27\",\n      \"due_time\": \"15:00\",\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"Call the plumber\"\n    },\n    {\n      \"type\": \"track_promise\",\n      \"ref\": null,\n      \"collection\": null,\n      \"person\": null,\n      \"title\": \"Send Wife the photos\",\n      \"list\": null,\n      \"due_date\": \"2026-12-28\",\n      \"due_time\": null,\n      \"start\": null,\n      \"end\": null,\n      \"all_day\": false,\n      \"location\": null,\n      \"calendar\": null,\n      \"url\": null,\n      \"notes\": null,\n      \"summary\": null,\n      \"first_step\": null,\n      \"steps\": [],\n      \"source_quote\": \"x\"\n    }\n  ],\n  \"confidence\": 0.95,\n  \"reasoning_brief\": \"test\"\n}",
   "last_error": null
 }

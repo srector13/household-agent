@@ -189,8 +189,6 @@ private struct TimelineScroll: View {
                         .padding(.top, 12)
                         .padding(.trailing, 16)
                 }
-
-                Color.clear.frame(height: 110)   // room to scroll the last thing above the floating +
             }
             .frame(maxWidth: twoColumns ? .infinity : 760)
             .frame(maxWidth: .infinity)

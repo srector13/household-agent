@@ -66,11 +66,12 @@ struct AvatarView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Circle().fill(LinearGradient(colors: [Color(white: 0.72), Color(white: 0.56)], startPoint: .top, endPoint: .bottom))
+                // One flat disc behind everybody's initials, dark enough for the white letters.
+                Circle().fill(Tone.monogram)
                 if let symbol {
                     Image(systemName: symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(.white)
                 } else {
-                    Text(Self.initials(name)).font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
+                    Text(Self.initials(name)).font(.system(size: size * 0.4, weight: .semibold))
                         .foregroundStyle(.white)
                 }
             }
@@ -105,15 +106,20 @@ actor ImageCache {
 
 // MARK: - Toast
 
+/// The shared toast, on glass. It is placed twice: errors at the top of the screen, everything else
+/// at the bottom, and each place shows only its own kind.
 struct ToastView: View {
     @Environment(AppModel.self) private var app
+    var errors = false
 
     var body: some View {
-        if let t = app.toast {
+        if let t = app.toast, t.isError == errors {
             HStack(spacing: 10) {
                 Image(systemName: t.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(t.isError ? .red : .green)
-                Text(t.message).font(.subheadline.weight(.medium)).lineLimit(3)
+                Text(t.message).font(.subheadline.weight(.medium))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let undo = t.undo {
                     Button("Undo") {
                         app.toast = nil
@@ -125,8 +131,8 @@ struct ToastView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             .glassEffect(.regular, in: .capsule)
             .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .transition(.move(edge: .top).combined(with: .opacity))
+            .padding(.top, errors ? 6 : 0)
+            .transition(.move(edge: errors ? .top : .bottom).combined(with: .opacity))
             .onTapGesture { withAnimation { app.toast = nil } }
             .id(t.id)
             .accessibilityIdentifier("toast")
@@ -304,14 +310,9 @@ struct Loader<T, Content: View>: View {
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if let since = offlineSince { OfflineBar(since: since) { Task { await reload() } } }
                     }
-            } else if let error {
-                ContentUnavailableView {
-                    Label("Couldn't load", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error)
-                } actions: {
-                    Button("Try Again") { Task { await reload() } }.buttonStyle(.borderedProminent)
-                }
+            } else if error != nil {
+                // The same words on every tab; the system's own error text is never shown.
+                StateBlock.unreachable { Task { await reload() } }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -375,38 +376,19 @@ enum OfflineStore {
     }
 }
 
+/// The offline row for a page that cannot put it in its own scroll content: the same row, held above
+/// the page on the page's colour. A page that can uses `OfflineRow` as its first row instead.
 struct OfflineBar: View {
     let since: Date
     var retry: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.slash")
-            Text("Offline · showing \(since.formatted(.relative(presentation: .named)))")
-            Spacer()
-            Button("Retry", action: retry).font(.footnote.weight(.semibold))
-        }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(.bar)
-        .accessibilityElement(children: .combine)
+        OfflineRow(since: since, retry: retry)
+            .padding(.horizontal, Space.l)
+            .background(Tone.page)
     }
 }
 
-
-// MARK: - Shapes
-
-/// One set of corner sizes, so every card, block and chip matches — and sits well beside the system's own
-/// rounded sections and Liquid Glass bars.
-enum Radius {
-    /// Cards on a grouped background (the same roundness as an inset-grouped list section).
-    static let card: CGFloat = 24
-    /// Blocks inside a card or row: timeline events, text boxes.
-    static let inner: CGFloat = 14
-    /// Small tags, stamps and tiles.
-    static let chip: CGFloat = 10
-}
 
 // MARK: - Small pieces
 
@@ -419,19 +401,6 @@ struct Pill: View {
             .padding(.horizontal, 8).padding(.vertical, 3)
             .foregroundStyle(color)
             .background(color.opacity(0.14), in: .capsule)
-    }
-}
-
-struct IconTile: View {
-    var symbol: String
-    var color: Color
-    var size: CGFloat = 30
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(color.gradient, in: .rect(cornerRadius: size * 0.28))
     }
 }
 

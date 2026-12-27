@@ -76,6 +76,13 @@ def _dedupe(xs: list[str], cap: int = CAP) -> list[str]:
     return out[:cap]
 
 
+def same_fact(a: str, b: str) -> bool:
+    """"Ring size 6." and "ring size 6" are one fact."""
+    def norm(x: str) -> str:
+        return re.sub(r"[^\w]+", " ", x.lower()).strip()
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
 def split_alias(alias: str) -> tuple[str, str | None]:
     """'my brother (by Sarah)' → ('my brother', 'Sarah')."""
     m = re.fullmatch(r"\s*(.+?)\s*\(by ([^)]+)\)\s*", alias or "")
@@ -130,6 +137,12 @@ class Profiles:
 
     def is_empty(self, p: dict | None) -> bool:
         return not p or not any(p.get(k) for k in FIELDS)
+
+    def notes(self, label: str) -> list[str]:
+        """What you saved under Things to Remember for them; a learned fact that repeats one is not written."""
+        return [r["title"].split(" · ")[0] for r in self.db.all(
+            """SELECT title FROM items WHERE person=? AND collection='about_person'
+               AND status IN ('planned','active')""", (label,))]
 
     # ---- your edits (pinned) -------------------------------------------------------------------
     def set_fields(self, label: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -343,12 +356,15 @@ class Profiles:
                         "text": f"About {label}: {summ}"})
         words = {"also_called": "{label} is also called “{x}”", "gift_likes": "{label} likes {x}",
                  "facts": "About {label}: {x}", "dates": "{label}: {x}"}
+        notes = self.notes(label)
         for k in LISTS:
             if pinned.get(k):
                 continue
             have = {split_alias(y)[0].lower() if k == "also_called" else y.lower() for y in old.get(k, [])}
             for x in _dedupe([str(v) for v in (new.get(k) or [])]):
                 key = split_alias(x)[0].lower() if k == "also_called" else x.lower()
+                if k == "facts" and any(same_fact(x, n) for n in notes):
+                    continue
                 if key and key not in have and key != label.lower():
                     out.append({"kind": "person", "person": who, "field": k, "value": x,
                                 "text": words[k].format(label=label, x=x)})
@@ -362,6 +378,8 @@ class Profiles:
             label = hit["label"] if hit else label
         prof = self.get(label) or _empty()
         k, v = p.get("field"), p.get("value")
+        if k == "facts" and any(same_fact(str(v), n) for n in self.notes(label)):
+            return prof
         if k in LISTS:
             prof[k] = _dedupe([*prof.get(k, []), str(v)])
         elif k in ("relationship", "summary"):

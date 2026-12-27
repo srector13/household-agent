@@ -110,6 +110,11 @@ final class AppModel {
         withAnimation(.snappy(duration: 0.3)) { barCollapsed = on }
     }
 
+    /// Goes up each time the tab in front is tapped again at its first screen: that screen scrolls to its top.
+    private(set) var barTopTaps = 0
+
+    func barAskedForTop() { barTopTaps += 1 }
+
     // feedback
     var toast: Toast?
     /// Bumped after anything changes; screens reload when it moves.

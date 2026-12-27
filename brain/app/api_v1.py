@@ -104,10 +104,13 @@ class AisleBody(BaseModel):
     aisle: str
 
 
+CHECKIN_VERB = {"call": "Call", "text": "Text", "reply": "Reply to"}
+
+
 class CheckinBody(BaseModel):
     due: str | None = None          # YYYY-MM-DD (default today)
     due_time: str | None = None     # HH:MM (default: none)
-    how: str = "call"               # call | text
+    how: str = "call"               # call | text | reply
 
 
 class NudgeBody(BaseModel):
@@ -144,7 +147,7 @@ class AppleDone(BaseModel):
 
 
 class AppleMove(BaseModel):
-    due: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    due: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")   # None = no date
     due_time: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
 
 
@@ -165,6 +168,52 @@ STEP_LABEL = {
     "extract_error": "LLM error", "plan": "Planner", "queue": "Queued for Mac", "command_sent": "Sent to Mac",
     "command_result": "Mac result", "review": "Review", "aliases": "Known names", "undo": "Undo", "retry": "Retry", "edit": "Edited",
 }
+
+
+_PROPOSAL_NOUN = {"create_reminder": "a to-do", "create_event": "an event"}
+
+
+def _unsure(proposals: list[dict[str, Any]]) -> str:
+    """"confidence 0.55 < 0.75", said plainly for what is being proposed."""
+    nouns = set()
+    for p in proposals:
+        if p.get("collection_key") == "gift_ideas":
+            nouns.add("a gift idea")
+        elif p.get("collection_key"):
+            nouns.add("something to save")
+        else:
+            nouns.add(_PROPOSAL_NOUN.get(p.get("op") or "", ""))
+    noun = nouns.pop() if len(nouns) == 1 else ""
+    return f"Not sure this is {noun}" if noun else "Not sure about this one"
+
+
+_REASON_WORDS = (("check who this gift is for", "Check who this gift is for"),
+                 ("is in the past", "The date is in the past"),
+                 ("actions in one message", "A lot in one message"),
+                 ("invalid date/time", "Couldn’t read the date"),
+                 ("invalid start/end", "Couldn’t read the time"),
+                 ("event has no start", "No start time"),
+                 ("unknown or disabled collection", "Not sure where to save this"),
+                 ("refers to an item I can't find", "Can’t find what this changes"))
+
+
+def reasons_text(reasons: list[str], proposals: list[dict[str, Any]]) -> str | None:
+    """Why a message is waiting for review, in plain words for every client ("Not sure this is a to-do").
+
+    The planner's own wording ("confidence 0.55 < 0.75", "Kindle: check who this gift is for") stays in
+    `reasons` for the Activity trace; this is what a card shows. None when there is nothing to say."""
+    out: list[str] = []
+    for r in reasons:
+        r = (r or "").strip()
+        if not r:
+            continue
+        if r.startswith("confidence "):
+            said = _unsure(proposals)
+        else:
+            said = next((words for mark, words in _REASON_WORDS if mark in r), r[:1].upper() + r[1:])
+        if said not in out:
+            out.append(said)
+    return " · ".join(out) or None
 
 
 def _iso(v: Any) -> str | None:
@@ -191,12 +240,13 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         return mail.check_account(acct)
     items = pipeline.items
     timeline_builder = Timeline(cfg, db, items, external, people, shorts, weather)
-    from .social import GROUPS, Social
+    from .social import GROUPS, Social, _ts
     social = Social(cfg, db, people, items, profiles, external)
+    social.shorts = shorts         # short titles on Needs Attention rows
     daily.social = social          # birthday heads-ups in the morning
     daily.shorts = shorts          # short titles so the morning notification fits more on the Lock Screen
     timeline_builder.social = social   # keep-in-touch cards in Plan my day
-    from .lists import STATUSES, Lists
+    from .lists import NO_STATUS, STATUSES, Lists
     lists = Lists(cfg, db, items, external, people, timeline_builder, getattr(pipeline, "llm", None))
     if state is not None:
         state.lists, state.social = lists, social
@@ -246,6 +296,19 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                            "detail": _describe_log(h["detail"])} for h in items.history(it["item_id"])]
         return out
 
+    def apple_done_dto(r: dict[str, Any]) -> dict[str, Any]:
+        """One of your own reminders that was ticked in the app, in an item's shape for Completed.
+        `apple_id` says it is not one of Second Brain's: un-tick it with POST /apple/{id}/done."""
+        short, tiny = shorts.forms(r.get("title") or "") if shorts else (None, None)
+        return {"id": f"apple:{r['apple_id']}", "apple_id": r["apple_id"], "title": r.get("title") or "",
+                "kind": "reminder", "category": "todo", "collection": None, "collection_label": None, "person": None,
+                "status": "completed", "due": r.get("due"), "due_time": r.get("due_time"), "start": None, "end": None,
+                "all_day": False, "location": None, "list": r.get("list"), "section": None, "tags": [], "url": None,
+                "first_step": None, "steps": [], "steps_done": [], "repeat": None, "notes": None, "my_notes": None,
+                "short_title": short, "tiny_title": tiny, "short_title_mine": False, "outdoor": None,
+                "origin_event_id": None, "created_at": None, "updated_at": r.get("at"), "completed_at": r.get("at"),
+                "origin": None, "log": []}
+
     def _describe_log(detail: Any) -> str | None:
         if not detail:
             return None
@@ -282,6 +345,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 "late": bool(u.get("late"))}
 
     def person_dto(p: dict[str, Any]) -> dict[str, Any]:
+        if "group_key" not in p and p.get("key") != "me":   # straight from the roster (after a rename, a new photo)
+            p = social.annotate([p], datetime.now(cfg.tz))[0]
         return {"key": p["key"], "label": p["label"], "handle": p.get("handle"), "group": bool(p.get("group")),
                 "photo": p.get("photo"), "contact_name": p.get("contact_name"), "mentioned": bool(p.get("mentioned")),
                 "last": p.get("last"), "promises": p.get("promises", 0), "waiting": p.get("waiting", 0),
@@ -289,7 +354,12 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                 # People v2 (0.24)
                 "relationship": p.get("relationship"), "section": p.get("group_key"),
                 "last_talked": p.get("last_talked"), "cadence_days": p.get("cadence_days"),
-                "next_date": p.get("next_date")}
+                "next_date": p.get("next_date"),
+                # People v3 (0.32)
+                "pinned": bool(p.get("pinned")), "pin_order": p.get("pin_order"),
+                "between_you": p.get("between_you", 0), "relationship_short": p.get("relationship_short"),
+                "section_label": p.get("section_label"), "can_message": bool(p.get("can_message")),
+                "can_call": bool(p.get("can_call"))}
 
     def proposals(e: dict[str, Any]) -> list[dict[str, Any]]:
         out = []
@@ -304,7 +374,9 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
                         "collection": collection_label(meta.get("collection")),
                         "collection_key": meta.get("collection"),
                         "person": meta.get("person") or (items.get(c["item_id"]) or {}).get("person"),
-                        "summary": meta.get("summary")})
+                        "summary": meta.get("summary"), "short_title": None, "tiny_title": None})
+        if shorts is not None:
+            shorts.annotate(out)
         return out
 
     def review_reasons(e: dict[str, Any]) -> list[str]:
@@ -312,6 +384,10 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             if t["step"] == "plan" and t["data"]:
                 return list(t["data"].get("review_reasons") or [])
         return [e["reason"]] if e.get("reason") else []
+
+    def review_entry(e: dict[str, Any]) -> dict[str, Any]:
+        props, why = proposals(e), review_reasons(e)
+        return {"event": event_dto(e), "proposals": props, "reasons": why, "reasons_text": reasons_text(why, props)}
 
     # ---- endpoints ------------------------------------------------------------------------------
     @r.get("/info")
@@ -405,7 +481,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     async def people_list():
         """Everyone, annotated (relationship, section, last talked, next date), plus who needs attention."""
         now = datetime.now(cfg.tz)
-        ppl = social.annotate(people.roster(), now)
+        ppl = social.annotate(people.roster(), now, seed=True)
         return {"people": [person_dto(p) for p in ppl], "attention": social.attention(ppl, now),
                 "sections": [{"key": k, "title": t} for k, t in GROUPS]}
 
@@ -423,17 +499,45 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         d = people.detail(p, items)
         now = datetime.now(cfg.tz)
         p = social.annotate([p], now)[0]
-        extra = {"owes_reply": social.owes_reply(p, now), "coming_up": social.coming_up(p, now),
-                 "dates": social.dated(p, datetime.now(cfg.tz).date()), "timeline": social.timeline(p),
+        moments, more = social.timeline_page(p)
+        calls = [c for c in social.callbacks() if c["person"] == p["label"]]
+        called = {c["item_id"] for c in calls}
+        # every other open to-do: dated ones first, soonest first; then the undated, newest first
+        rest = [i for i in d["todos"] if i["kind"] != "event" and i["item_id"] not in called]
+        rest.sort(key=lambda i: (0, i["state"].get("due"), i["state"].get("due_time") or "") if i["state"].get("due")
+                  else (1, "", ""))
+        extra = {"owes_reply": p["owes_reply"], "coming_up": social.coming_up(p, now),
+                 "dates": social.dated(p, datetime.now(cfg.tz).date()), "timeline": moments, "timeline_more": more,
                  "gifts_given": [{"item_id": g["item_id"], "title": g["title"].split(" · ")[0], "at": g["completed_at"]}
-                                 for g in social.gifts_given(p["label"])]}
-        return {"person": person_dto(p), "profile": profile_dto(p["label"]), **extra,
-                **{k: [item_dto(i) for i in d[k]] for k in ("promises", "waiting", "todos", "gifts", "facts", "other", "done")},
+                                 for g in social.gifts_given(p["label"])],
+                 "callbacks": [{"item": item_dto(items.get(c["item_id"])), "at": c["at"], "handle": c["handle"],
+                                "can_call": c["can_call"]} for c in calls],
+                 "open_todos": [item_dto(i) for i in rest]}
+        d["gifts"] = [item_dto(i, with_origin=True) for i in d["gifts"]]   # "Sarah said · Today"
+        return {"person": person_dto(p), "profile": profile_dto(p["label"]), **extra, "gifts": d["gifts"],
+                **{k: [item_dto(i) for i in d[k]] for k in ("promises", "waiting", "todos", "facts", "other", "done")},
                 "messages": [{"event_id": x["event_id"], "text": x["text"], "from_me": bool(x["is_from_me"]),
                               "at": x["received_at"], "status": x["status"]} for x in reversed(d["messages"])]}
 
+    @r.get("/people/{key}/timeline")
+    async def person_timeline(key: str, before: str | None = None, limit: int = 20):
+        """Older history ("Show Earlier"): the moments before `before`, a moment's `at`."""
+        p = people.find(key)
+        if not p:
+            raise HTTPException(404, "unknown person")
+        if before:
+            before = before.replace(" ", "+")   # a "+00:00" offset that was not escaped in the query
+            try:
+                datetime.fromisoformat(before)
+            except ValueError:
+                raise HTTPException(400, "before must be a timestamp") from None
+        moments, more = social.timeline_page(p, max(1, min(limit, 100)), before)
+        return {"timeline": moments, "more": more}
+
     @r.get("/items")
-    async def items_list(tab: str = "todos"):
+    async def items_list(tab: str = "todos", apple: bool = False):
+        """`apple=1` (history only) adds your own reminders ticked in the app, and puts the newest first.
+        Asked for, because those rows are not items: an older client would try to open them as one."""
         counts = {
             "todos": len(items.listing(statuses=("proposed", "planned", "active"), collection=None)),
             "collections": len(items.listing(statuses=("planned", "active"), collection=True)),
@@ -451,6 +555,9 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         elif tab == "history":
             rows = [item_dto(i, with_log=True, with_origin=True) for i in items.listing(
                 statuses=("completed", "cancelled", "undone", "rejected", "failed", "deleted"), limit=200)]
+            if apple:
+                rows += [apple_done_dto(x) for x in external.done_records()]
+                rows.sort(key=lambda i: _ts(i.get("completed_at") or i.get("updated_at")), reverse=True)
         else:
             tab = "todos"
             rows = [item_dto(i, with_log=True, with_origin=True)
@@ -460,10 +567,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
 
     @r.get("/review")
     async def review():
-        out = []
-        for e in db.recent_events(limit=200, status=m.NEEDS_REVIEW):
-            out.append({"event": event_dto(e), "proposals": proposals(e), "reasons": review_reasons(e)})
-        return {"items": out}
+        return {"items": [review_entry(e) for e in db.recent_events(limit=200, status=m.NEEDS_REVIEW)]}
 
     @r.get("/activity")
     async def activity(q: str | None = None, status: str | None = None, source: str | None = None, limit: int = 150):
@@ -557,10 +661,23 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             raise HTTPException(400, "day must be YYYY-MM-DD") from None
         out = timeline_builder.build(d, datetime.now(cfg.tz), today)
         first = db.recent_events(limit=200, status=m.NEEDS_REVIEW)
-        out["banner"] = ({"count": len(first), "entry": {"event": event_dto(first[0]), "proposals": proposals(first[0]),
-                                                          "reasons": review_reasons(first[0])}}
-                         if first else None)
+        out["banner"] = {"count": len(first), "entry": review_entry(first[0])} if first else None
         return _plain(out)
+
+    @r.get("/move-options")
+    async def move_options(apple_id: str | None = None, due_time: str | None = None):
+        """The Move presets with no item: for your own reminders, which have no snooze-options of their own.
+
+        The same rule as /api/items/{id}/snooze-options. Tomorrow and Next week keep the to-do's own time
+        when it has one: pass `apple_id` (looked up in the Mac's snapshot) or `due_time` ("HH:MM")."""
+        own = due_time or ((external.reminder(apple_id) or {}).get("due_time") if apple_id else None)
+        try:
+            opts = quick.snooze_options(item={"state": {"due_time": own}} if own else None)
+        except ValueError:
+            if due_time:
+                raise HTTPException(400, "due_time must be HH:MM") from None
+            own, opts = None, quick.snooze_options()
+        return {"now": datetime.now(cfg.tz).isoformat(), "due_time": own, "options": opts}
 
     @r.get("/widget")
     async def widget():
@@ -645,12 +762,15 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
 
     @r.post("/people/{key}/rename")
     async def person_rename(key: str, body: RenameBody):
+        was = people.find(key)
         try:
             p = editor.rename_person(key, body.to)
         except EditError as e:
             raise HTTPException(404 if "unknown" in str(e) else 400, str(e)) from None
         except SettingsError as e:
             raise HTTPException(400, str(e)) from None
+        if was:
+            social.rename_pin(was["label"], p["label"])
         if wake:
             await wake()
         if bus:
@@ -1060,17 +1180,20 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
     @r.post("/apple/{apple_id:path}/move")
     async def apple_move(apple_id: str, body: AppleMove):
         try:
-            d = date.fromisoformat(body.due)
+            d = date.fromisoformat(body.due) if body.due else None
             hh, mm = (int(x) for x in body.due_time.split(":")) if body.due_time else (None, None)
             t = time(hh, mm) if body.due_time else None
         except ValueError:
             raise HTTPException(400, "bad date or time") from None
+        if d is None and t is not None:
+            d = daily.today()   # a time with no day means today, as for Second Brain's own
         due_time = t.strftime("%H:%M") if t else None
-        alert = datetime.combine(d, t or time.fromisoformat(cfg.rules.default_alert_time), cfg.tz).isoformat()
-        await _queue_apple(apple_id, {"due": d.isoformat(), "due_time": due_time, "alert": alert}, "update",
-                           "moved in the app")
-        external.patch_reminder(apple_id, due=d.isoformat(), due_time=due_time)
-        label = d.strftime("%a %b %-d") + (f", {t.strftime('%-I:%M %p')}" if t else "")
+        alert = (datetime.combine(d, t or time.fromisoformat(cfg.rules.default_alert_time), cfg.tz).isoformat()
+                 if d else None)
+        due = d.isoformat() if d else None
+        await _queue_apple(apple_id, {"due": due, "due_time": due_time, "alert": alert}, "update", "moved in the app")
+        external.patch_reminder(apple_id, due=due, due_time=due_time)
+        label = (d.strftime("%a %b %-d") + (f", {t.strftime('%-I:%M %p')}" if t else "")) if d else "No date"
         return {"ok": True, "status": "moved", "label": label}
 
     # ---- people from Contacts --------------------------------------------------------------------
@@ -1151,7 +1274,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             rows = db.all("""SELECT title, state FROM items WHERE collection=? AND status IN ('planned','active')
                              ORDER BY created_at DESC""", (c.key,))
             out.append({"key": c.key, "label": c.label, "count": len(rows),
-                        "preview": [r["title"].split(" · ")[0] for r in rows[:3]]})
+                        "preview": [r["title"].split(" · ")[0] for r in rows[:3]],
+                        "tracks_status": c.key not in NO_STATUS})
         return out
 
     @r.get("/lists")
@@ -1159,6 +1283,30 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         """Smart lists, your Reminders lists and your saved things, for the Lists home."""
         today = datetime.now(cfg.tz).date()
         return lists.overview(today, saved_overview())
+
+    @r.get("/lists/all")
+    async def lists_all():
+        """Everything open in one payload, which each client keeps and searches on the device: every open
+        to-do (Second Brain's and your own reminders), every saved thing, Second Brain's events, and what
+        is waiting for review."""
+        today = datetime.now(cfg.tz).date()
+        return _plain({
+            "entries": lists.everything(today), "saved": lists.all_saved(),
+            "events": [item_dto(i, with_origin=True)
+                       for i in items.listing(statuses=("planned", "active"), collection=None) if i["kind"] == "event"],
+            "review": [item_dto(i, with_origin=True) for i in items.listing(statuses=("proposed",))]})
+
+    @r.put("/lists/order")
+    async def lists_order(body: dict = Body(...)):
+        """The order of your lists on the Lists home. Shopping lists stay first as a group; a list that
+        is not named comes after the ones that are, A–Z."""
+        names = body.get("names")
+        if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
+            raise HTTPException(400, "names must be a list of list names")
+        names = lists.set_order(names)
+        if bus:
+            bus.publish({"type": "items"})
+        return {"ok": True, "names": names}
 
     @r.get("/lists/smart/{key}")
     async def lists_smart(key: str):
@@ -1179,10 +1327,21 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
 
     @r.put("/lists/mine/{name}")
     async def lists_hide(name: str, body: dict = Body(...)):
-        if not isinstance(body.get("hidden"), bool):
+        """`hidden`: hide or show a list. `shopping`: true / false is your choice for this list and beats
+        the guess from its name; null goes back to the guess. Either or both."""
+        if "shopping" not in body and not isinstance(body.get("hidden"), bool):
             raise HTTPException(400, "hidden must be true or false")
-        lists.set_hidden(name, body["hidden"])
-        return {"ok": True, "hidden": body["hidden"]}
+        if "hidden" in body and not isinstance(body["hidden"], bool):
+            raise HTTPException(400, "hidden must be true or false")
+        if body.get("shopping") is not None and not isinstance(body["shopping"], bool):
+            raise HTTPException(400, "shopping must be true, false or null")
+        if "hidden" in body:
+            lists.set_hidden(name, body["hidden"])
+        if "shopping" in body:
+            lists.set_shopping(name, body["shopping"])
+            if bus:
+                bus.publish({"type": "items"})
+        return {"ok": True, "hidden": lists.is_hidden(name), "shopping": lists.shopping_of(name)}
 
     @r.post("/lists/mine/{name}/items")
     async def lists_add(name: str, body: ListAddBody):
@@ -1223,7 +1382,8 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             raise HTTPException(404, "unknown collection")
         cards = lists.saved_cards(key)
         await lists.fill_previews([x["url"] for x in cards if x["url"]])
-        return {"key": key, "label": c.label, "cards": _plain(lists.saved_cards(key))}
+        return {"key": key, "label": c.label, "tracks_status": key not in NO_STATUS,
+                "cards": _plain(lists.saved_cards(key))}
 
     @r.post("/items/{item_id}/saved_status")
     async def saved_status(item_id: str, body: dict = Body(...)):
@@ -1254,6 +1414,23 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         social.set_cadence(p["label"], days)
         return {"ok": True, "cadence_days": days}
 
+    @r.put("/people/{key}/pin")
+    async def person_pin(key: str, body: dict = Body(...)):
+        """Pin someone to the top of People (eight at most) or unpin them. They stay in the order pinned."""
+        roster = people.roster()
+        p = next((x for x in roster if x["key"] == key), None)
+        if not p:
+            raise HTTPException(404, "unknown person")
+        pinned = body.get("pinned")
+        if not isinstance(pinned, bool):
+            raise HTTPException(400, "pinned must be true or false")
+        keys = {x["label"].strip().lower(): x["key"] for x in roster}
+        try:
+            pins = social.set_pin(p["label"], pinned, set(keys))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": True, "pinned": pinned, "pins": [keys[x] for x in pins]}
+
     @r.post("/people/attention")
     async def people_attention_nudge(body: NudgeBody):
         """Snooze or dismiss something in Needs attention (and its Plan my day card). Dismissing a
@@ -1273,7 +1450,7 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
             raise HTTPException(404, "unknown person")
         from .schemas import Action, Event, Extraction
         now = datetime.now(cfg.tz)
-        title = f"{'Text' if body.how == 'text' else 'Call'} {p['label']}"
+        title = f"{CHECKIN_VERB.get(body.how, 'Call')} {p['label']}"
         ex = Extraction(actionable=True, confidence=1.0, reasoning_brief="keep in touch",
                         actions=[Action(type="create_reminder", title=title, person=p["label"],
                                         due_date=body.due or now.date().isoformat(), due_time=body.due_time,

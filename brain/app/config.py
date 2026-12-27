@@ -229,6 +229,12 @@ class Collection(BaseModel):
             raise ValueError("list name may only use the {person} placeholder") from e
         return v
 
+    @field_validator("label")
+    @classmethod
+    def _one_someday(cls, v: str) -> str:
+        # The default until 0.32, kept in saved settings. Someday is the smart list; this one is Ideas.
+        return "Ideas" if v == "Someday / ideas" else v
+
 
 DEFAULT_COLLECTIONS = [
     Collection(key="gift_ideas", label="Gift ideas", list="🎁 Gift ideas", group_by_person=True,
@@ -243,7 +249,7 @@ DEFAULT_COLLECTIONS = [
                description="Movies, shows, books, podcasts, or articles someone recommends."),
     Collection(key="recipes", label="Recipes", list="🍳 Recipes to try",
                description="Recipes or dishes someone wants to make or try, with the link."),
-    Collection(key="someday", label="Someday / ideas", list="💭 Someday",
+    Collection(key="someday", label="Ideas", list="💭 Someday",
                description="Ideas and plans without a date: home projects, things to buy or research, "
                            "\"we should…\" thoughts that aren't a concrete task."),
 ]

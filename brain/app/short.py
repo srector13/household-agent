@@ -101,7 +101,7 @@ def _fits(s: str, budget: int) -> bool:
 
 
 def _tidy(s: str) -> str:
-    s = re.sub(r"\s+", " ", s).strip(" ,.;:-–—·")
+    s = re.sub(r"\s+", " ", s).strip(" ,.;:-–—·…")
     s = re.sub(r"\s+([?!,])", r"\1", s)
     return s
 
@@ -121,7 +121,8 @@ def _drop(s: str, words: set[str], keep_first: bool = False) -> str:
 
 
 def _cut(s: str, budget: int) -> str:
-    """At a word, and never ending on a dangling 'for' / 're:' / '&'."""
+    """At a word, and never ending on a dangling 'for' / 're:' / '&'. Nothing when even the first word is
+    too long: a word is never cut, so no form ever ends in "…"."""
     if _fits(s, budget):
         return s
     ws = _words(s)
@@ -129,8 +130,6 @@ def _cut(s: str, budget: int) -> str:
         ws.pop()
     while len(ws) > 1 and ws[-1].lower() in _GLUE | _FILLER:
         ws.pop()
-    if not ws:   # one very long word
-        return s[:budget - 1].rstrip() + "…"
     return " ".join(ws)
 
 
@@ -181,7 +180,8 @@ def _pick(s: str, budget: int) -> str:
 
 
 def compress(title: str, budget: int = MAX) -> str:
-    """The rule-based short form; returns the title (tidied) when it already fits."""
+    """The rule-based short form; returns the title (tidied) when it already fits, and "" when no whole
+    words fit (one very long word)."""
     full = _tidy(" ".join((title or "").split()))
     if _fits(full, budget):
         return full
@@ -215,6 +215,8 @@ def compress(title: str, budget: int = MAX) -> str:
     if budget <= TINY:
         return _cap(_pick(s, budget))
     cut = _cut(s, budget)
+    if not cut:   # the first word alone is too long: the words that do fit, or nothing
+        return _cap(_pick(s, budget))
     lost = [w for w in _words(s)[len(_words(cut)):] if w.lower() not in _GLUE | _FILLER and any(c.isalpha() for c in w)]
     # "Arsenal - AFC Bournemouth (4-1)": cutting at the end would lose the other team; keep the telling words
     return _cap(_pick(s, budget) if len(lost) >= 2 or any(w[:1].isupper() for w in lost) else cut)
@@ -300,17 +302,17 @@ class ShortTitles:
         mine = (state or {}).get("short_title")
         title = (title or "").strip()
         if mine:
-            return mine, (None if not needs_tiny(mine) else compress(mine, TINY))
+            return mine, (None if not needs_tiny(mine) else compress(mine, TINY) or None)
         if not needs_tiny(title):
             return None, None
         got = (cache if cache is not None else self.cache()).get(key(title)) or {}
         short = None
         if needs_short(title):
             short = got.get("s") or compress(title, MAX)
-            if key(short) == key(title):
+            if not short or key(short) == key(title):
                 short = None
         tiny = got.get("t") or compress(short or title, TINY)
-        return short, (tiny if key(tiny) != key(title) else None)
+        return short, (tiny if tiny and key(tiny) != key(title) else None)
 
     def for_item(self, title: str, state: dict | None, cache: dict | None = None) -> str | None:
         """The short title (≤ 21) to show; None = the title fits."""

@@ -9,6 +9,8 @@ struct ItemEditSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let itemId: String
+    /// After a change has been saved, as the form closes.
+    var onSaved: () -> Void = {}
 
     @State private var item: Item?
     @State private var title = ""
@@ -165,7 +167,10 @@ struct ItemEditSheet: View {
             }
         }
         busy = false
-        if ok { dismiss() }
+        if ok {
+            onSaved()
+            dismiss()
+        }
     }
 
     /// What changed about when it's due (nil = nothing).

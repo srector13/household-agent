@@ -36,7 +36,7 @@ struct SidebarShortcuts: View {
                 ForEach(groups.prefix(5)) { g in
                     row {
                         Image(systemName: "bookmark.fill").foregroundStyle(.blue).frame(width: 22)
-                        Text(g.label ?? g.key).lineLimit(1)
+                        Text(g.label ?? g.key).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Text("\(g.people.flatMap(\.items).count)").foregroundStyle(.secondary).monospacedDigit()
                     } action: {
@@ -50,7 +50,7 @@ struct SidebarShortcuts: View {
                 ForEach(people.prefix(6)) { p in
                     row {
                         AvatarView(name: p.label, photo: p.photo, size: 22)
-                        Text(p.label).lineLimit(1)
+                        Text(p.label).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer()
                     } action: {
                         app.tab = .people
@@ -70,9 +70,10 @@ struct SidebarShortcuts: View {
 
     private func row<Label: View>(@ViewBuilder _ label: () -> Label, action: @escaping () -> Void) -> some View {
         Button(action: action) {
+            // A long name ("Things to remember") wraps, and its row grows with it.
             HStack(spacing: 10) { label() }
                 .font(.subheadline)
-                .padding(.horizontal, 12).frame(height: 34)
+                .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 34)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

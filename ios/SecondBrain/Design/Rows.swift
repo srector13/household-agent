@@ -15,10 +15,14 @@ struct ReminderRow: View {
     var showPerson = true
     var showCollection = true
     @State private var done: Bool?
-    @State private var showDetail = false
+    @State private var sheet: BrainSheet?
 
     var body: some View {
-        let isDone = done ?? item.isDone
+        acted(row(done ?? item.isDone))
+            .brainSheets($sheet)
+    }
+
+    private func row(_ isDone: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             leading(isDone)
             VStack(alignment: .leading, spacing: 3) {
@@ -38,9 +42,23 @@ struct ReminderRow: View {
             }
         }
         .contentShape(.rect)
-        .onTapGesture { showDetail = true }
-        .sheet(isPresented: $showDetail) { ItemDetailSheet(item: item) }
-        .itemActions(ItemRef(item))
+        .onTapGesture {
+            if item.kind == "event" {
+                sheet = BrainSheet.event(EventRef(item))
+            } else {
+                sheet = BrainSheet.todo(TodoRef(item))
+            }
+        }
+    }
+
+    /// An event has a menu of its own; everything else swipes and ticks like a to-do.
+    @ViewBuilder
+    private func acted<Row: View>(_ row: Row) -> some View {
+        if item.kind == "event" {
+            row.eventActions(EventRef(item), sheet: $sheet)
+        } else {
+            row.todoActions(TodoRef(item), sheet: $sheet)
+        }
     }
 
     @ViewBuilder
@@ -49,15 +67,14 @@ struct ReminderRow: View {
             Button {
                 let on = !isDone
                 done = on
-                let id = item.id
-                Task { if !(await app.run(on ? "Done" : nil) { try await $0.setDone(id, on) }) { done = nil } }
+                Task { if !(await TodoWork.setDone(TodoRef(item), on, app: app)) { done = nil } }
             } label: {
                 Image(systemName: isDone ? "largecircle.fill.circle" : "circle")
                     .font(.title3)
                     .foregroundStyle(isDone ? Color.accentColor : Color.secondary.opacity(0.6))
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(isDone ? "Mark not done" : "Mark done")
+            .accessibilityLabel(isDone ? "Mark Not Done" : "Mark Done")
         } else {
             Image(systemName: Symbols.item(item))
                 .font(.body)
@@ -92,127 +109,19 @@ enum RowMeta {
     }
 }
 
-// MARK: - Item details (like Reminders' Details sheet)
+// MARK: - Item details
 
+/// The sheet for anything Second Brain made, when the caller holds the whole item: the event sheet
+/// for an event, the to-do sheet for everything else.
 struct ItemDetailSheet: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
     let item: Item
-    @State private var showDate = false
-    @State private var confirmDelete = false
-    @State private var editing = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(kindLabel, systemImage: Symbols.item(item))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.category(item))
-                        Text(item.title).font(.title2.bold())
-                        if let step = item.firstStep {
-                            Text("Start: \(step)").foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-
-                Section {
-                    if item.kind == "event", let s = BrainDate.parse(item.start) {
-                        LabeledContent("Starts", value: item.allDay ? BrainDate.niceDay(s) : "\(BrainDate.niceDay(s)), \(BrainDate.time(s))")
-                        if let e = BrainDate.parse(item.end), !item.allDay { LabeledContent("Ends", value: BrainDate.time(e)) }
-                        if let loc = item.location { LabeledContent("Location", value: loc) }
-                    } else {
-                        LabeledContent("Due", value: BrainDate.due(item.due, item.dueTime) ?? "No date")
-                    }
-                    if let l = item.list { LabeledContent(item.kind == "event" ? "Calendar" : "List", value: l + (item.section.map { " › \($0)" } ?? "")) }
-                    if let p = item.person { LabeledContent(item.category == "waiting" ? "Waiting on" : "Person", value: p) }
-                    if !item.tags.isEmpty { LabeledContent("Tags", value: item.tags.map { "#\($0)" }.joined(separator: " ")) }
-                    if let u = item.url, let url = URL(string: u) {
-                        Link(destination: url) { Label(url.host() ?? u, systemImage: "link") }
-                    }
-                }
-
-                if !item.steps.isEmpty || (item.isReminder && item.isOpen && item.collection == nil) {
-                    StepsChecklist(item: item)
-                }
-
-                if let o = item.origin {
-                    Section("Where it came from") {
-                        Text("“\(o.text)”").italic()
-                        if let ev = item.originEventId {
-                            Button {
-                                dismiss()
-                                app.open(link: "/events/\(ev)")
-                            } label: {
-                                Label("Open \(o.fromMe ? "your" : (o.sender.map { "\($0)'s" } ?? "the")) message", systemImage: "message")
-                            }
-                        }
-                    }
-                }
-
-                if item.isOpen && item.status != "proposed" {
-                    Section {
-                        if item.isReminder && item.collection == nil {
-                            Button { Task { await act("Done") { try await $0.setDone(item.id, true) } } } label: {
-                                Label("Mark done", systemImage: "checkmark.circle")
-                            }
-                            Button { dismiss(); app.focusItem = item.id } label: { Label("Focus on this", systemImage: "scope") }
-                        }
-                        Button { showDate = true } label: {
-                            Label(item.kind == "event" ? "Move…" : "Change the date…", systemImage: "calendar")
-                        }
-                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
-                    }
-                }
-
-                if let log = item.log, !log.isEmpty {
-                    Section("History") {
-                        ForEach(Array(log.enumerated()), id: \.offset) { _, h in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(h.action.capitalized)
-                                Text([BrainDate.ago(h.at), h.detail].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Details")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if !item.isGone { Button("Edit") { editing = true }.accessibilityIdentifier("detail-edit") }
-                }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.bold() }
-            }
-            .sheet(isPresented: $showDate) { DatePickSheet(ref: ItemRef(item), options: nil) }
-            .sheet(isPresented: $editing, onDismiss: { dismiss() }) { ItemEditSheet(itemId: item.id) }
-            .confirmationDialog("Delete “\(item.title)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    let id = item.id
-                    Task {
-                        await app.run("Deleted", undo: { await app.run("Restored") { try await $0.restore(id) } }) { try await $0.delete(id) }
-                        dismiss()
-                    }
-                }
-            }
+        if item.kind == "event" {
+            EventSheet(EventRef(item))
+        } else {
+            TodoSheet(TodoRef(item), item: item)
         }
-        .presentationDetents([.medium, .large])
-    }
-
-    private var kindLabel: String {
-        switch item.category {
-        case "promise": return "Promise"
-        case "waiting": return "Waiting on"
-        case "collection": return item.collectionLabel ?? "Saved"
-        default: return item.kind == "event" ? "Event" : "Reminder"
-        }
-    }
-
-    private func act(_ msg: String, _ body: @escaping (BrainAPI) async throws -> Void) async {
-        if await app.run(msg, body) { dismiss() }
     }
 }
 
@@ -251,15 +160,16 @@ struct StepsChecklist: View {
                 HStack(spacing: 12) {
                     Image(systemName: "wand.and.stars").font(.title3).foregroundStyle(.tint)
                         .symbolEffect(.pulse, isActive: thinking)
-                    Text(thinking ? "Breaking it down…" : steps.isEmpty ? "Break It Down" : "Break It Down Again")
+                    Text(steps.isEmpty ? "Break It Down" : "Break It Down Again")
                         .foregroundStyle(.tint)
+                    if thinking { ProgressView() }
                 }
             }
             .disabled(thinking)
             .accessibilityIdentifier("break-it-down")
             HStack(spacing: 12) {
                 Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.tint)
-                TextField(steps.isEmpty ? "Or add a first small step yourself" : "Add a step", text: $newStep)
+                TextField("Add a Step", text: $newStep)
                     .focused($adding)
                     .submitLabel(.done)
                     .onSubmit { Task { await add() } }

@@ -267,7 +267,8 @@ class People:
         q = self._messages_sql(p)
         if not q:
             return None
-        row = self.db.one(f"SELECT MAX(received_at) t FROM events WHERE {q[0]}", q[1])
+        # a missed call is stored as an event from their number, but it is not a message
+        row = self.db.one(f"SELECT MAX(received_at) t FROM events WHERE {q[0]} AND source != 'call'", q[1])
         return row["t"] if row else None
 
     def find(self, key: str) -> dict[str, Any] | None:

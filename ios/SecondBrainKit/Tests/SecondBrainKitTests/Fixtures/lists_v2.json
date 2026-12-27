@@ -3,22 +3,36 @@
     {
       "key": "today",
       "title": "Today",
-      "count": 2
+      "count": 3,
+      "overdue": 1,
+      "people": []
     },
     {
       "key": "upcoming",
       "title": "Upcoming",
-      "count": 1
+      "count": 3,
+      "overdue": 0,
+      "people": []
     },
     {
       "key": "waiting",
       "title": "Waiting On",
-      "count": 1
+      "count": 1,
+      "overdue": 0,
+      "people": [
+        {
+          "key": "h-3ef3ee7232dc6a96",
+          "label": "Wife",
+          "photo": null
+        }
+      ]
     },
     {
       "key": "someday",
       "title": "Someday",
-      "count": 2
+      "count": 2,
+      "overdue": 0,
+      "people": []
     }
   ],
   "mine": [
@@ -28,23 +42,29 @@
       "count": 3,
       "from_messages": 0,
       "shopping": true,
-      "hidden": false
+      "hidden": false,
+      "system": false,
+      "title": "Groceries"
     },
     {
       "name": "Household",
       "color": "#0A7AFF",
-      "count": 1,
+      "count": 3,
       "from_messages": 1,
       "shopping": false,
-      "hidden": false
+      "hidden": false,
+      "system": false,
+      "title": "Household"
     },
     {
       "name": "Work",
       "color": "#8E8E93",
-      "count": 1,
+      "count": 4,
       "from_messages": 0,
       "shopping": false,
-      "hidden": false
+      "hidden": false,
+      "system": false,
+      "title": "Work"
     },
     {
       "name": "⏳ Waiting on",
@@ -52,7 +72,9 @@
       "count": 1,
       "from_messages": 1,
       "shopping": false,
-      "hidden": false
+      "hidden": true,
+      "system": true,
+      "title": "Waiting on"
     }
   ],
   "saved": [
@@ -60,37 +82,44 @@
       "key": "gift_ideas",
       "label": "Gift ideas",
       "count": 0,
-      "preview": []
+      "preview": [],
+      "tracks_status": true
     },
     {
       "key": "about_person",
       "label": "Things to remember",
       "count": 0,
-      "preview": []
+      "preview": [],
+      "tracks_status": false
     },
     {
       "key": "places",
       "label": "Places to try",
       "count": 0,
-      "preview": []
+      "preview": [],
+      "tracks_status": true
     },
     {
       "key": "watch_read",
       "label": "Watch & read",
       "count": 0,
-      "preview": []
+      "preview": [],
+      "tracks_status": true
     },
     {
       "key": "recipes",
       "label": "Recipes",
       "count": 0,
-      "preview": []
+      "preview": [],
+      "tracks_status": true
     },
     {
       "key": "someday",
-      "label": "Someday / ideas",
+      "label": "Ideas",
       "count": 0,
-      "preview": []
+      "preview": [],
+      "tracks_status": true
     }
-  ]
+  ],
+  "done_today": 0
 }

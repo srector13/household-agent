@@ -1,9 +1,10 @@
 {
   "key": "watch_read",
   "label": "Watch & read",
+  "tracks_status": true,
   "cards": [
     {
-      "item_id": "itm_001a2b3c11015900dec5d",
+      "item_id": "itm_001a2b9c6b0cc8098e55f",
       "title": "The Bear",
       "url": "https://example.com/the-bear",
       "image": "https://example.com/img/bear.jpg",
@@ -12,9 +13,22 @@
       "who": "Wife",
       "person": "Wife",
       "quote": "You have to watch The Bear https://example.com/the-bear",
-      "at": "2026-12-26T19:08:23.957+00:00",
+      "at": "2026-12-27T23:12:16.076+00:00",
       "status": "want",
-      "notes": null
+      "notes": null,
+      "who_ref": {
+        "key": "h-3ef3ee7232dc6a96",
+        "label": "Wife",
+        "photo": null
+      },
+      "person_ref": {
+        "key": "h-3ef3ee7232dc6a96",
+        "label": "Wife",
+        "photo": null
+      },
+      "quote_short": "You have to watch The Bear",
+      "collection": "watch_read",
+      "collection_label": "Watch & read"
     }
   ]
 }

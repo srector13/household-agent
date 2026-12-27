@@ -63,6 +63,55 @@ final class DecodingTests: XCTestCase {
         XCTAssertFalse(try BrainAPI.decoder.decode(Proposal.self, from: Data(old.utf8)).isSaved)
     }
 
+    /// Brain 0.32: the review card gets a short form of the proposal's title and the reason in plain words.
+    func testReviewCardFields() throws {
+        let t: Timeline = try fixture("timeline")
+        let entry = try XCTUnwrap(t.banner?.entry)
+        let p = try XCTUnwrap(entry.proposals.first)
+        XCTAssertEqual(p.title, "Call the plumber about the sink")
+        XCTAssertEqual(p.shortTitle, "Call plumber re: sink")
+        XCTAssertEqual(p.titleForms, ["Call the plumber about the sink", "Call plumber re: sink"])
+        XCTAssertEqual(entry.reasonsText, "Not sure this is a to-do")
+        XCTAssertEqual(entry.why, "Not sure this is a to-do")
+        XCTAssertEqual(entry.reasons.first?.hasPrefix("confidence"), true)   // the planner's wording is still there
+
+        let review: ReviewList = try fixture("review")
+        let fence = try XCTUnwrap(review.items.first)
+        XCTAssertEqual(fence.reasonsText, "The date is in the past")
+        let fits = try XCTUnwrap(fence.proposals.first)
+        XCTAssertNil(fits.shortTitle)
+        XCTAssertEqual(fits.titleForms, ["Maybe paint the fence"])
+
+        // an older brain sends neither: the card falls back to the reasons as they are
+        let message = ##"{"id":"imessage:1","source":"imessage","from_me":false,"text":"maybe","received_at":"2026-12-26T14:12:00-06:00","status":"needs_review","status_label":"Needs review","actions":[]}"##
+        let old = ##"{"event":\##(message),"proposals":[{"command_id":"c1","op":"create_reminder","title":"Call the plumber about the sink","all_day":false}],"reasons":["confidence 0.55 < 0.75"]}"##
+        let e = try BrainAPI.decoder.decode(ReviewEntry.self, from: Data(old.utf8))
+        XCTAssertNil(e.reasonsText)
+        XCTAssertEqual(e.why, "Confidence 0.55 < 0.75")
+        XCTAssertEqual(e.proposals.first?.titleForms, ["Call the plumber about the sink"])
+        let quiet = ##"{"event":\##(message),"proposals":[],"reasons":[]}"##
+        let nothing = try BrainAPI.decoder.decode(ReviewEntry.self, from: Data(quiet.utf8))
+        XCTAssertNil(nothing.why)
+    }
+
+    /// Brain 0.32: the Move presets with no item (GET /api/v1/move-options), for your own reminders.
+    func testMoveOptions() throws {
+        let m: MoveOptions = try fixture("move_options")
+        XCTAssertNil(m.dueTime)
+        XCTAssertNotNil(BrainDate.parse(m.now))
+        let tomorrow = try XCTUnwrap(m.option("tomorrow"))
+        XCTAssertNotNil(BrainDate.day(tomorrow.due))
+        XCTAssertNotNil(BrainDate.clock(tomorrow.dueTime))
+        XCTAssertEqual(m.options.last?.key, "nextweek")
+        XCTAssertNil(m.option("nope"))
+        // a reminder with a time of its own keeps it
+        let json = ##"{"due_time":"13:00","options":[{"key":"tomorrow","label":"Tomorrow","sub":"1:00 PM","due":"2026-12-27","due_time":"13:00"}]}"##
+        let own = try BrainAPI.decoder.decode(MoveOptions.self, from: Data(json.utf8))
+        XCTAssertEqual(own.dueTime, "13:00")
+        XCTAssertNil(own.now)
+        XCTAssertEqual(own.option("tomorrow")?.dueTime, "13:00")
+    }
+
     func testMailAccounts() throws {
         let json = ##"{"enabled":true,"accounts":[{"id":"me-me-com","name":"iCloud","provider":"icloud","username":"me@me.com","host":"imap.mail.me.com","port":993,"folders":["INBOX"],"enabled":true,"has_password":true,"state":"idle","error":null}],"read_all":true,"skip_marketing":true,"allow_senders":["*@school.org"],"block_senders":["linkedin.com"],"skipped":[{"at":"2026-11-29T10:00:00+00:00","sender":"news@shop.com","subject":"New arrivals","reason":"newsletter or marketing","account":"iCloud"}],"providers":[]}"##
         let m = try BrainAPI.decoder.decode(MailSettings.self, from: Data(json.utf8))
@@ -212,6 +261,173 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(old.person.section)
     }
 
+    /// Brain 0.32: pins, what is open between you, call-backs and late promises, short questions.
+    func testPeopleV3() throws {
+        let home: PeopleList = try fixture("people_v3")
+        let wife = try XCTUnwrap(home.people.first { $0.label == "Wife" })
+        XCTAssertTrue(wife.isPinned)
+        XCTAssertEqual(wife.pinOrder, 0)
+        XCTAssertEqual(wife.betweenYou, 3)
+        XCTAssertEqual(wife.relationship, "wife")
+        XCTAssertEqual(wife.relationshipShort, "Wife")
+        XCTAssertEqual(wife.sectionLabel, "Family")
+        XCTAssertEqual(wife.whoCaption, "Wife")
+        XCTAssertEqual(wife.canMessage, true)
+        XCTAssertEqual(wife.canCall, true)
+        let office = try XCTUnwrap(home.people.first { $0.label == "Dr. Lee's office" })
+        XCTAssertFalse(office.isPinned)
+        XCTAssertNil(office.pinOrder)
+        XCTAssertEqual(office.betweenYou, 1)
+        XCTAssertEqual(office.whoCaption, "Provider")
+        XCTAssertEqual(office.canMessage, false)
+        XCTAssertEqual(office.canCall, false)
+        XCTAssertNil(office.lastTalked)      // a missed call is not talking
+
+        let att = try XCTUnwrap(home.attention)
+        XCTAssertEqual(att.map(\.kind), ["date", "callback", "reply", "promise", "waiting", "date", "checkin"])
+        XCTAssertEqual(att.compactMap(\.rank), [0, 1, 2, 3, 4, 5, 6])
+        let soon = att[0]
+        XCTAssertEqual(soon.days, 1)
+        XCTAssertEqual(soon.dateLabel, "Birthday")
+        XCTAssertEqual(soon.giftCount, 1)
+        XCTAssertNotNil(BrainDate.day(soon.on))
+        let call = att[1]
+        XCTAssertEqual(call.label, "Dr. Lee's office")
+        XCTAssertEqual(call.handle, "+15552013000")
+        XCTAssertEqual(call.canCall, true)
+        XCTAssertEqual(call.canMessage, false)
+        XCTAssertEqual(call.nudgeId, "callback:" + (call.itemId ?? "?"))
+        XCTAssertTrue(call.eventId?.hasPrefix("call:") ?? false)
+        XCTAssertNotNil(BrainDate.parse(call.at))
+        XCTAssertEqual(call.itemTitle, "Call back Dr. Lee's office")
+        XCTAssertEqual(call.symbol, "phone")
+        let reply = att[2]
+        XCTAssertEqual(reply.questionShort, "Can you get Emma from piano at 5?")
+        XCTAssertEqual(reply.eventId, "imessage:q1")
+        XCTAssertNotNil(BrainDate.parse(reply.at))
+        XCTAssertEqual(reply.canMessage, true)
+        let promise = att[3]
+        XCTAssertEqual(promise.lateDays, 2)
+        XCTAssertNotNil(BrainDate.day(promise.due))
+        XCTAssertEqual(promise.nudgeId, "promise:" + (promise.itemId ?? "?"))
+        XCTAssertEqual(promise.itemTitleForms, ["Send Wife the photos from the lake trip", "Send Wife photos lake"])
+        XCTAssertEqual(promise.symbol, "checkmark.circle")
+        let waiting = att[4]
+        XCTAssertEqual(waiting.lateDays, 3)
+        XCTAssertEqual(waiting.itemTitle, "Babysitter answer")
+        XCTAssertNil(waiting.itemShortTitle)
+        XCTAssertEqual(waiting.itemTitleForms, ["Babysitter answer"])
+        XCTAssertEqual(att[5].days, 9)
+        XCTAssertEqual(att[5].dateLabel, "Anniversary")
+        let checkin = att[6]
+        XCTAssertEqual(checkin.gapDays, 2)
+        XCTAssertEqual(checkin.cadenceDays, 1)
+        XCTAssertEqual(checkin.at, reply.at)   // when you last talked
+
+        let pin: PinReply = try fixture("pin")
+        XCTAssertTrue(pin.ok && pin.pinned)
+        XCTAssertEqual(pin.pins?.count, 5)
+
+        // older brains: none of it is there
+        let oldPerson = ##"{"key":"k","label":"Nick","handle":null,"group":false,"photo":null,"contact_name":null,"mentioned":true,"last":null,"promises":0,"waiting":0,"gifts":0,"facts":0,"todos":0,"relationship":"brother-in-law","section":"family"}"##
+        let nick = try BrainAPI.decoder.decode(Person.self, from: Data(oldPerson.utf8))
+        XCTAssertFalse(nick.isPinned)
+        XCTAssertNil(nick.pinOrder)
+        XCTAssertNil(nick.betweenYou)
+        XCTAssertNil(nick.whoCaption)
+        XCTAssertNil(nick.canMessage)
+        XCTAssertNil(nick.canCall)
+        let oldAttention = ##"{"kind":"waiting","key":"k","label":"Nick","title":"Nick owes you: Invoice","subtitle":"2 days late","action":"Nudge","rank":1,"id":"waiting:itm_1"}"##
+        let a = try BrainAPI.decoder.decode(PeopleAttention.self, from: Data(oldAttention.utf8))
+        XCTAssertNil(a.itemId)
+        XCTAssertNil(a.lateDays)
+        XCTAssertNil(a.questionShort)
+        XCTAssertNil(a.handle)
+        XCTAssertEqual(a.itemTitleForms, ["Nick owes you: Invoice"])
+        XCTAssertNil(try BrainAPI.decoder.decode(PinReply.self, from: Data(##"{"ok":true,"pinned":false}"##.utf8)).pins)
+
+        XCTAssertEqual(TitleForms.capitalFirst("wife"), "Wife")
+        XCTAssertEqual(TitleForms.capitalFirst("brother-in-law (Sarah’s brother)"), "Brother-in-law (Sarah’s brother)")
+        XCTAssertEqual(TitleForms.capitalFirst("iPad repair guy"), "iPad repair guy")
+        XCTAssertEqual(TitleForms.capitalFirst("Piano teacher"), "Piano teacher")
+        XCTAssertEqual(TitleForms.capitalFirst(""), "")
+    }
+
+    /// Brain 0.32: a person's page says what is open, lists each thing once, and its history has pages.
+    func testPersonV3() throws {
+        let p: PersonDetail = try fixture("person_v3")
+        XCTAssertEqual(p.person.betweenYou, 3)
+        XCTAssertEqual(p.owesReply?.questionShort, "Can you get Emma from piano at 5?")
+        XCTAssertEqual(p.openTodos?.map(\.title), ["Pay the water bill", "Pick up eggs", "Do our taxes"])
+        XCTAssertEqual(p.todos.count, 4)                 // older apps: the event is still in here
+        XCTAssertEqual(p.callbacks?.count, 0)
+        XCTAssertEqual(p.timelineMore, false)
+        XCTAssertEqual(p.gifts.first?.origin?.sender, "Wife")
+        XCTAssertEqual(p.gifts.first?.origin?.fromMe, false)
+        XCTAssertEqual(p.comingUp?.compactMap(\.dateLabel), ["Birthday", "Anniversary"])
+        let dentist = try XCTUnwrap(p.comingUp?.first { $0.kind == "event" })
+        XCTAssertEqual(dentist.days, 45)
+        XCTAssertNotNil(dentist.itemId)
+        XCTAssertEqual(dentist.allDay, false)
+        XCTAssertEqual(dentist.color, "#FF9500")
+        XCTAssertNil(dentist.dateLabel)
+        XCTAssertNotNil(BrainDate.parse(dentist.on))
+
+        let moments = try XCTUnwrap(p.timeline)
+        let text = try XCTUnwrap(moments.first { $0.eventId == "imessage:q1" })
+        XCTAssertEqual(text.kind, "message")
+        XCTAssertEqual(text.preview, "Running late. Can you get Emma from piano at 5? 😊")
+        XCTAssertEqual(text.status, "skipped")
+        XCTAssertNil(text.sentBy)
+        let event = try XCTUnwrap(moments.first { $0.kind == "event" })
+        XCTAssertEqual(event.sentBy, "Wife")
+        XCTAssertEqual(event.source, "imessage")
+        XCTAssertEqual(event.allDay, false)
+        XCTAssertNotNil(BrainDate.parse(event.start))
+        XCTAssertEqual(moments.filter { $0.eventId == "imessage:t1" && $0.itemId != nil }.count, 4)
+        let mine = try XCTUnwrap(moments.first { $0.kind == "added" && $0.eventId == "imessage:p1" })
+        XCTAssertNil(mine.sentBy)                        // your own text
+
+        let page: PersonTimeline = try fixture("person_timeline")
+        XCTAssertTrue(page.more)
+        XCTAssertEqual(page.timeline.filter { $0.eventId == "imessage:t1" }.count, 4)   // a text's things stay together
+        XCTAssertNotNil(BrainDate.parse(page.timeline.last?.at))
+
+        let office: PersonDetail = try fixture("person_callback")
+        XCTAssertEqual(office.person.betweenYou, 1)
+        let back = try XCTUnwrap(office.callbacks?.first)
+        XCTAssertEqual(back.item.title, "Call back Dr. Lee's office")
+        XCTAssertEqual(back.id, back.item.id)
+        XCTAssertEqual(back.handle, "+15552013000")
+        XCTAssertEqual(back.canCall, true)
+        XCTAssertNotNil(BrainDate.parse(back.at))
+        XCTAssertEqual(office.openTodos?.count, 0)
+        XCTAssertEqual(office.timeline?.first?.source, "call")
+
+        // older brains: the page and its pieces decode without any of it
+        let oldJSON = """
+        {"person": {"key": "k", "label": "Nick", "handle": null, "group": false, "photo": null, "contact_name": null,
+                    "mentioned": false, "last": null, "promises": 0, "waiting": 0, "gifts": 0, "facts": 0, "todos": 0},
+         "promises": [], "waiting": [], "todos": [], "gifts": [], "facts": [], "other": [], "done": [], "messages": [],
+         "owes_reply": {"event_id": "imessage:1", "text": "Free Saturday?", "at": "2026-12-26T09:00:00-06:00"},
+         "coming_up": [{"kind": "event", "title": "Dentist", "on": "2026-12-28T15:30:00-06:00", "days": 2,
+                        "detail": "Mon 3:30 PM", "item_id": "itm_1"}],
+         "timeline": [{"kind": "message", "title": "Free Saturday?", "at": "2026-12-26T09:00:00-06:00",
+                       "event_id": "imessage:1", "item_id": null}]}
+        """
+        let old = try BrainAPI.decoder.decode(PersonDetail.self, from: Data(oldJSON.utf8))
+        XCTAssertNil(old.openTodos)
+        XCTAssertNil(old.callbacks)
+        XCTAssertNil(old.timelineMore)
+        XCTAssertEqual(old.owesReply?.text, "Free Saturday?")
+        XCTAssertNil(old.owesReply?.questionShort)
+        XCTAssertEqual(old.comingUp?.first?.itemId, "itm_1")   // sent since 0.24, decoded from 0.32
+        XCTAssertNil(old.comingUp?.first?.allDay)
+        XCTAssertNil(old.comingUp?.first?.color)
+        XCTAssertNil(old.timeline?.first?.preview)
+        XCTAssertNil(old.timeline?.first?.status)
+    }
+
     func testListsV2() throws {
         let home: ListsHome = try fixture("lists_v2")
         XCTAssertEqual(home.smart.map(\.key), ["today", "upcoming", "waiting", "someday"])
@@ -229,6 +445,170 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(s.cards.first?.site, "FX")
         XCTAssertEqual(s.cards.first?.who, "Wife")
         XCTAssertEqual(s.cards.first?.status, "want")
+    }
+
+    /// Brain 0.32: the Lists home says what is overdue and done today, keeps your order, and knows its own list.
+    func testListsHomeV3() throws {
+        let home: ListsHome = try fixture("lists_v2")
+        let today = try XCTUnwrap(home.smart.first { $0.key == "today" })
+        XCTAssertEqual(today.count, 3)
+        XCTAssertEqual(today.overdue, 1)
+        XCTAssertEqual(today.people?.count, 0)
+        let waiting = try XCTUnwrap(home.smart.first { $0.key == "waiting" })
+        XCTAssertEqual(waiting.people?.map(\.label), ["Wife"])
+        XCTAssertNotNil(waiting.people?.first?.key)
+        XCTAssertEqual(home.smart.first { $0.key == "someday" }?.count, 2)     // the groceries are not in it
+        XCTAssertEqual(home.doneToday, 0)
+        // shopping lists first, then A–Z (Work holds more than Household), Second Brain's own list hidden
+        XCTAssertEqual(home.mine.map(\.name), ["Groceries", "Household", "Work", "⏳ Waiting on"])
+        let own = try XCTUnwrap(home.mine.last)
+        XCTAssertTrue(own.isSystem)
+        XCTAssertTrue(own.hidden)
+        XCTAssertEqual(own.displayName, "Waiting on")
+        XCTAssertEqual(own.id, "⏳ Waiting on")                                 // the name is still the key
+        XCTAssertEqual(home.mine.first?.system, false)
+        XCTAssertEqual(home.mine.first?.displayName, "Groceries")
+        XCTAssertEqual(home.saved.first { $0.key == "someday" }?.label, "Ideas")
+        XCTAssertEqual(home.saved.first { $0.key == "places" }?.tracksStatus, true)
+        XCTAssertEqual(home.saved.first { $0.key == "about_person" }?.tracksStatus, false)
+        XCTAssertEqual(home.saved.first { $0.key == "about_person" }?.hasStatus, false)
+
+        // older brains: none of it is there
+        let oldJSON = ##"{"smart":[{"key":"today","title":"Today","count":2}],"mine":[{"name":"⏳ Waiting on","color":null,"count":1,"from_messages":1,"shopping":false,"hidden":false}],"saved":[{"key":"about_person","label":"Things to remember","count":1,"preview":["Loves fly fishing"]},{"key":"places","label":"Places to try","count":0,"preview":[]}]}"##
+        let old = try BrainAPI.decoder.decode(ListsHome.self, from: Data(oldJSON.utf8))
+        XCTAssertNil(old.doneToday)
+        XCTAssertNil(old.smart[0].overdue)
+        XCTAssertNil(old.smart[0].people)
+        XCTAssertNil(old.mine[0].system)
+        XCTAssertFalse(old.mine[0].isSystem)
+        XCTAssertEqual(old.mine[0].displayName, "⏳ Waiting on")
+        XCTAssertNil(old.saved[0].tracksStatus)
+        XCTAssertFalse(old.saved[0].hasStatus)                                // the one key the app knows itself
+        XCTAssertTrue(old.saved[1].hasStatus)
+
+        let set = try BrainAPI.decoder.decode(ListSettingReply.self, from: Data(##"{"ok":true,"hidden":false,"shopping":true}"##.utf8))
+        XCTAssertEqual(set.shopping, true)
+        XCTAssertEqual(set.hidden, false)
+        XCTAssertNil(try BrainAPI.decoder.decode(ListSettingReply.self, from: Data(##"{"ok":true,"hidden":true}"##.utf8)).shopping)
+        let order = try BrainAPI.decoder.decode(ListOrderReply.self, from: Data(##"{"ok":true,"names":["Work","Household"]}"##.utf8))
+        XCTAssertEqual(order.names, ["Work", "Household"])
+    }
+
+    /// Brain 0.32: your own ticked reminders are in a list's `checked` and in Completed.
+    func testCheckedAndCompletedHoldYourOwnReminders() throws {
+        let d: ListDetail = try fixture("list_checked")
+        XCTAssertEqual(d.displayName, "Groceries")
+        XCTAssertFalse(d.isSystem)
+        XCTAssertEqual(d.checked.map(\.title), ["Bananas", "Milk"])            // newest first
+        XCTAssertNotNil(d.checked[0].itemId)
+        XCTAssertNil(d.checked[0].appleId)
+        XCTAssertNil(d.checked[1].itemId)
+        XCTAssertEqual(d.checked[1].appleId, "R-milk")
+        XCTAssertEqual(d.checked.compactMap(\.today), [true, true])
+        XCTAssertEqual(d.checked[1].id, "R-milkMilk")
+        XCTAssertNotNil(BrainDate.parse(d.checked[1].at))
+
+        let done: ItemsPage = try fixture("items_completed")
+        XCTAssertEqual(done.items.map(\.title), ["Bananas", "Milk"])
+        let milk = try XCTUnwrap(done.items.last)
+        XCTAssertEqual(milk.id, "apple:R-milk")
+        XCTAssertEqual(milk.appleId, "R-milk")
+        XCTAssertTrue(milk.isDone)
+        XCTAssertEqual(milk.list, "Groceries")
+        XCTAssertNotNil(BrainDate.parse(milk.completedAt))
+        XCTAssertEqual(milk.rowTitleForms, ["Milk"])
+        XCTAssertNil(done.items.first?.appleId)                               // one of Second Brain's
+
+        // older brains: a ticked row is always one of Second Brain's
+        let oldJSON = ##"{"name":"Groceries","color":null,"shopping":true,"count":0,"hidden":false,"sections":[],"checked":[{"item_id":"itm_1","title":"Milk","at":"2026-12-26T09:00:00+00:00"}],"aisles":[]}"##
+        let old = try BrainAPI.decoder.decode(ListDetail.self, from: Data(oldJSON.utf8))
+        XCTAssertNil(old.title)
+        XCTAssertNil(old.system)
+        XCTAssertEqual(old.displayName, "Groceries")
+        XCTAssertNil(old.checked[0].appleId)
+        XCTAssertNil(old.checked[0].today)
+        XCTAssertEqual(old.checked[0].id, "itm_1Milk")
+        let history: ItemsPage = try fixture("items_history")
+        XCTAssertTrue(history.items.allSatisfy { $0.appleId == nil })
+    }
+
+    /// Brain 0.32: GET /lists/all, what search runs over on the device.
+    func testListsAll() throws {
+        let all: ListsAll = try fixture("lists_all")
+        XCTAssertEqual(all.entries.first?.entry.title, "Return library books")   // soonest first
+        XCTAssertNil(all.entries.last?.entry.due)                               // no date last
+        let milk = try XCTUnwrap(all.entries.first { $0.entry.title == "Milk" })
+        XCTAssertEqual(milk.list, "Groceries")
+        XCTAssertEqual(milk.entry.appleId, "R-milk")
+        XCTAssertNil(milk.entry.itemId)
+        XCTAssertNil(milk.fromLabel)
+        let plumber = try XCTUnwrap(all.entries.first { $0.entry.title == "Call the plumber" })
+        XCTAssertEqual(plumber.fromLabel, "Wife")
+        XCTAssertEqual(plumber.notes, "Ask about the water heater")
+        XCTAssertNil(plumber.url)
+        // list entries carry the short forms: a row stops at the short one, a widget line goes on to the tiny one
+        let reg = try XCTUnwrap(all.entries.first { $0.entry.title == "Renew car registration" })
+        XCTAssertEqual(reg.rowTitleForms, ["Renew car registration", "Renew car"])
+        let gutters = try XCTUnwrap(all.entries.first { $0.entry.title == "Clean the gutters" })
+        XCTAssertEqual(gutters.rowTitleForms, ["Clean the gutters"])
+        XCTAssertEqual(gutters.titleForms, ["Clean the gutters", "Gutters"])
+        let place = try XCTUnwrap(all.saved.first)
+        XCTAssertEqual(place.title, "Taqueria El Sol on Main St")
+        XCTAssertEqual(place.collection, "places")
+        XCTAssertEqual(place.collectionLabel, "Places to try")
+        XCTAssertEqual(all.events.map(\.title), ["Piano lesson"])
+        XCTAssertEqual(all.events.first?.kind, "event")
+        XCTAssertEqual(all.review.first?.status, "proposed")
+        XCTAssertEqual(all.review.first?.origin?.sender, "Wife")
+        // an entry survives the device's own copy with its new fields
+        let again = try BrainAPI.decoder.decode(ListLine.self, from: try JSONEncoder().encode(plumber))
+        XCTAssertEqual(again, plumber)
+
+        let empty = try BrainAPI.decoder.decode(ListsAll.self, from: Data("{}".utf8))
+        XCTAssertTrue(empty.entries.isEmpty && empty.saved.isEmpty && empty.events.isEmpty && empty.review.isEmpty)
+        let old = try BrainAPI.decoder.decode(ListLine.self, from: Data(##"{"id":"apple:R","title":"Milk","list":"Groceries"}"##.utf8))
+        XCTAssertNil(old.notes)
+        XCTAssertNil(old.url)
+        XCTAssertEqual(old.rowTitleForms, ["Milk"])
+    }
+
+    /// Brain 0.32: saved things say who sent them and who they are for, and carry a quote that fits whole.
+    func testSavedCardsV3() throws {
+        let s: SavedCards = try fixture("saved_cards")
+        XCTAssertEqual(s.tracksStatus, true)
+        XCTAssertTrue(s.hasStatus)
+        let bear = try XCTUnwrap(s.cards.first)
+        XCTAssertEqual(bear.quoteShort, "You have to watch The Bear")
+        XCTAssertEqual(bear.rowQuote, "You have to watch The Bear")           // the link is gone
+        XCTAssertEqual(bear.whoRef?.label, "Wife")
+        XCTAssertEqual(bear.personRef?.key, bear.whoRef?.key)
+        XCTAssertEqual(bear.collection, "watch_read")
+        XCTAssertEqual(bear.collectionLabel, "Watch & read")
+
+        let facts: SavedCards = try fixture("saved_facts")
+        XCTAssertEqual(facts.tracksStatus, false)
+        XCTAssertFalse(facts.hasStatus)
+        let fact = try XCTUnwrap(facts.cards.first)
+        XCTAssertEqual(fact.personRef?.label, "Nick")                         // who the fact is about
+        XCTAssertEqual(fact.whoRef?.label, "Wife")                            // who said it
+
+        // older brains: the app strips links itself, and shows a quote only when it fits whole
+        let oldJSON = ##"{"item_id":"itm_2","title":"Taqueria El Sol on Main St","url":"https://example.com/sol","image":null,"site":"example.com","link_title":null,"who":"Sarah","person":null,"quote":"We should try the new taco place on Main https://example.com/sol","at":null,"status":"want","notes":null}"##
+        var old = try BrainAPI.decoder.decode(SavedCard.self, from: Data(oldJSON.utf8))
+        XCTAssertNil(old.quoteShort)
+        XCTAssertNil(old.whoRef)
+        XCTAssertNil(old.personRef)
+        XCTAssertNil(old.collection)
+        XCTAssertEqual(old.rowQuote, "We should try the new taco place on Main")
+        old.quote = String(repeating: "word ", count: 20)
+        XCTAssertNil(old.rowQuote)                                            // 99 characters: not on the row
+        old.quote = "https://example.com/only-a-link"
+        XCTAssertNil(old.rowQuote)
+        old.quote = nil
+        XCTAssertNil(old.rowQuote)
+        let page = try BrainAPI.decoder.decode(SavedCards.self, from: Data(##"{"key":"about_person","label":"Things to remember","cards":[]}"##.utf8))
+        XCTAssertNil(page.tracksStatus)
+        XCTAssertFalse(page.hasStatus)
     }
 
     func testPlanCards() throws {
@@ -389,6 +769,26 @@ final class HelperTests: XCTestCase {
         XCTAssertNil(BrainDate.parse("soon"))
     }
 
+    /// A day for a title: weekday and date, or the date alone, and never a year.
+    func testShortDayNeverSaysTheYear() throws {
+        let now = try XCTUnwrap(BrainDate.parse("2026-12-26T14:46"))
+        let wed = try XCTUnwrap(BrainDate.day("2026-12-30"))
+        XCTAssertEqual(BrainDate.shortDay(wed), "Wed, Dec 30")
+        XCTAssertEqual(BrainDate.shortDay(wed, weekday: false), "Dec 30")
+        let nextYear = try XCTUnwrap(BrainDate.day("2027-01-01"))
+        XCTAssertEqual(BrainDate.niceDay(nextYear, now: now), "Fri Jan 1, 2027")   // the form a title can't use
+        XCTAssertEqual(BrainDate.shortDay(nextYear), "Fri, Jan 1")
+        XCTAssertEqual(BrainDate.shortDay(nextYear, weekday: false), "Jan 1")
+        XCTAssertEqual(BrainDate.dayTitles(nextYear, now: now), ["Fri, Jan 1", "Jan 1"])
+        XCTAssertEqual(BrainDate.dayTitles(wed, now: now), ["Wed, Dec 30", "Dec 30"])
+        XCTAssertEqual(BrainDate.dayTitles(now, now: now), ["Today"])
+        let sunday = try XCTUnwrap(BrainDate.day("2026-12-27"))
+        let friday = try XCTUnwrap(BrainDate.day("2026-12-25"))
+        XCTAssertEqual(BrainDate.dayTitles(sunday, now: now), ["Tomorrow"])
+        XCTAssertEqual(BrainDate.dayTitles(friday, now: now), ["Yesterday"])
+        XCTAssertEqual(BrainDate.shortDay("2026-12-10"), "Dec 10")                 // the day-string form is unchanged
+    }
+
     func testLearning() throws {
         let l: Learning = try fixture("learning")
         XCTAssertTrue(l.enabled)
@@ -442,6 +842,8 @@ final class HelperTests: XCTestCase {
         XCTAssertEqual(try api.url("/avatars/k.jpg?v=abc").absoluteString, "https://b.ts.net/sb/avatars/k.jpg?v=abc")
         XCTAssertEqual(try api.url("/api/v1/activity", query: ["q": "eggs & milk", "status": nil]).absoluteString,
                        "https://b.ts.net/sb/api/v1/activity?q=eggs%20%26%20milk")
+        XCTAssertEqual(try api.url("/api/v1/lists/mine/" + BrainAPI.seg("⏳ Waiting on")).absoluteString,
+                       "https://b.ts.net/sb/api/v1/lists/mine/%E2%8F%B3%20Waiting%20on")
         let r = try BrainAPI(config: ServerConfig(baseURL: URL(string: "http://b:8080")!, password: "pw")).request("GET", "/x")
         XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Basic " + Data("app:pw".utf8).base64EncodedString())
         XCTAssertEqual(r.value(forHTTPHeaderField: "X-Requested-With"), "fetch")

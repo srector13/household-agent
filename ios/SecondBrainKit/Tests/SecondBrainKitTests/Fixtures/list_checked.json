@@ -1,0 +1,126 @@
+{
+  "name": "Groceries",
+  "title": "Groceries",
+  "color": "#FF9500",
+  "shopping": true,
+  "system": false,
+  "count": 2,
+  "hidden": false,
+  "sections": [
+    {
+      "title": "Dairy & eggs",
+      "entries": [
+        {
+          "id": "apple:R-eggs",
+          "kind": "reminder",
+          "title": "Eggs",
+          "at": null,
+          "start": null,
+          "end": null,
+          "due": null,
+          "due_time": null,
+          "all_day": false,
+          "done": false,
+          "late": false,
+          "carried": false,
+          "past": false,
+          "ours": false,
+          "item_id": null,
+          "apple_id": "R-eggs",
+          "color": "#FF9500",
+          "calendar": null,
+          "location": null,
+          "category": "todo",
+          "person": null,
+          "origin_event_id": null,
+          "source_at": null,
+          "short_title": null,
+          "tiny_title": null,
+          "weather": null,
+          "faded": false,
+          "also_on": null,
+          "list": "Groceries",
+          "from_label": null,
+          "from_at": null,
+          "aisle": "Dairy & eggs",
+          "notes": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "title": "Other",
+      "entries": [
+        {
+          "id": "apple:R-late",
+          "kind": "reminder",
+          "title": "Return library books",
+          "at": null,
+          "start": null,
+          "end": null,
+          "due": "2026-12-25",
+          "due_time": null,
+          "all_day": false,
+          "done": false,
+          "late": true,
+          "carried": false,
+          "past": false,
+          "ours": false,
+          "item_id": null,
+          "apple_id": "R-late",
+          "color": null,
+          "calendar": null,
+          "location": null,
+          "category": "todo",
+          "person": null,
+          "origin_event_id": null,
+          "source_at": null,
+          "short_title": null,
+          "tiny_title": "Return books",
+          "weather": null,
+          "faded": false,
+          "also_on": null,
+          "list": "Groceries",
+          "from_label": null,
+          "from_at": null,
+          "aisle": "Other",
+          "notes": null,
+          "url": null
+        }
+      ]
+    }
+  ],
+  "checked": [
+    {
+      "item_id": "itm_001a2b9c6acc3938128d4",
+      "apple_id": null,
+      "title": "Bananas",
+      "at": "2026-12-27T23:12:15.061079+00:00",
+      "today": true
+    },
+    {
+      "item_id": null,
+      "apple_id": "R-milk",
+      "title": "Milk",
+      "at": "2026-12-27T23:12:15.033+00:00",
+      "today": true
+    }
+  ],
+  "aisles": [
+    "Produce",
+    "Bakery",
+    "Dairy & eggs",
+    "Meat & seafood",
+    "Deli",
+    "Frozen",
+    "Pantry",
+    "Snacks",
+    "Drinks",
+    "Household",
+    "Personal care",
+    "Baby",
+    "Pets",
+    "Pharmacy",
+    "Other"
+  ]
+}

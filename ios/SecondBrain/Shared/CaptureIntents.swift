@@ -47,7 +47,7 @@ struct OpenCaptureIntent: OpenIntent {
 /// "Type a thought": opens the capture sheet with the keyboard instead of listening.
 struct OpenTypeCaptureIntent: OpenIntent {
     static let title: LocalizedStringResource = "Type a thought"
-    static let description = IntentDescription("Opens Second Brain's capture sheet, ready to type.")
+    static let description = IntentDescription("Opens Second Brain’s capture sheet, ready to type.")
 
     @Parameter(title: "Screen", default: .type)
     var target: TypeCaptureTarget
@@ -64,7 +64,7 @@ struct OpenTypeCaptureIntent: OpenIntent {
 /// "Ask your brain": opens Second Brain's Ask screen, ready to type.
 struct OpenAskIntent: OpenIntent {
     static let title: LocalizedStringResource = "Ask your brain"
-    static let description = IntentDescription("Opens Second Brain's Ask screen: what's Sarah's ring size, what am I waiting on…")
+    static let description = IntentDescription("Opens Second Brain’s Ask screen: what’s Sarah’s ring size, what am I waiting on?")
 
     @Parameter(title: "Screen", default: .ask)
     var target: AskTarget

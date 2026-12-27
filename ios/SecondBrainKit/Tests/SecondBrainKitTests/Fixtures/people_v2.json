@@ -8,7 +8,7 @@
       "photo": null,
       "contact_name": "Sarah Smith",
       "mentioned": false,
-      "last": "2026-12-26T13:08:22.891254-06:00",
+      "last": "2026-12-27T17:12:13.856442-06:00",
       "promises": 0,
       "waiting": 0,
       "gifts": 1,
@@ -16,15 +16,22 @@
       "todos": 0,
       "relationship": null,
       "section": "family",
-      "last_talked": "2026-12-26T13:08:22.891254-06:00",
+      "last_talked": "2026-12-27T17:12:13.856442-06:00",
       "cadence_days": null,
       "next_date": {
         "label": "Birthday",
-        "date": "1985-12-31",
+        "date": "1985-01-01",
         "source": "contacts",
-        "on": "2026-12-31",
+        "on": "2027-01-01",
         "days": 5
-      }
+      },
+      "pinned": true,
+      "pin_order": 0,
+      "between_you": 0,
+      "relationship_short": null,
+      "section_label": "Family",
+      "can_message": true,
+      "can_call": true
     }
   ],
   "attention": [
@@ -33,12 +40,18 @@
       "key": "h-3ef3ee7232dc6a96",
       "label": "Wife",
       "photo": null,
+      "handle": "+1 (785) 555-0000",
+      "can_message": true,
+      "can_call": true,
+      "rank": 5,
       "title": "Wife’s birthday in 5 days",
-      "subtitle": "Dec 31 · 1 gift idea saved",
+      "subtitle": "Jan 1 · 1 gift idea saved",
       "action": "Gifts",
-      "on": "2026-12-31",
-      "rank": 2,
-      "id": "date:wife:2026-12-31"
+      "on": "2027-01-01",
+      "days": 5,
+      "date_label": "Birthday",
+      "gift_count": 1,
+      "id": "date:wife:2027-01-01"
     }
   ],
   "sections": [

@@ -128,6 +128,25 @@ public enum BrainDate {
         return f.string(from: d)
     }
 
+    /// "Wed, Dec 30", or "Dec 30" without the weekday. Never a year: a title has no room for one, and the
+    /// place that needs it (a date picker, VoiceOver) says it itself.
+    public static func shortDay(_ d: Date, weekday: Bool = true) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = weekday ? "EEE, MMM d" : "MMM d"
+        return f.string(from: d)
+    }
+
+    /// A day as a screen title, longest first, so the view can take the first that fits: "Today", "Tomorrow"
+    /// or "Yesterday" alone, otherwise "Wed, Dec 30" then "Dec 30".
+    public static func dayTitles(_ d: Date, now: Date = Date()) -> [String] {
+        let cal = Calendar.current
+        if cal.isDate(d, inSameDayAs: now) { return ["Today"] }
+        if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(d, inSameDayAs: t) { return ["Tomorrow"] }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(d, inSameDayAs: y) { return ["Yesterday"] }
+        return [shortDay(d), shortDay(d, weekday: false)]
+    }
+
     /// "today", "yesterday", "Tue" (this week), "Nov 24".
     public static func relativeDay(_ d: Date, now: Date = Date()) -> String {
         let cal = Calendar.current

@@ -96,7 +96,7 @@ struct WhatsNextIntent: AppIntent {
             parts.append((first.late ? "Overdue: " : "Top to-do: ") + first.title + ".")
         }
         if w.review > 0 { parts.append("And \(w.review) thing\(w.review == 1 ? "" : "s") to review.") }
-        return parts.isEmpty ? "Nothing else today. Enjoy it." : parts.joined(separator: " ")
+        return parts.isEmpty ? "The rest of today is yours." : parts.joined(separator: " ")
     }
 }
 

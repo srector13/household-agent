@@ -96,6 +96,9 @@ def test_every_screen(client, llm):
 
     rv = g("/api/v1/review").json()["items"]
     assert rv[0]["proposals"][0]["title"] == "Maybe paint the fence" and rv[0]["reasons"]
+    assert rv[0]["reasons"][0].startswith("Maybe paint the fence: due date")
+    assert rv[0]["reasons_text"] == "The date is in the past"       # plain words, the same on every client
+    assert rv[0]["proposals"][0]["short_title"] is None             # 21 characters: it fits as it is
     save("review", {"items": rv})
 
     a = g("/api/v1/activity").json()
@@ -124,6 +127,58 @@ def test_every_screen(client, llm):
     st = g("/api/settings").json()
     assert "daily.weekly_day" in st["values"]
     save("settings", st)
+
+
+def test_review_card_short_title_and_plain_reason(client, llm):
+    """What the review card needs so nothing is cut: a short form of each proposal's title, and why it is
+    asking in words (the planner's own wording stays in `reasons`)."""
+    client.app_state.cfg.rules.review_gifts = True
+    llm.responder = lambda p: extraction(reminder("Call the plumber about the sink", due=day(1)), conf=0.55)
+    post(client, event_id="imessage:1", text="maybe get the plumber to look at the sink")
+    llm.responder = lambda p: extraction(act("save_to_collection", collection="gift_ideas", title="Kindle Paperwhite"))
+    post(client, event_id="imessage:2", text="I'd love a kindle paperwhite")
+    rv = {e["event"]["id"]: e for e in client.get("/api/v1/review", headers=J).json()["items"]}
+    plumber, kindle = rv["imessage:1"], rv["imessage:2"]
+    assert plumber["proposals"][0]["short_title"] == "Call plumber re: sink"
+    assert plumber["proposals"][0]["tiny_title"] == "Plumber sink"
+    assert plumber["reasons"] == ["confidence 0.55 < 0.75"] and plumber["reasons_text"] == "Not sure this is a to-do"
+    assert kindle["proposals"][0]["short_title"] is None
+    assert kindle["reasons_text"] == "Check who this gift is for"
+    # the Today card carries the same entry
+    b = client.get("/api/v1/timeline", headers=J).json()["banner"]
+    assert b["count"] == 2 and b["entry"] == rv[b["entry"]["event"]["id"]]
+    # and so does a message's own page
+    assert client.get("/api/v1/events/imessage:1", headers=J).json()["proposals"][0]["short_title"] == "Call plumber re: sink"
+
+
+def test_reasons_in_plain_words():
+    from app.api_v1 import reasons_text
+    todo, event = {"op": "create_reminder"}, {"op": "create_event"}
+    gift = {"op": "create_reminder", "collection_key": "gift_ideas"}
+    place = {"op": "create_reminder", "collection_key": "places"}
+    unsure = ["confidence 0.55 < 0.75"]
+    assert reasons_text(unsure, [todo]) == "Not sure this is a to-do"
+    assert reasons_text(unsure, [todo, todo]) == "Not sure this is a to-do"
+    assert reasons_text(unsure, [event]) == "Not sure this is an event"
+    assert reasons_text(unsure, [gift]) == "Not sure this is a gift idea"
+    assert reasons_text(unsure, [place]) == "Not sure this is something to save"
+    assert reasons_text(unsure, [todo, event]) == "Not sure about this one"
+    assert reasons_text(unsure, [{"op": "update_item"}]) == "Not sure about this one"
+    assert reasons_text(unsure, []) == "Not sure about this one"
+    assert reasons_text(["Kindle: check who this gift is for"], [gift]) == "Check who this gift is for"
+    assert reasons_text(["Paint: due date 2026-01-02 is in the past", "Swim: start 2026-01-02 09:00 is in the past"],
+                        [todo, event]) == "The date is in the past"                     # said once
+    assert reasons_text(unsure + ["Kindle: check who this gift is for"], [gift]) == \
+        "Not sure this is a gift idea · Check who this gift is for"
+    assert reasons_text(["9 actions in one message"], [todo]) == "A lot in one message"
+    assert reasons_text(["Swim: invalid date/time (bad)"], [todo]) == "Couldn’t read the date"
+    assert reasons_text(["Swim: invalid start/end (bad)"], []) == "Couldn’t read the time"
+    assert reasons_text(["Swim: event has no start"], []) == "No start time"
+    assert reasons_text(["Lamp: unknown or disabled collection 'wishes'"], []) == "Not sure where to save this"
+    assert reasons_text(["Eggs: refers to an item I can't find (#3)"], []) == "Can’t find what this changes"
+    assert reasons_text(["something new"], [todo]) == "Something new"                   # unknown: as written
+    assert reasons_text([], [todo]) is None and reasons_text([""], []) is None
+    assert not any(reasons_text([r], [todo]).endswith((".", "…")) for r in unsure + ["x is in the past"])
 
 
 def test_notifications_feed(client, llm):

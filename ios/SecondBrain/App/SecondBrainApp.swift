@@ -84,7 +84,15 @@ struct RootView: View {
                 ConnectView()
             }
         }
-        .overlay(alignment: .top) { ToastView() }
+        // What an action says ("Done", "Moved to Tomorrow") sits just above the bar. An error stays at
+        // the top, where a half sheet cannot cover it.
+        .overlay(alignment: .top) { ToastView(errors: true) }
+        .overlay(alignment: .bottom) { ToastView(errors: false).padding(.bottom, toastLift) }
+    }
+
+    /// 8 pt above iPhone's bar; where there is no bar, 8 pt above the bottom safe area.
+    private var toastLift: CGFloat {
+        app.isConnected && !app.wide ? PhoneBar.glassHeight + PhoneBar.lift + 8 : 8
     }
 }
 
@@ -97,6 +105,11 @@ struct MainTabs: View {
     /// iPad in portrait (tabs along the top, no sidebar with its own Capture): a floating glass +.
     /// On iPhone the + sits beside the tab capsule in the bottom bar.
     private var floatingCapture: Bool { wide && portrait }
+    /// Nothing to capture on Settings; the + only covered rows.
+    private var showsFloatingCapture: Bool { floatingCapture && app.tab != .more }
+    private static let floatingLift: CGFloat = 24
+    /// The floating +, its lift and 10 pt of air.
+    private static let floatingClearance: CGFloat = PhoneBar.glassHeight + floatingLift + 10
     @State private var keyboardUp = false
 
     private var selection: Binding<AppTab> {
@@ -120,8 +133,8 @@ struct MainTabs: View {
             Tab("Lists", systemImage: "square.grid.2x2", value: AppTab.lists) { phonePage(.lists) }
             Tab("Settings", systemImage: "gearshape", value: AppTab.more) { phonePage(.more) }
         }
-        // Every screen leaves this much room at the bottom for the bar (see `underPhoneBar`).
-        .environment(\.phoneBarInset, keyboardUp ? 0 : PhoneBar.height)
+        // Every screen ends this far above the bottom safe area (see `underPhoneBar`).
+        .environment(\.phoneBarInset, keyboardUp ? 0 : PhoneBar.clearance)
         .overlay(alignment: .bottom) {
             if !keyboardUp { PhoneBar(selected: shownTab) }
         }
@@ -194,11 +207,13 @@ struct MainTabs: View {
         .tabViewSidebarHeader { SidebarHeader() }
         .tabViewSidebarFooter { SidebarShortcuts() }
         .tabViewSidebarBottomBar { SidebarActions() }
+        // The last row of a screen can be scrolled clear of the floating +.
+        .environment(\.phoneBarInset, showsFloatingCapture ? Self.floatingClearance : 0)
         .overlay(alignment: .bottomTrailing) {
-            if floatingCapture && app.tab != .more {   // nothing to capture on Settings; the + only covered rows
+            if showsFloatingCapture {
                 CaptureButton()
                     .padding(.trailing, 20)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, Self.floatingLift)
             }
         }
     }
@@ -242,9 +257,14 @@ private struct PeoplePlaceholder: View {
 }
 
 /// iPhone's bottom bar: the tabs in a compact Liquid Glass capsule, and the + as its own round button.
+/// Nothing is drawn behind either shape: the page scrolls beneath the glass and shows between them.
 private struct PhoneBar: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let selected: AppTab
+    /// Under 360 pt across the slots narrow, so the capsule, a gap and the + still fit.
+    @State private var narrow = false
 
     struct Item: Identifiable {
         let tab: AppTab
@@ -259,77 +279,104 @@ private struct PhoneBar: View {
         Item(tab: .lists, title: "Lists", symbol: "square.grid.2x2.fill"),
         Item(tab: .more, title: "Settings", symbol: "gearshape.fill"),
     ]
-    /// The room screens leave for the bar.
-    static let height: CGFloat = 60
+    /// The glass is this tall and floats `lift` above the bottom safe area.
+    static let glassHeight: CGFloat = 56
+    static let lift: CGFloat = 2
+    /// How far above the safe area a screen's last row stops: the glass, its lift and 10 pt of air.
+    static let clearance: CGFloat = glassHeight + lift + 10
 
     private var waiting: Int { (app.info?.reviewCount ?? 0) + (app.info?.learned?.count ?? 0) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 2) {
-                ForEach(shown) { t in
-                    Button { tap(t.tab) } label: {
-                        Image(systemName: t.symbol)
-                            .font(.system(size: 21, weight: .medium))
-                            .foregroundStyle(selected == t.tab ? Color.accentColor : Color.primary)
-                            .frame(width: collapsed ? 44 : 58, height: 44)
-                            .background(selected == t.tab && !collapsed ? Color.primary.opacity(0.1) : Color.clear,
-                                        in: .capsule)
-                            .overlay(alignment: .topTrailing) {
-                                if t.tab == .more && waiting > 0 {
-                                    Text("\(waiting)")
-                                        .font(.caption2.weight(.bold)).foregroundStyle(.white)
-                                        .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-                                        .background(Color.red, in: .capsule)
-                                        .offset(x: -6, y: 2)
-                                }
-                            }
-                            .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(t.title)
-                    .accessibilityHint(collapsed ? "Shows all tabs" : "")
-                    .accessibilityIdentifier(collapsed ? "tab-bar-collapsed" : "tab-\(t.title)")
-                    .accessibilityAddTraits(selected == t.tab ? [.isSelected] : [])
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 0) {
+                HStack(spacing: 2) {
+                    ForEach(shown) { t in slot(t) }
                 }
+                .padding(6)
+                .barGlass()
+                // Reduce Motion: the two states cross-fade instead of the capsule changing shape.
+                .id(reduceMotion && collapsed)
+                .transition(.opacity)
+                Spacer(minLength: 12)
+                CaptureButton()
             }
-            .padding(6)
-            .glassEffect(.regular, in: .capsule)
-            Spacer(minLength: 0)
-            CaptureButton()
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 2)
-        // What scrolls under the bar fades into the page's own background (black in Dark Mode) just above
-        // it, and the bar itself sits on that solid colour: no text behind the glass, nothing lighter below.
-        .background(alignment: .top) {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [Self.page.opacity(0), Self.page], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 36)
-                Self.page
-            }
-            .padding(.top, -44)
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
-        }
+        .padding(.bottom, Self.lift)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 360 } action: { narrow = $0 }
         .onChange(of: selected) { app.barReset() }
     }
 
-    /// The background every tab's screens sit on.
-    private static let page = Color(.systemGroupedBackground)
+    private func slot(_ t: Item) -> some View {
+        let on = selected == t.tab
+        return Button { tap(t.tab) } label: {
+            Image(systemName: t.symbol)
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(on ? Color.accentColor : Color.primary)
+                .frame(width: collapsed ? 44 : (narrow ? 48 : 58), height: 44)
+                .background(on && !collapsed ? Color.primary.opacity(scheme == .dark ? 0.14 : 0.1) : Color.clear,
+                            in: .capsule)
+                .overlay(alignment: .topTrailing) {
+                    if t.tab == .more && waiting > 0 { badge }
+                }
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t.title)
+        .accessibilityHint(collapsed ? "Shows all tabs" : "")
+        .accessibilityIdentifier(collapsed ? "tab-bar-collapsed" : "tab-\(t.title)")
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+        // The icons carry no words: touch and hold shows the name at large text sizes.
+        .accessibilityShowsLargeContentViewer { Label(t.title, systemImage: t.symbol) }
+    }
+
+    /// What is waiting in Settings: the shared count badge in the one red.
+    private var badge: some View {
+        CountBadge(waiting, kind: .red).offset(x: -5, y: 1)
+    }
 
     private var collapsed: Bool { app.barCollapsed }
     /// Scrolled down: only the tab you're on, like the system tab bar. Tap it for the rest.
     private var shown: [Item] { collapsed ? Self.tabs.filter { $0.tab == selected } : Self.tabs }
 
-    /// Tapping the tab you're on goes back to its first screen, like the system tab bar.
+    /// Tapping the tab you're on goes back to its first screen, like the system tab bar; already there,
+    /// it asks that screen for its top.
     private func tap(_ tab: AppTab) {
         if collapsed { app.setBarCollapsed(false); return }
-        if selected == tab { app.paths[tab] = [] } else { app.tab = tab }
+        guard selected == tab else { app.tab = tab; return }
+        if (app.paths[tab] ?? []).isEmpty { app.barAskedForTop() } else { app.paths[tab] = [] }
     }
 }
 
-/// The round + (press and hold to start talking): the same clear glass as the bars.
+private extension View {
+    /// The bar's glass. Reduce Transparency makes it opaque in the surface colour (still with nothing
+    /// behind it); Increase Contrast outlines it.
+    func barGlass(interactive: Bool = false) -> some View { modifier(BarGlass(interactive: interactive)) }
+}
+
+private struct BarGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
+        Group {
+            if opaque {
+                content.background(Color(.secondarySystemGroupedBackground), in: .capsule)
+            } else {
+                content.glassEffect(.regular.interactive(interactive), in: .capsule)
+            }
+        }
+        .overlay {
+            if contrast == .increased {
+                Capsule().strokeBorder(Color(.separator), lineWidth: 1).allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+/// The round + (press and hold to start talking): the same glass as the tab capsule.
 private struct CaptureButton: View {
     @Environment(AppModel.self) private var app
 
@@ -338,8 +385,8 @@ private struct CaptureButton: View {
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(.tint)
-                .frame(width: 56, height: 56)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .frame(width: PhoneBar.glassHeight, height: PhoneBar.glassHeight)
+                .barGlass(interactive: true)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in app.startCapture(dictate: true) })
@@ -378,9 +425,10 @@ extension View {
 }
 
 extension View {
-    /// For a screen inside a tab: on iPhone it leaves room at the bottom for our own bar (`PhoneBar`) and
-    /// keeps the system tab bar hidden. Pages opened by a route get it from `withRoutes`; a page pushed by
-    /// a plain NavigationLink has to ask for it.
+    /// For a screen inside a tab: on iPhone it ends 68 pt above the bottom safe area, so its last row
+    /// clears our own bar (`PhoneBar`), and keeps the system tab bar hidden. This is the only place that
+    /// room is made: no screen adds a spacer of its own. Pages opened by a route get it from `withRoutes`;
+    /// a page pushed by a plain NavigationLink has to ask for it.
     func underPhoneBar() -> some View { modifier(UnderPhoneBar()) }
 }
 
@@ -390,8 +438,13 @@ private struct UnderPhoneBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Lists scroll clear of the bar; their backgrounds still run under it.
+            // Clear room at the end of every screen: rows are drawn, and seen, beneath the glass, and the
+            // last one can always be scrolled above it. An inset (not content margins) so screens that
+            // don't scroll are lifted too.
             .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: inset) }
+            // No system fade at the bottom either, under the bar or under iPad's floating +; the top
+            // keeps its own.
+            .scrollEdgeEffectHidden(!app.wide || inset > 0, for: .bottom)
             .toolbarVisibility(app.wide ? .automatic : .hidden, for: .tabBar)
             // How far this screen is scrolled, kept within what it can scroll (no bounce at either end).
             .onScrollGeometryChange(for: CGFloat.self) { g in
@@ -409,7 +462,8 @@ private struct PhoneBarInsetKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The room iPhone's bottom bar takes (0 on iPad, and while the keyboard is up).
+    /// The room a screen leaves at its end for what floats over it: iPhone's bottom bar (0 while the
+    /// keyboard is up), or iPad's + in portrait.
     var phoneBarInset: CGFloat {
         get { self[PhoneBarInsetKey.self] }
         set { self[PhoneBarInsetKey.self] = newValue }

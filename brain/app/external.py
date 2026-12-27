@@ -14,7 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from .config import Config
-from .models import DB
+from .models import DB, utcnow
 
 
 class SnapEvent(BaseModel):
@@ -55,6 +55,11 @@ class Snapshot(BaseModel):
     calendars: list[SnapCalendar] | None = Field(default=None, max_length=300)  # every calendar + list, even empty
 
 
+DONE_LOG_KEY = "ext_done_log"   # what was ticked and when (ext_done is only the ids the Mac hasn't applied)
+DONE_LOG_SIZE = 400
+DONE_LOG_DAYS = 30
+
+
 def _canon(s: str) -> str:
     return unicodedata.normalize("NFC", (s or "").strip()).casefold()
 
@@ -73,6 +78,11 @@ class External:
             still_open = {r.id for r in snap.reminders}
             done = [i for i in (self.db.kv_get("ext_done", []) or []) if i in still_open]
             self.db.kv_set("ext_done", done)  # ticks the Mac has applied drop out of the snapshot
+            # Open again without our tick waiting: it was un-ticked in Reminders, so it isn't done any more.
+            log = self._done_log()
+            kept = [r for r in log if r["apple_id"] not in still_open or r["apple_id"] in done]
+            if len(kept) != len(log):
+                self.db.kv_set(DONE_LOG_KEY, kept)
         if snap.calendars is not None:
             cur["calendars"] = [c.model_dump(mode="json") for c in snap.calendars]
         cur["received_at"] = datetime.now(timezone.utc).isoformat()
@@ -100,11 +110,44 @@ class External:
     def done_ids(self) -> set[str]:
         return set(self.db.kv_get("ext_done", []) or [])
 
-    def mark_done(self, apple_id: str, done: bool = True) -> None:
+    def mark_done(self, apple_id: str, done: bool = True, at: datetime | None = None) -> None:
+        """Tick (or un-tick) one of your own reminders, and remember what it was and when.
+
+        The id list is what the Mac hasn't applied yet; the record outlives it, because a ticked reminder
+        drops out of the Mac's snapshot and Today still shows it where it was ticked."""
         ids = [i for i in (self.db.kv_get("ext_done", []) or []) if i != apple_id][-200:]
+        log = self._done_log()
+        was = next((r for r in log if r["apple_id"] == apple_id), None)
+        log = [r for r in log if r["apple_id"] != apple_id]
         if done:
             ids.append(apple_id)
+            r = self.reminder(apple_id) or was
+            if r:   # ticking it twice keeps the first time
+                when = at.astimezone(timezone.utc).isoformat() if at else (was or {}).get("at") or utcnow()
+                log.append({"apple_id": apple_id, "title": r.get("title") or "", "list": r.get("list"),
+                            "list_color": r.get("list_color"), "due": r.get("due"), "due_time": r.get("due_time"),
+                            "at": when})
+        elif was and not self.reminder(apple_id):
+            self._put_back(was)   # the Mac had already ticked it; show it open until its next snapshot says so
         self.db.kv_set("ext_done", ids)
+        self.db.kv_set(DONE_LOG_KEY, log[-DONE_LOG_SIZE:])
+
+    def _done_log(self) -> list[dict[str, Any]]:
+        return list(self.db.kv_get(DONE_LOG_KEY, []) or [])
+
+    def done_records(self) -> list[dict[str, Any]]:
+        """Your own reminders ticked in the app, oldest first: {apple_id, title, list, list_color, due,
+        due_time, at}. Reminders ticked in Apple's Reminders app never get one."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=DONE_LOG_DAYS)).isoformat()
+        return [r for r in self._done_log() if (r.get("at") or "") >= cutoff]
+
+    def _put_back(self, rec: dict[str, Any]) -> None:
+        cur = self._snap()
+        cur.setdefault("reminders", []).append(
+            {"id": rec["apple_id"], "title": rec.get("title") or "", "list": rec.get("list"),
+             "list_color": rec.get("list_color"), "due": rec.get("due"), "due_time": rec.get("due_time"),
+             "priority": 0, "ours": False})
+        self.db.kv_set("snapshot", cur)
 
     def reminder(self, apple_id: str) -> dict[str, Any] | None:
         return next((r for r in self._snap().get("reminders", []) if r["id"] == apple_id), None)

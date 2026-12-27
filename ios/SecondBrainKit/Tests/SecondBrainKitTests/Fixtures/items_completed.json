@@ -1,0 +1,109 @@
+{
+  "tab": "history",
+  "counts": {
+    "todos": 0,
+    "collections": 0,
+    "history": 1
+  },
+  "items": [
+    {
+      "id": "itm_001a2b9c6acc3938128d4",
+      "title": "Bananas",
+      "kind": "reminder",
+      "category": "todo",
+      "collection": null,
+      "collection_label": null,
+      "person": null,
+      "status": "completed",
+      "due": null,
+      "due_time": null,
+      "start": null,
+      "end": null,
+      "all_day": false,
+      "location": null,
+      "list": "Groceries",
+      "section": null,
+      "tags": [],
+      "url": null,
+      "first_step": null,
+      "steps": [],
+      "steps_done": [],
+      "repeat": null,
+      "notes": "📝 Note to self · Sun Dec 27\nYou: “Add Bananas to Groceries”\n[ha:listadd:20261227171215041591]",
+      "my_notes": null,
+      "short_title": null,
+      "tiny_title": null,
+      "short_title_mine": false,
+      "outdoor": false,
+      "origin_event_id": "listadd:20261227171215041591",
+      "created_at": "2026-12-27T23:12:15.043+00:00",
+      "updated_at": "2026-12-27T23:12:15.061+00:00",
+      "completed_at": "2026-12-27T23:12:15.061079+00:00",
+      "origin": {
+        "text": "Add Bananas to Groceries",
+        "sender": "Me",
+        "from_me": true,
+        "at": "2026-12-27T17:12:15.041591-06:00"
+      },
+      "log": [
+        {
+          "action": "planned",
+          "at": "2026-12-27T23:12:15.044+00:00",
+          "event_id": "listadd:20261227171215041591",
+          "detail": null
+        },
+        {
+          "action": "created",
+          "at": "2026-12-27T23:12:15.051+00:00",
+          "event_id": "listadd:20261227171215041591",
+          "detail": null
+        },
+        {
+          "action": "completed",
+          "at": "2026-12-27T23:12:15.056+00:00",
+          "event_id": null,
+          "detail": "via app"
+        }
+      ]
+    },
+    {
+      "id": "apple:R-milk",
+      "apple_id": "R-milk",
+      "title": "Milk",
+      "kind": "reminder",
+      "category": "todo",
+      "collection": null,
+      "collection_label": null,
+      "person": null,
+      "status": "completed",
+      "due": null,
+      "due_time": null,
+      "start": null,
+      "end": null,
+      "all_day": false,
+      "location": null,
+      "list": "Groceries",
+      "section": null,
+      "tags": [],
+      "url": null,
+      "first_step": null,
+      "steps": [],
+      "steps_done": [],
+      "repeat": null,
+      "notes": null,
+      "my_notes": null,
+      "short_title": null,
+      "tiny_title": null,
+      "short_title_mine": false,
+      "outdoor": null,
+      "origin_event_id": null,
+      "created_at": null,
+      "updated_at": "2026-12-27T23:12:15.033+00:00",
+      "completed_at": "2026-12-27T23:12:15.033+00:00",
+      "origin": null,
+      "log": []
+    }
+  ],
+  "groups": [],
+  "upcoming": []
+}

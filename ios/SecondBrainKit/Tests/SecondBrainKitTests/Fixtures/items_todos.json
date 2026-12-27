@@ -7,7 +7,7 @@
   },
   "items": [
     {
-      "id": "itm_001a2b3c0742253237aaf",
+      "id": "itm_001a2b9c616f2c8efd307",
       "title": "Maybe paint the fence",
       "kind": "reminder",
       "category": "todo",
@@ -15,7 +15,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "proposed",
-      "due": "2026-12-24",
+      "due": "2026-12-25",
       "due_time": null,
       "start": null,
       "end": null,
@@ -31,89 +31,33 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Sat Dec 26\nWife: “we should paint the fence sometime”\n[ha:imessage:3]",
+      "notes": "👤 Wife · Sun Dec 27\nWife: “we should paint the fence sometime”\n[ha:imessage:3]",
       "my_notes": null,
       "short_title": null,
       "tiny_title": "Paint fence",
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:3",
-      "created_at": "2026-12-26T19:07:44.034+00:00",
-      "updated_at": "2026-12-26T19:07:44.034+00:00",
+      "created_at": "2026-12-27T23:11:36.690+00:00",
+      "updated_at": "2026-12-27T23:11:36.690+00:00",
       "completed_at": null,
       "origin": {
         "text": "we should paint the fence sometime",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-12-26T13:07:44.024387-06:00"
+        "at": "2026-12-27T17:11:36.686492-06:00"
       },
       "log": [
         {
           "action": "proposed",
-          "at": "2026-12-26T19:07:44.034+00:00",
+          "at": "2026-12-27T23:11:36.690+00:00",
           "event_id": "imessage:3",
           "detail": null
         }
       ]
     },
     {
-      "id": "itm_001a2b3c074000039e87a",
-      "title": "Send Wife the photos",
-      "kind": "reminder",
-      "category": "todo",
-      "collection": null,
-      "collection_label": null,
-      "person": "Wife",
-      "status": "active",
-      "due": "2026-12-27",
-      "due_time": null,
-      "start": null,
-      "end": null,
-      "all_day": false,
-      "location": null,
-      "list": "Household",
-      "section": null,
-      "tags": [
-        "Wife"
-      ],
-      "url": null,
-      "first_step": null,
-      "steps": [],
-      "steps_done": [],
-      "repeat": null,
-      "notes": "👤 Wife · Sat Dec 26\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
-      "my_notes": null,
-      "short_title": null,
-      "tiny_title": "Wife photos",
-      "short_title_mine": false,
-      "outdoor": false,
-      "origin_event_id": "imessage:1",
-      "created_at": "2026-12-26T19:07:44.000+00:00",
-      "updated_at": "2026-12-26T19:07:44.019+00:00",
-      "completed_at": null,
-      "origin": {
-        "text": "call the plumber at 3 today, and send me the photos",
-        "sender": "Wife",
-        "from_me": false,
-        "at": "2026-12-26T13:07:43.993897-06:00"
-      },
-      "log": [
-        {
-          "action": "planned",
-          "at": "2026-12-26T19:07:44.000+00:00",
-          "event_id": "imessage:1",
-          "detail": null
-        },
-        {
-          "action": "created",
-          "at": "2026-12-26T19:07:44.019+00:00",
-          "event_id": "imessage:1",
-          "detail": null
-        }
-      ]
-    },
-    {
-      "id": "itm_001a2b3c073ffed3b1bc0",
+      "id": "itm_001a2b9c616dc95055fe0",
       "title": "Call the plumber",
       "kind": "reminder",
       "category": "todo",
@@ -121,7 +65,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "active",
-      "due": "2026-12-26",
+      "due": "2026-12-27",
       "due_time": "15:00",
       "start": null,
       "end": null,
@@ -137,32 +81,88 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Sat Dec 26\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
+      "notes": "👤 Wife · Sun Dec 27\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1]",
       "my_notes": null,
       "short_title": null,
       "tiny_title": "Call plumber",
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:1",
-      "created_at": "2026-12-26T19:07:43.999+00:00",
-      "updated_at": "2026-12-26T19:07:44.015+00:00",
+      "created_at": "2026-12-27T23:11:36.668+00:00",
+      "updated_at": "2026-12-27T23:11:36.680+00:00",
       "completed_at": null,
       "origin": {
         "text": "call the plumber at 3 today, and send me the photos",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-12-26T13:07:43.993897-06:00"
+        "at": "2026-12-27T17:11:36.663138-06:00"
       },
       "log": [
         {
           "action": "planned",
-          "at": "2026-12-26T19:07:44.000+00:00",
+          "at": "2026-12-27T23:11:36.668+00:00",
           "event_id": "imessage:1",
           "detail": null
         },
         {
           "action": "created",
-          "at": "2026-12-26T19:07:44.015+00:00",
+          "at": "2026-12-27T23:11:36.680+00:00",
+          "event_id": "imessage:1",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "id": "itm_001a2b9c616dcb600014f",
+      "title": "Send Wife the photos",
+      "kind": "reminder",
+      "category": "todo",
+      "collection": null,
+      "collection_label": null,
+      "person": "Wife",
+      "status": "active",
+      "due": "2026-12-28",
+      "due_time": null,
+      "start": null,
+      "end": null,
+      "all_day": false,
+      "location": null,
+      "list": "Household",
+      "section": null,
+      "tags": [
+        "Wife"
+      ],
+      "url": null,
+      "first_step": null,
+      "steps": [],
+      "steps_done": [],
+      "repeat": null,
+      "notes": "👤 Wife · Sun Dec 27\nWife: “call the plumber at 3 today, and send me the photos”\n[ha:imessage:1#1]",
+      "my_notes": null,
+      "short_title": null,
+      "tiny_title": "Wife photos",
+      "short_title_mine": false,
+      "outdoor": false,
+      "origin_event_id": "imessage:1",
+      "created_at": "2026-12-27T23:11:36.668+00:00",
+      "updated_at": "2026-12-27T23:11:36.683+00:00",
+      "completed_at": null,
+      "origin": {
+        "text": "call the plumber at 3 today, and send me the photos",
+        "sender": "Wife",
+        "from_me": false,
+        "at": "2026-12-27T17:11:36.663138-06:00"
+      },
+      "log": [
+        {
+          "action": "planned",
+          "at": "2026-12-27T23:11:36.669+00:00",
+          "event_id": "imessage:1",
+          "detail": null
+        },
+        {
+          "action": "created",
+          "at": "2026-12-27T23:11:36.682+00:00",
           "event_id": "imessage:1",
           "detail": null
         }
@@ -173,13 +173,13 @@
   "upcoming": [
     {
       "title": "Call the plumber",
-      "when": "2026-12-26T15:00:00-06:00",
+      "when": "2026-12-27T15:00:00-06:00",
       "all_day": false,
       "kind": "reminder",
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2b3c073ffed3b1bc0",
+      "item_id": "itm_001a2b9c616dc95055fe0",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,
@@ -188,13 +188,13 @@
     },
     {
       "title": "Send Wife the photos",
-      "when": "2026-12-27T23:59:00-06:00",
+      "when": "2026-12-28T23:59:00-06:00",
       "all_day": true,
       "kind": "reminder",
       "where": "Household",
       "who": "Wife",
       "location": null,
-      "item_id": "itm_001a2b3c074000039e87a",
+      "item_id": "itm_001a2b9c616dcb600014f",
       "event_id": "imessage:1",
       "external": false,
       "apple_id": null,

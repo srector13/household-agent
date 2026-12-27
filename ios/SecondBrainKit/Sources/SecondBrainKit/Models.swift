@@ -50,6 +50,9 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
     public var origin: Origin?
     public var log: [LogEntry]?
     public var why: String?              // candidates only
+    /// Completed rows only (`items(tab: "history", apple: true)`): one of your own reminders, ticked in the
+    /// app. It is not an item: put it back with `appleDone(_:done: false)`, never by its `id`. Brain ≥ 0.32.
+    public var appleId: String?
 
     public struct Origin: Codable, Hashable, Sendable {
         public var text: String
@@ -100,7 +103,7 @@ public struct Item: Codable, Hashable, Identifiable, Sendable {
         case outdoor
         case repeatRule = "repeat", stepsDoneRaw = "steps_done"
         case createdAt = "created_at", updatedAt = "updated_at", completedAt = "completed_at", origin
-        case log, why
+        case log, why, appleId = "apple_id"
     }
 }
 
@@ -364,13 +367,35 @@ public struct Person: Codable, Hashable, Identifiable, Sendable {
     /// Keep in touch every N days (nil = off).
     public var cadenceDays: Int?
     public var nextDate: PersonDate?
+    // People v3 (brain ≥ 0.32; nil on older brains)
+    /// Pinned to the top of People, and the place there (0 first; the order you pinned them).
+    public var pinned: Bool?
+    public var pinOrder: Int?
+    /// Open between the two of you: your promises, what you wait on from them, a call to return and a
+    /// question you haven't answered. The number on a face.
+    public var betweenYou: Int?
+    /// "Brother-in-law": the relationship before any " (…)", with a capital, when it is short enough for a
+    /// caption (16 characters); nil otherwise.
+    public var relationshipShort: String?
+    /// The brain's group as one word ("Family", "Friend", "School", "Provider", "Group chat"); nil for none.
+    public var sectionLabel: String?
+    /// Someone you text one to one (not a group chat, not someone only mentioned).
+    public var canMessage: Bool?
+    /// `canMessage`, and the handle is a phone number.
+    public var canCall: Bool?
     public var id: String { key }
 
     enum CodingKeys: String, CodingKey {
         case key, label, handle, group, photo, contactName = "contact_name", mentioned, last, promises
         case waiting, gifts, facts, todos, relationship, section, lastTalked = "last_talked"
         case cadenceDays = "cadence_days", nextDate = "next_date"
+        case pinned, pinOrder = "pin_order", betweenYou = "between_you", relationshipShort = "relationship_short"
+        case sectionLabel = "section_label", canMessage = "can_message", canCall = "can_call"
     }
+
+    public var isPinned: Bool { pinned ?? false }
+    /// Who they are, for a row's caption: the short relationship, else the group word, else nothing.
+    public var whoCaption: String? { relationshipShort ?? sectionLabel }
 }
 
 /// A birthday, anniversary or other date: `on`/`days` say when it next comes round (nil = a one-off that passed).
@@ -419,8 +444,10 @@ public struct PeopleSection: Codable, Hashable, Identifiable, Sendable {
 }
 
 /// "Sarah asked you something", "Nick's invoice is late", "Mom's birthday in 5 days", "Call Dad — it's been 3 weeks".
+/// `title` / `subtitle` / `action` are whole sentences from the brain; from 0.32 the fields under them let
+/// the app compose its own.
 public struct PeopleAttention: Codable, Hashable, Identifiable, Sendable {
-    /// reply | waiting | date | checkin
+    /// reply | waiting | date | checkin, and from brain 0.32: callback | promise
     public var kind: String
     public var key: String
     public var label: String
@@ -433,10 +460,41 @@ public struct PeopleAttention: Codable, Hashable, Identifiable, Sendable {
     public var rank: Int?
     /// What snooze / dismiss refer to ("checkin:mom", "date:sarah:2026-12-22"). Brain ≥ 0.25.
     public var nudgeId: String?
+    // Brain ≥ 0.32 (the first three were sent before, but not decoded)
+    /// reply: the text that asked. callback: the missed call's event.
+    public var eventId: String?
+    /// callback, promise, waiting: the to-do to tick or open.
+    public var itemId: String?
+    /// reply: when they asked. callback: when the call was missed. checkin: when you last talked (nil = never).
+    public var at: String?
+    /// The number or address to call or text: the person's, or for a callback the one the call came from.
+    public var handle: String?
+    public var canCall: Bool?
+    public var canMessage: Bool?
+    /// date: days until it (0 = today).
+    public var days: Int?
+    /// promise, waiting: days past due (1 or more), and the day it was due (YYYY-MM-DD).
+    public var lateDays: Int?
+    public var due: String?
+    /// checkin: days since you talked (nil = never), and the rhythm you set.
+    public var gapDays: Int?
+    public var cadenceDays: Int?
+    /// date: "Birthday", "Anniversary" …, and how many gift ideas are saved for them.
+    public var dateLabel: String?
+    public var giftCount: Int?
+    /// reply: the question itself, whole (80 characters at most); nil when it is longer or there is none.
+    public var questionShort: String?
+    /// callback, promise, waiting: the to-do's title, and its short form (≤ 21) when it has one.
+    public var itemTitle: String?
+    public var itemShortTitle: String?
     public var id: String { nudgeId ?? (kind + ":" + key + ":" + title) }
 
     enum CodingKeys: String, CodingKey {
         case kind, key, label, photo, title, subtitle, action, on, rank, nudgeId = "id"
+        case eventId = "event_id", itemId = "item_id", at, handle, canCall = "can_call", canMessage = "can_message"
+        case days, lateDays = "late_days", due, gapDays = "gap_days", cadenceDays = "cadence_days"
+        case dateLabel = "date_label", giftCount = "gift_count", questionShort = "question_short"
+        case itemTitle = "item_title", itemShortTitle = "item_short_title"
     }
 
     public var symbol: String {
@@ -444,9 +502,25 @@ public struct PeopleAttention: Codable, Hashable, Identifiable, Sendable {
         case "reply": "bubble.left.and.text.bubble.right"
         case "waiting": "hourglass"
         case "date": "gift"
+        case "promise": "checkmark.circle"
         default: "phone"
         }
     }
+}
+
+/// PUT /api/v1/people/{key}/pin (brain ≥ 0.32)
+public struct PinReply: Codable, Hashable, Sendable {
+    public var ok: Bool
+    public var pinned: Bool
+    /// Everyone pinned now, as keys, in the order pinned.
+    public var pins: [String]?
+}
+
+/// GET /api/v1/people/{key}/timeline (brain ≥ 0.32): an older page of someone's history.
+public struct PersonTimeline: Codable, Hashable, Sendable {
+    public var timeline: [PersonDetail.Moment]
+    /// There is still more before the last of these (ask again with its `at`).
+    public var more: Bool
 }
 
 public enum NudgeAction: String, Sendable { case snooze, dismiss, clear }
@@ -566,27 +640,61 @@ public struct PersonDetail: Codable, Hashable, Sendable {
     /// Messages, things added, events and done items mixed, newest first.
     public var timeline: [Moment]?
     public var giftsGiven: [GiftGiven]?
+    // People v3 (brain ≥ 0.32; nil on older brains)
+    /// History goes further back than `timeline` (BrainAPI.personTimeline has the rest).
+    public var timelineMore: Bool?
+    /// Open "Call back …" to-dos from missed calls, newest first. They are in `todos` as well.
+    public var callbacks: [Callback]?
+    /// `todos` without events and call-backs, in order: dated ones soonest first, then undated, newest first.
+    public var openTodos: [Item]?
 
     enum CodingKeys: String, CodingKey {
         case person, promises, waiting, todos, gifts, facts, other, done, messages, profile
         case owesReply = "owes_reply", comingUp = "coming_up", dates, timeline, giftsGiven = "gifts_given"
+        case timelineMore = "timeline_more", callbacks, openTodos = "open_todos"
     }
 
     public struct OwedReply: Codable, Hashable, Sendable {
         public var eventId: String?
         public var text: String
         public var at: String?
-        enum CodingKeys: String, CodingKey { case eventId = "event_id", text, at }
+        /// The question itself, whole (80 characters at most); nil when it is longer. Brain ≥ 0.32.
+        public var questionShort: String?
+        enum CodingKeys: String, CodingKey { case eventId = "event_id", text, at, questionShort = "question_short" }
+    }
+
+    /// A missed call to return.
+    public struct Callback: Codable, Hashable, Identifiable, Sendable {
+        public var item: Item
+        /// When the call was missed.
+        public var at: String?
+        /// The number it came from (the person may have none of their own).
+        public var handle: String?
+        public var canCall: Bool?
+        public var id: String { item.id }
+        enum CodingKeys: String, CodingKey { case item, at, handle, canCall = "can_call" }
     }
 
     public struct ComingUp: Codable, Hashable, Identifiable, Sendable {
         /// date | event
         public var kind: String
         public var title: String
+        /// A date: YYYY-MM-DD. An event: when it starts.
         public var on: String?
         public var days: Int?
         public var detail: String?
+        /// An event's item (it was sent before 0.32, but not decoded).
+        public var itemId: String?
+        // Brain ≥ 0.32
+        public var allDay: Bool?
+        /// The event's calendar colour ("#FF9500"), when the Mac has told the brain.
+        public var color: String?
+        /// A date's name alone ("Birthday"); `title` also carries the day.
+        public var dateLabel: String?
         public var id: String { kind + title + (on ?? "") }
+        enum CodingKeys: String, CodingKey {
+            case kind, title, on, days, detail, itemId = "item_id", allDay = "all_day", color, dateLabel = "date_label"
+        }
     }
 
     public struct Moment: Codable, Hashable, Identifiable, Sendable {
@@ -596,8 +704,23 @@ public struct PersonDetail: Codable, Hashable, Sendable {
         public var at: String?
         public var eventId: String?
         public var itemId: String?
+        // Brain ≥ 0.32
+        /// message, sent: the opening sentences, whole (about 120 characters; `title` is the first 240).
+        public var preview: String?
+        /// message, sent: how the text was handled ("done", "needs_review", "skipped" …).
+        public var status: String?
+        /// added, event: who sent the text it came from; nil for what you added or said yourself.
+        public var sentBy: String?
+        /// added, event: where it came from ("imessage", "call", "manual", "mail" …).
+        public var source: String?
+        /// event: its own start, and whether it is all day.
+        public var start: String?
+        public var allDay: Bool?
         public var id: String { kind + (at ?? "") + title }
-        enum CodingKeys: String, CodingKey { case kind, title, at, eventId = "event_id", itemId = "item_id" }
+        enum CodingKeys: String, CodingKey {
+            case kind, title, at, eventId = "event_id", itemId = "item_id"
+            case preview, status, sentBy = "from", source, start, allDay = "all_day"
+        }
 
         public var symbol: String {
             switch kind {
@@ -667,14 +790,18 @@ public struct Proposal: Codable, Hashable, Identifiable, Sendable {
     public var summary: String?
     /// "gift_ideas", "someday" … for things saved to a collection (who it's about can be changed).
     public var collectionKey: String?
+    /// The title's short form (≤ 21) for where the whole title can't wrap; nil = the title fits. Brain ≥ 0.32.
+    public var shortTitle: String?
     public var id: String { commandId }
 
     public var isGiftIdea: Bool { collectionKey == "gift_ideas" }
     public var isSaved: Bool { collectionKey != nil }
+    /// The title, then its short form when there is one (longest first).
+    public var titleForms: [String] { TitleForms.of(title, shortTitle, nil) }
 
     enum CodingKeys: String, CodingKey {
         case commandId = "command_id", op, title, due, dueTime = "due_time", start, allDay = "all_day"
-        case list, collection, person, summary, collectionKey = "collection_key"
+        case list, collection, person, summary, collectionKey = "collection_key", shortTitle = "short_title"
     }
 }
 
@@ -694,8 +821,22 @@ public struct ProposalEdit: Hashable, Sendable {
 public struct ReviewEntry: Codable, Hashable, Identifiable, Sendable {
     public var event: Message
     public var proposals: [Proposal]
+    /// The planner's own wording ("confidence 0.55 < 0.75"); cards show `why`.
     public var reasons: [String]
+    /// Why it's asking, in plain words ("Not sure this is a to-do"). Brain ≥ 0.32; nil before, or with nothing to say.
+    public var reasonsText: String?
     public var id: String { event.id }
+
+    /// The line a card shows: the brain's plain words, or its older reasons as they are.
+    public var why: String? {
+        if let t = reasonsText?.trimmingCharacters(in: .whitespaces), !t.isEmpty { return t }
+        let old = reasons.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return old.isEmpty ? nil : old.prefix(1).uppercased() + String(old.dropFirst())
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case event, proposals, reasons, reasonsText = "reasons_text"
+    }
 }
 
 public struct ReviewList: Codable, Hashable, Sendable {
@@ -944,6 +1085,23 @@ public struct SnoozeOptions: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case kind, title, options, due, dueTime = "due_time", start
+    }
+}
+
+/// GET /api/v1/move-options: the Move presets with no item to ask about, for your own reminders. The same
+/// rule as an item's `SnoozeOptions`. Brain ≥ 0.32.
+public struct MoveOptions: Codable, Hashable, Sendable {
+    public var options: [SnoozeOptions.Option]
+    /// The to-do's own time ("HH:MM"), which Tomorrow and Next Week keep; nil = they use the morning time.
+    public var dueTime: String?
+    /// The brain's clock when it worked these out.
+    public var now: String?
+
+    /// One preset by its key: "later", "tonight", "tomorrow", "weekend", "nextweek" (nil = not offered right now).
+    public func option(_ key: String) -> SnoozeOptions.Option? { options.first { $0.key == key } }
+
+    enum CodingKeys: String, CodingKey {
+        case options, dueTime = "due_time", now
     }
 }
 
@@ -2069,14 +2227,26 @@ public struct PlanSuggestion: Codable, Hashable, Identifiable, Sendable {
 /// GET /api/v1/lists
 public struct ListsHome: Codable, Hashable, Sendable {
     public var smart: [SmartList]
+    /// Your lists in the order to show them: shopping lists first, then the order you set (A–Z until you
+    /// do), hidden ones last. Never by how much is on them (brain ≥ 0.32).
     public var mine: [MyList]
     public var saved: [SavedCollection]
+    /// Ticked today in Second Brain: its own to-dos and your reminders ticked in the app ("5 today").
+    /// nil = older brain. Brain ≥ 0.32.
+    public var doneToday: Int?
+
+    enum CodingKeys: String, CodingKey { case smart, mine, saved, doneToday = "done_today" }
 
     public struct SmartList: Codable, Hashable, Identifiable, Sendable {
         /// today | upcoming | waiting | someday
         public var key: String
         public var title: String
+        /// Someday counts what has no date and is not on a shopping list (brain ≥ 0.32).
         public var count: Int
+        /// How many of them are overdue ("2 overdue" on the Today tile). nil = older brain. Brain ≥ 0.32.
+        public var overdue: Int?
+        /// Faces for the tile, two at most; the brain fills it for Waiting On only. Brain ≥ 0.32.
+        public var people: [PersonRef]?
         public var id: String { key }
 
         public var symbol: String {
@@ -2096,11 +2266,22 @@ public struct ListsHome: Codable, Hashable, Sendable {
         public var count: Int
         /// How many came from messages.
         public var fromMessages: Int
-        /// Grouped by aisle.
+        /// A shopping list: the brain's guess from whole words in the name, or your own choice
+        /// (`setListShopping`), which wins.
         public var shopping: Bool
+        /// Second Brain's own waiting list starts hidden (brain ≥ 0.32) and is shown with `setListHidden`.
         public var hidden: Bool
+        /// Second Brain's own Reminders list (its waiting list). nil = older brain. Brain ≥ 0.32.
+        public var system: Bool?
+        /// The name to show: `name`, without the leading emoji on Second Brain's own list. `name` stays the
+        /// key for every call. nil = older brain. Brain ≥ 0.32.
+        public var title: String?
         public var id: String { name }
-        enum CodingKeys: String, CodingKey { case name, color, count, fromMessages = "from_messages", shopping, hidden }
+        public var isSystem: Bool { system ?? false }
+        public var displayName: String { title ?? name }
+        enum CodingKeys: String, CodingKey {
+            case name, color, count, fromMessages = "from_messages", shopping, hidden, system, title
+        }
     }
 
     public struct SavedCollection: Codable, Hashable, Identifiable, Sendable {
@@ -2108,24 +2289,34 @@ public struct ListsHome: Codable, Hashable, Sendable {
         public var label: String
         public var count: Int
         public var preview: [String]
+        /// False for facts about people: no ring, no heart, no Loved or Done groups. nil = older brain.
+        public var tracksStatus: Bool?
         public var id: String { key }
+        public var hasStatus: Bool { tracksStatus ?? (key != "about_person") }
+        enum CodingKeys: String, CodingKey { case key, label, count, preview, tracksStatus = "tracks_status" }
     }
 }
 
 /// A to-do on a list: the timeline's entry plus where it came from and (shopping lists) its aisle.
 public struct ListLine: Codable, Hashable, Identifiable, Sendable {
+    /// `entry.shortTitle` / `entry.tinyTitle` are filled on list entries from brain 0.32.
     public var entry: TimelineEntry
     public var list: String?
+    /// Who or what it came from; nil = you typed it yourself (no sparkle).
     public var fromLabel: String?
     public var fromAt: String?
     public var aisle: String?
+    /// Your own note on it, and its link: search looks in both. Brain ≥ 0.32.
+    public var notes: String?
+    public var url: String?
     public var id: String { entry.id }
 
-    enum CodingKeys: String, CodingKey { case list, fromLabel = "from_label", fromAt = "from_at", aisle }
+    enum CodingKeys: String, CodingKey { case list, fromLabel = "from_label", fromAt = "from_at", aisle, notes, url }
 
     public init(entry: TimelineEntry, list: String? = nil, fromLabel: String? = nil, fromAt: String? = nil,
-                aisle: String? = nil) {
+                aisle: String? = nil, notes: String? = nil, url: String? = nil) {
         self.entry = entry; self.list = list; self.fromLabel = fromLabel; self.fromAt = fromAt; self.aisle = aisle
+        self.notes = notes; self.url = url
     }
 
     public init(from decoder: Decoder) throws {
@@ -2135,6 +2326,8 @@ public struct ListLine: Codable, Hashable, Identifiable, Sendable {
         fromLabel = try c.decodeIfPresent(String.self, forKey: .fromLabel)
         fromAt = try c.decodeIfPresent(String.self, forKey: .fromAt)
         aisle = try c.decodeIfPresent(String.self, forKey: .aisle)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        url = try c.decodeIfPresent(String.self, forKey: .url)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -2144,6 +2337,8 @@ public struct ListLine: Codable, Hashable, Identifiable, Sendable {
         try c.encodeIfPresent(fromLabel, forKey: .fromLabel)
         try c.encodeIfPresent(fromAt, forKey: .fromAt)
         try c.encodeIfPresent(aisle, forKey: .aisle)
+        try c.encodeIfPresent(notes, forKey: .notes)
+        try c.encodeIfPresent(url, forKey: .url)
     }
 
     /// "from Sarah · Tue" for things that came from a message.
@@ -2163,15 +2358,24 @@ public struct SmartListPage: Codable, Hashable, Sendable {
 /// GET /api/v1/lists/mine/{name}
 public struct ListDetail: Codable, Hashable, Sendable {
     public var name: String
+    /// The name to show (see `ListsHome.MyList.title`). nil = older brain. Brain ≥ 0.32.
+    public var title: String?
     public var color: String?
+    /// The brain's guess from the name, or your own choice (`setListShopping`), which wins.
     public var shopping: Bool
+    /// Second Brain's own waiting list. nil = older brain. Brain ≥ 0.32.
+    public var system: Bool?
     public var count: Int
     public var hidden: Bool
     public var sections: [Section]
-    /// Ticked off in the last two days, ready to add again.
+    /// Ticked off in the last two days, newest first (30 at most): Second Brain's own, and from brain 0.32
+    /// your reminders ticked in the app.
     public var checked: [Checked]
     /// The aisles you can move something to (shopping lists).
     public var aisles: [String]
+
+    public var displayName: String { title ?? name }
+    public var isSystem: Bool { system ?? false }
 
     public struct Section: Codable, Hashable, Identifiable, Sendable {
         public var title: String?
@@ -2180,11 +2384,17 @@ public struct ListDetail: Codable, Hashable, Sendable {
     }
 
     public struct Checked: Codable, Hashable, Identifiable, Sendable {
+        /// One of Second Brain's: put it back with `setDone(_, false)`.
         public var itemId: String?
+        /// One of your own reminders (no `itemId`): put it back with `appleDone(_:done: false)`. Brain ≥ 0.32.
+        public var appleId: String?
         public var title: String
         public var at: String?
-        public var id: String { (itemId ?? "") + title }
-        enum CodingKeys: String, CodingKey { case itemId = "item_id", title, at }
+        /// Ticked today by the brain's clock ("In Cart"); false = before ("Bought Earlier"). nil = older
+        /// brain. Brain ≥ 0.32.
+        public var today: Bool?
+        public var id: String { (itemId ?? appleId ?? "") + title }
+        enum CodingKeys: String, CodingKey { case itemId = "item_id", appleId = "apple_id", title, at, today }
     }
 }
 
@@ -2203,6 +2413,12 @@ public struct SavedCards: Codable, Hashable, Sendable {
     public var key: String
     public var label: String
     public var cards: [SavedCard]
+    /// False for facts about people: no ring, no heart, no groups. nil = older brain. Brain ≥ 0.32.
+    public var tracksStatus: Bool?
+
+    public var hasStatus: Bool { tracksStatus ?? (key != "about_person") }
+
+    enum CodingKeys: String, CodingKey { case key, label, cards, tracksStatus = "tracks_status" }
 }
 
 public struct SavedCard: Codable, Hashable, Identifiable, Sendable {
@@ -2214,15 +2430,84 @@ public struct SavedCard: Codable, Hashable, Identifiable, Sendable {
     public var linkTitle: String?
     /// Who sent it.
     public var who: String?
+    /// Who it is about or for (a gift idea's "For Sarah").
     public var person: String?
+    /// The message, cut by the brain at 140 characters: for the sheet. A row shows `rowQuote`.
     public var quote: String?
     public var at: String?
     /// want | done | loved
     public var status: String
     public var notes: String?
+    /// `who` and `person` as people, with a photo and the key of their page; nil = not one of your people
+    /// (or an older brain). Brain ≥ 0.32.
+    public var whoRef: PersonRef?
+    public var personRef: PersonRef?
+    /// The opening sentence or sentences of the message, links removed, 70 characters at most; nil when
+    /// the first sentence is longer. Brain ≥ 0.32.
+    public var quoteShort: String?
+    /// Its collection's key and label (search results name the collection). Brain ≥ 0.32.
+    public var collection: String?
+    public var collectionLabel: String?
     public var id: String { itemId }
+
+    /// The most a row's quote may hold: two lines of the text column.
+    public static let rowQuoteLimit = 70
+
+    /// The quote a row shows, whole or not at all. From an older brain: `quote` with its links removed,
+    /// when 70 characters or fewer remain.
+    public var rowQuote: String? {
+        if let q = quoteShort?.trimmingCharacters(in: .whitespaces), !q.isEmpty { return q }
+        guard let quote else { return nil }
+        let plain = quote.replacingOccurrences(of: #"(?:https?://|www\.)\S+"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .split(separator: " ").joined(separator: " ")
+        return plain.isEmpty || plain.count > Self.rowQuoteLimit ? nil : plain
+    }
 
     enum CodingKeys: String, CodingKey {
         case itemId = "item_id", title, url, image, site, linkTitle = "link_title", who, person, quote, at, status, notes
+        case whoRef = "who_ref", personRef = "person_ref", quoteShort = "quote_short"
+        case collection, collectionLabel = "collection_label"
     }
+}
+
+/// GET /api/v1/lists/all (brain ≥ 0.32): everything open in one payload. Each client keeps it and searches
+/// it on the device, by title, person, list, note and link.
+public struct ListsAll: Codable, Hashable, Sendable {
+    /// Every open to-do, Second Brain's and your own reminders, soonest first.
+    public var entries: [ListLine]
+    /// Every saved thing, each with its `collection` and `collectionLabel`.
+    public var saved: [SavedCard]
+    /// Second Brain's events ("Calendar").
+    public var events: [Item]
+    /// What is waiting for review ("To Review").
+    public var review: [Item]
+
+    enum CodingKeys: String, CodingKey { case entries, saved, events, review }
+
+    public init(entries: [ListLine] = [], saved: [SavedCard] = [], events: [Item] = [], review: [Item] = []) {
+        self.entries = entries; self.saved = saved; self.events = events; self.review = review
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entries = try c.lenient(.entries, [])
+        saved = try c.lenient(.saved, [])
+        events = try c.lenient(.events, [])
+        review = try c.lenient(.review, [])
+    }
+}
+
+/// PUT /api/v1/lists/mine/{name}: how the list stands after the change. Brain ≥ 0.32 sends `shopping`.
+public struct ListSettingReply: Codable, Hashable, Sendable {
+    public var ok: Bool?
+    public var hidden: Bool?
+    /// What the list is now: your choice, or the brain's guess from its name after nil.
+    public var shopping: Bool?
+}
+
+/// PUT /api/v1/lists/order (brain ≥ 0.32)
+public struct ListOrderReply: Codable, Hashable, Sendable {
+    public var ok: Bool?
+    /// The order as stored (shopping lists still come first on the home).
+    public var names: [String]?
 }

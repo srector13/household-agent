@@ -82,7 +82,7 @@ struct CaptureLockView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Image(systemName: "mic.fill").font(.system(size: 28, weight: .semibold)).foregroundStyle(.tint)
                     Spacer()
-                    Text("Capture a thought").font(.headline)
+                    FitPhrase(["Capture a thought", "Capture"]).font(.headline).layoutPriority(1)
                     Text("Tap and talk").font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

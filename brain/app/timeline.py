@@ -5,6 +5,8 @@ Placement rules (see docs/API.md, GET /api/v1/timeline):
 - reminders sit at their due time; on today, open reminders that are already due (earlier days, an
   earlier time, or today with no time) are `carried` up to the now line
 - reminders on another day with no time go last, as `all_day` entries ("Anytime")
+- a ticked reminder sits on the day it was ticked: at its own time if it was due that day with one,
+  otherwise at the time it was ticked (yours too, once ticked in the app; see External.done_records)
 - Second Brain's items come from the item registry (`ours`), everything else from the Mac's snapshot,
   limited to the calendars and lists switched on in "Show on Today"
 """
@@ -71,12 +73,21 @@ class Timeline:
         return base
 
     def _place_reminder(self, day: date, today: date, now: datetime, due: date | None, due_time: time | None,
-                        done: bool) -> dict[str, Any] | None:
-        """Where a reminder goes on `day`'s timeline (None = not on this day)."""
+                        done: bool, ticked: datetime | None = None) -> dict[str, Any] | None:
+        """Where a reminder goes on `day`'s timeline (None = not on this day).
+
+        `ticked` is when one of your own reminders was ticked in the app (None = not known)."""
         tz = self.cfg.tz
         if due is None:
             return None
         at = datetime.combine(due, due_time, tz) if due_time else None
+        if done and ticked is not None:
+            # Like Second Brain's own: on the day it was ticked, at its own time if that is this day,
+            # otherwise at the time it was ticked.
+            if ticked.date() != day:
+                return None
+            return {"at": at if (due == day and at is not None) else ticked, "carried": False, "late": False,
+                    "all_day": False}
         if not done and day == today and due <= today and (due < today or at is None or at < now):
             return {"at": now, "carried": True, "late": due < today or (at is not None and at < now), "all_day": False}
         if due != day:
@@ -159,7 +170,14 @@ class Timeline:
                                    past=en <= now, apple_id=e["id"], color=e.get("calendar_color"),
                                    calendar=e.get("calendar"), location=e.get("location"), category="event"))
         done_ids = self.external.done_ids()
-        for r in self.external.all_reminders():
+        ticked = {t["apple_id"]: t for t in self.external.done_records()}
+        reminders = self.external.all_reminders()
+        open_ids = {r["id"] for r in reminders}
+        # ticked ones the Mac has already applied are gone from its snapshot; the record still has them
+        gone = [{**t, "id": k} for k, t in ticked.items()
+                if k not in open_ids and (_dt(t.get("at"), tz) or now).date() == day]
+        reminders += [r for r in gone if self.external.reminder(r["id"]) is None]
+        for r in reminders:
             if not self.external.shown("list", r.get("list")):
                 continue
             try:
@@ -167,8 +185,9 @@ class Timeline:
                 due_time = _hhmm(r.get("due_time"))
             except ValueError:
                 continue
-            done = r["id"] in done_ids
-            place = self._place_reminder(day, today, now, due, due_time, done)
+            done = r["id"] in done_ids or r["id"] not in open_ids
+            when = _dt(ticked[r["id"]].get("at"), tz) if done and r["id"] in ticked else None
+            place = self._place_reminder(day, today, now, due, due_time, done, when)
             if not place:
                 continue
             out.append(self._entry(id=f"apple:{r['id']}", kind="reminder", title=r.get("title") or "",

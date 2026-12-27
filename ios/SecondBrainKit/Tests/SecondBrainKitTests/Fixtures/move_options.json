@@ -1,0 +1,41 @@
+{
+  "now": "2026-12-27T17:12:01.618660-06:00",
+  "due_time": null,
+  "options": [
+    {
+      "key": "later",
+      "label": "Later today",
+      "sub": "Today, 8:00 PM",
+      "due": "2026-12-27",
+      "due_time": "20:00"
+    },
+    {
+      "key": "tonight",
+      "label": "This evening",
+      "sub": "Today, 7:00 PM",
+      "due": "2026-12-27",
+      "due_time": "19:00"
+    },
+    {
+      "key": "tomorrow",
+      "label": "Tomorrow",
+      "sub": "7:30 AM",
+      "due": "2026-12-28",
+      "due_time": "07:30"
+    },
+    {
+      "key": "weekend",
+      "label": "This weekend",
+      "sub": "Sat Jan 2, 7:30 AM",
+      "due": "2027-01-02",
+      "due_time": "07:30"
+    },
+    {
+      "key": "nextweek",
+      "label": "Next week",
+      "sub": "Tomorrow, 7:30 AM",
+      "due": "2026-12-28",
+      "due_time": "07:30"
+    }
+  ]
+}

@@ -33,6 +33,33 @@ def test_snooze_options_are_sensible(client):
     assert sun["nextweek"]["due"] == "2026-11-23" and sun["weekend"]["due"] == "2026-11-28"
 
 
+def test_move_options_without_an_item(client):
+    """The Move sheet's presets for one of your own reminders (no item to ask about): the same rule."""
+    from test_api_v1 import save
+    from test_timeline import snapshot
+    q = client.app_state.quick
+    o = client.get("/api/v1/move-options", headers=J).json()
+    assert o["options"] == q.snooze_options() and o["due_time"] is None and o["now"]
+    keys = [x["key"] for x in o["options"]]
+    assert "tomorrow" in keys and keys[-1] == "nextweek"
+    assert {"key", "label", "sub", "due", "due_time"} <= set(o["options"][0])
+    morning = client.app_state.cfg.daily.morning_time
+    assert next(x for x in o["options"] if x["key"] == "tomorrow")["due_time"] == morning
+    save("move_options", o)
+    # a to-do with a time of its own keeps it tomorrow and next week
+    o = client.get("/api/v1/move-options?due_time=06:15", headers=J).json()
+    by = {x["key"]: x for x in o["options"]}
+    assert o["due_time"] == "06:15" and by["tomorrow"]["due_time"] == "06:15" and by["nextweek"]["due_time"] == "06:15"
+    # looked up for you when you name the reminder
+    snapshot(client)
+    o = client.get("/api/v1/move-options?apple_id=R-reg", headers=J).json()
+    assert o["due_time"] == "13:00" and {x["key"]: x for x in o["options"]}["tomorrow"]["due_time"] == "13:00"
+    o = client.get("/api/v1/move-options?apple_id=R-late", headers=J).json()     # no time of its own
+    assert o["due_time"] is None and o["options"] == q.snooze_options()
+    assert client.get("/api/v1/move-options?apple_id=nope", headers=J).json()["options"] == q.snooze_options()
+    assert client.get("/api/v1/move-options?due_time=soon", headers=J).status_code == 400
+
+
 def test_snooze_queues_update_and_logs_once(client, llm):
     it = make(client, llm, due=day(0))
     o = client.get(f"/api/items/{it['item_id']}/snooze-options", headers=J).json()

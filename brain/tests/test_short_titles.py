@@ -52,7 +52,21 @@ def test_rule_based_short_forms_keep_the_context():
         if tiny:
             assert t == tiny, (title, t)
     assert compress("Pay the water bill", MAX) == "Pay the water bill"           # fits: untouched
-    assert compress("Supercalifragilisticexpialidocious", TINY).endswith("…")
+    # one very long word: nothing (the title wraps where it is shown), never a cut word with "…"
+    assert compress("Supercalifragilisticexpialidocious", TINY) == ""
+    assert compress("Supercalifragilisticexpialidocious party at home", MAX) == "Party home"
+    for title in list(cases) + ["Supercalifragilisticexpialidocious", "Antidisestablishmentarianism meeting notes"]:
+        assert "…" not in compress(title, MAX) + compress(title, TINY), title
+
+
+def test_a_long_word_has_no_short_form(client):
+    assert client.app_state.shorts.forms("Supercalifragilisticexpialidocious") == (None, None)
+
+
+def test_the_models_answer_never_ends_in_an_ellipsis():
+    full = "Renew the passport before the trip to Mexico"
+    assert clean("Renew passport…", full) == "Renew passport" and clean("Renew passport...", full) == "Renew passport"
+    assert clean("Passport …", full, TINY) == "Passport"
 
 
 def test_generated_in_batches_and_shown_on_the_timeline(client, llm):
@@ -111,3 +125,38 @@ def test_model_down_tries_again_later(client, llm):
     llm.json_responder = lambda n, m: RuntimeError("vLLM down")
     assert asyncio.run(client.app_state.shorts.run()) == 0
     assert client.app_state.shorts.pending()                 # still waiting
+
+
+def test_list_entries_carry_the_short_forms(client, llm):
+    """Rows on Lists never cut a title: a long one arrives with its short forms, yours or the generated ones."""
+    from test_timeline import snapshot
+    long = "Renew the passport before the trip to Mexico"
+    snapshot(client, reminders=[{"id": "R-pass", "title": long, "list": "Household"},
+                                {"id": "R-milk", "title": "Milk", "list": "Groceries"}])
+    llm.responder = lambda p: extraction(reminder("Check rattling noise in the car", due=day(1)))
+    post(client, event_id="imessage:1", text="the car is making a rattling noise")
+    run_mac(client)
+
+    def rows():
+        every = client.get("/api/v1/lists/all", headers=J).json()["entries"]
+        return {e["title"]: (e["short_title"], e["tiny_title"]) for e in every}
+    got = rows()
+    assert got["Milk"] == (None, None)                                   # it fits: nothing to shorten
+    for title in (long, "Check rattling noise in the car"):              # the rules, before the model answers
+        short, tiny = got[title]
+        assert short and len(short) <= MAX and tiny and len(tiny) <= TINY and not short.endswith("…")
+    # the model's forms replace the rules', on your own reminders too
+    llm.json_responder = shorten
+    assert asyncio.run(client.app_state.shorts.run()) >= 2
+    assert rows()[long] == ("Passport trip Mexico", "Passport")      # "Cancun" was made up: the rules' short form
+    assert rows()["Check rattling noise in the car"] == ("Car rattling noise", "Car noise")
+    # the same on a list's own page and on a smart list
+    page = client.get("/api/v1/lists/mine/Household", headers=J).json()
+    assert {e["title"]: e["short_title"] for s in page["sections"] for e in s["entries"]}[
+        "Check rattling noise in the car"] == "Car rattling noise"
+    soon = client.get("/api/v1/lists/smart/upcoming", headers=J).json()["entries"]
+    assert soon[0]["short_title"] == "Car rattling noise" and soon[0]["tiny_title"] == "Car noise"
+    # yours wins
+    iid = soon[0]["item_id"]
+    assert client.patch(f"/api/v1/items/{iid}", headers=J, json={"short_title": "Car noise!"}).status_code == 200
+    assert rows()["Check rattling noise in the car"][0] == "Car noise!"

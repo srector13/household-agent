@@ -1,0 +1,52 @@
+{
+  "timeline": [
+    {
+      "kind": "added",
+      "title": "Kindle Paperwhite",
+      "at": "2026-12-27T23:11:51.767+00:00",
+      "event_id": "imessage:g1",
+      "item_id": "itm_001a2b9c651d72fd130b0",
+      "from": "Wife",
+      "source": "imessage"
+    },
+    {
+      "kind": "event",
+      "title": "Dentist",
+      "at": "2026-12-27T23:11:51.760+00:00",
+      "event_id": "imessage:t1",
+      "item_id": "itm_001a2b9c651d0dacfe7e6",
+      "from": "Wife",
+      "source": "imessage",
+      "start": "2027-02-10T15:30:00-06:00",
+      "all_day": false
+    },
+    {
+      "kind": "added",
+      "title": "Pay the water bill",
+      "at": "2026-12-27T23:11:51.759+00:00",
+      "event_id": "imessage:t1",
+      "item_id": "itm_001a2b9c651cfbe48a886",
+      "from": "Wife",
+      "source": "imessage"
+    },
+    {
+      "kind": "added",
+      "title": "Do our taxes",
+      "at": "2026-12-27T23:11:51.758+00:00",
+      "event_id": "imessage:t1",
+      "item_id": "itm_001a2b9c651cea99afd9e",
+      "from": "Wife",
+      "source": "imessage"
+    },
+    {
+      "kind": "added",
+      "title": "Pick up eggs",
+      "at": "2026-12-27T23:11:51.757+00:00",
+      "event_id": "imessage:t1",
+      "item_id": "itm_001a2b9c651cda93021b1",
+      "from": "Wife",
+      "source": "imessage"
+    }
+  ],
+  "more": true
+}

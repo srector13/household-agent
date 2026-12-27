@@ -108,7 +108,7 @@
       },
       {
         "key": "someday",
-        "label": "Someday / ideas",
+        "label": "Ideas",
         "description": "Ideas and plans without a date: home projects, things to buy or research, \"we should…\" thoughts that aren't a concrete task.",
         "list": "💭 Someday",
         "group_by_person": false,

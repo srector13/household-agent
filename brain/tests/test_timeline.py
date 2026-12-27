@@ -149,12 +149,16 @@ def test_banner_and_fixtures(client, llm):
     client.app_state.db.execute("UPDATE items SET state=json_set(state, '$.due', ?) WHERE item_id=?",
                                 (day(-1), pkg["item_id"]))  # it's late now
     assert g(client, "/api/v1/timeline")["banner"] is None
-    llm.responder = lambda p: extraction(reminder("Call the plumber", due=day(1)), conf=0.5)
+    llm.responder = lambda p: extraction(reminder("Call the plumber about the sink", due=day(1)), conf=0.5)
     post(client, event_id="imessage:2", text="maybe get the plumber to look at the sink")
     t = g(client, "/api/v1/timeline")
     b = t["banner"]
     assert b["count"] == 1 and b["entry"]["event"]["text"].startswith("maybe get the plumber")
     assert b["entry"]["proposals"][0]["title"].startswith("Call the plumber") and b["entry"]["reasons"]
+    # the review card: a short form for the title, and the reason in plain words (redesign v3)
+    assert b["entry"]["proposals"][0]["short_title"] == "Call plumber re: sink"
+    assert b["entry"]["reasons"] == ["confidence 0.50 < 0.75"]
+    assert b["entry"]["reasons_text"] == "Not sure this is a to-do"
     assert b["entry"]["event"]["photo"].startswith("/avatars/")
     p = next(e for e in t["entries"] if e["title"].startswith("Return the package"))
     assert p["person"]["photo"].startswith("/avatars/") and p["carried"]
@@ -171,8 +175,10 @@ def test_tick_and_move_your_own_reminder(client):
     cmd = run_mac(client)[0]
     assert cmd["op"] == "update_item" and cmd["payload"]["apple_item_id"] == "R-reg"
     assert cmd["payload"]["changes"] == {"completed": True}
-    reg = next(e for e in g(client, f"/api/v1/timeline?day={day(1)}")["entries"] if e["apple_id"] == "R-reg")
-    assert reg["done"]
+    # ticked: it sits on the day it was ticked, like one of Second Brain's own (see test_ticked_reminder_*)
+    assert not [e for e in g(client, f"/api/v1/timeline?day={day(1)}")["entries"] if e["apple_id"] == "R-reg"]
+    reg = next(e for e in g(client, "/api/v1/timeline")["entries"] if e["apple_id"] == "R-reg")
+    assert reg["done"] and not reg["carried"]
     client.post("/api/v1/apple/R-reg/done", headers=J, json={"done": False})
     assert run_mac(client)[0]["payload"]["changes"] == {"completed": False}
     reg = next(e for e in g(client, f"/api/v1/timeline?day={day(1)}")["entries"] if e["apple_id"] == "R-reg")
@@ -185,12 +191,107 @@ def test_tick_and_move_your_own_reminder(client):
     moved = next(e for e in g(client, f"/api/v1/timeline?day={day(2)}")["entries"] if e["apple_id"] == "R-reg")
     assert moved["due_time"] == "15:30"
     assert client.post("/api/v1/apple/R-reg/move", headers=J, json={"due": "soon"}).status_code == 422
+    # no date: it leaves every day (the Mac clears the due date)
+    r = client.post("/api/v1/apple/R-reg/move", headers=J, json={"due": None}).json()
+    assert r["ok"] and r["label"] == "No date"
+    assert run_mac(client)[0]["payload"]["changes"] == {"due": None, "due_time": None, "alert": None}
+    assert not [e for e in g(client, f"/api/v1/timeline?day={day(2)}")["entries"] if e["apple_id"] == "R-reg"]
+    assert client.app_state.lists.external.reminder("R-reg")["due"] is None
     # the next real snapshot replaces the optimistic copy; ticks it applied drop out of ext_done
     client.post("/api/v1/apple/R-milk/done", headers=J, json={})
     snapshot(client, reminders=[{"id": "R-eggs", "title": "Eggs", "list": "Groceries"}])
     assert client.app_state.db.kv_get("ext_done") == []
     # the old endpoint still works
     assert client.post("/api/external/R-eggs/done", headers=J).json()["ok"]
+
+
+def test_ticked_reminder_sits_where_it_was_ticked(client):
+    """One of your own reminders, ticked in the app, goes just above the now line with the time it was
+    ticked, and stays there after the Mac has applied the tick and dropped it from its snapshot."""
+    mine = [{"id": "R-late", "title": "Return library books", "list": "Groceries", "due": day(-2)},
+            {"id": "R-today", "title": "Water the plants", "list": "Groceries", "due": day(0)},
+            {"id": "R-night", "title": "Take out the trash", "list": "Groceries", "due": day(0), "due_time": "23:59"},
+            {"id": "R-milk", "title": "Milk", "list": "Groceries"}]
+    snapshot(client, reminders=mine)
+    ext = client.app_state.lists.external
+    before = {e["apple_id"]: e for e in g(client, "/api/v1/timeline")["entries"]}
+    assert before["R-late"]["carried"] and before["R-today"]["carried"] and "R-milk" not in before
+
+    for rid in ("R-late", "R-today", "R-night", "R-milk"):
+        assert client.post(f"/api/v1/apple/{rid}/done", headers=J, json={"done": True}).json()["ok"]
+    rec = {r["apple_id"]: r for r in ext.done_records()}
+    assert rec["R-late"]["title"] == "Return library books" and rec["R-late"]["list"] == "Groceries"
+    assert rec["R-late"]["due"] == day(-2) and rec["R-late"]["at"]
+
+    def check(t):
+        by = {e["apple_id"]: e for e in t["entries"]}
+        for rid in ("R-late", "R-today"):   # overdue, and today with no time: at the time they were ticked
+            e = by[rid]
+            assert e["done"] and not e["carried"] and not e["late"] and not e["all_day"], e
+            assert e["at"] <= t["now"] and e["at"][:10] == day(0), e
+        assert by["R-night"]["done"] and by["R-night"]["at"][11:16] == "23:59"   # ticked ahead of its time: stays
+        assert "R-milk" not in by                                                # never had a day
+        return by
+
+    by = check(g(client, "/api/v1/timeline"))
+    assert by["R-late"]["title"] == "Return library books" and by["R-late"]["calendar"] == "Groceries"
+    assert not [e for e in g(client, f"/api/v1/timeline?day={day(-2)}")["entries"] if e["apple_id"] == "R-late"]
+    w = g(client, "/api/v1/widget")
+    assert not [e for e in w["todos"] if e["apple_id"] in ("R-late", "R-today", "R-night")]
+
+    # the Mac applies the ticks: they leave its snapshot, and Today still has them where they were ticked
+    run_mac(client)
+    snapshot(client, reminders=[])
+    assert client.app_state.db.kv_get("ext_done") == []
+    assert check(g(client, "/api/v1/timeline"))["R-late"]["at"] == by["R-late"]["at"]
+
+    # un-ticking brings it back open at once, before the Mac's next snapshot
+    client.post("/api/v1/apple/R-late/done", headers=J, json={"done": False})
+    back = next(e for e in g(client, "/api/v1/timeline")["entries"] if e["apple_id"] == "R-late")
+    assert back["carried"] and back["late"] and not back["done"]
+    assert "R-late" not in {r["apple_id"] for r in ext.done_records()}
+
+    # opened again in Reminders itself: the next snapshot has it open, so it isn't done here either
+    snapshot(client, reminders=mine[:2])
+    today = {e["apple_id"]: e for e in g(client, "/api/v1/timeline")["entries"]}
+    assert today["R-today"]["carried"] and not today["R-today"]["done"]
+    assert {r["apple_id"] for r in ext.done_records()} == {"R-night", "R-milk"}
+
+    # a list switched off in "Show on Today" hides its ticked rows too
+    client.post("/api/v1/sources", headers=J, json={"kind": "list", "name": "Groceries", "shown": False})
+    assert not [e for e in g(client, "/api/v1/timeline")["entries"] if e["apple_id"] == "R-night"]
+
+
+def test_a_tick_from_before_the_record_keeps_its_old_place(client):
+    """An id in ext_done with no record (ticked on an older brain): placed by its due date, as before."""
+    snapshot(client)
+    client.app_state.db.kv_set("ext_done", ["R-reg"])
+    reg = next(e for e in g(client, f"/api/v1/timeline?day={day(1)}")["entries"] if e["apple_id"] == "R-reg")
+    assert reg["done"] and reg["at"][11:16] == "13:00"
+
+
+def test_due_now_rows_come_oldest_first(client, llm):
+    """The order of the rows under the now line is the brain's: the longest overdue first, then today's
+    with no time, then today's whose time has passed; yours and Second Brain's together."""
+    snapshot(client, reminders=[
+        {"id": "R-b", "title": "Return library books", "list": "Groceries", "due": day(-2)},
+        {"id": "R-e", "title": "Earlier today", "list": "Groceries", "due": day(0), "due_time": "00:00"},
+        {"id": "R-d", "title": "Water the plants", "list": "Groceries", "due": day(0)},
+        {"id": "R-a", "title": "Mail the form", "list": "Groceries", "due": day(-9)},
+        {"id": "R-z", "title": "Later tonight", "list": "Groceries", "due": day(0), "due_time": "23:59"}])
+    llm.responder = lambda p: extraction(reminder("Pay the water bill", due=day(1)))
+    post(client, event_id="imessage:1", text="pay the water bill")
+    run_mac(client)
+    bill = next(i for i in items(client) if i["title"].startswith("Pay the water bill"))
+    client.app_state.db.execute("UPDATE items SET state=json_set(state, '$.due', ?) WHERE item_id=?",
+                                (day(-1), bill["item_id"]))
+    t = g(client, "/api/v1/timeline")
+    carried = [e for e in t["entries"] if e["carried"]]
+    assert [e["title"].split(" · ")[0] for e in carried] == [
+        "Mail the form", "Return library books", "Pay the water bill", "Water the plants", "Earlier today"]
+    assert all(e["at"] == t["now"] for e in carried)
+    assert [e["late"] for e in carried] == [True, True, True, False, True]
+    assert t["entries"][-1]["title"] == "Later tonight" and not t["entries"][-1]["carried"]
 
 
 def test_add_and_remove_person_from_contacts(client, llm):

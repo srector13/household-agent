@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS voicemails (
 
 KEEP = timedelta(hours=48)
 WINDOW = timedelta(hours=24)
+TALKED = "calls_talked"     # number → the last call you answered or made; outlives the 48-hour log (People's "Talked …")
+TALKED_MAX = 500
 
 
 class CallIn(BaseModel):
@@ -104,12 +106,15 @@ class Calls:
         tz = self.cfg.tz
         stored = 0
         callbacks: list[tuple[str, str]] = []
+        talked: dict[str, str] = {}
         for c in rep.calls:
             h = normalize_handle(c.handle)
             if not h:
                 continue
             at = _utc(c.at, tz).isoformat()
             missed = not c.answered and not c.outgoing
+            if not missed and at > talked.get(h, ""):
+                talked[h] = at
             cur = self.db.execute(
                 """INSERT OR IGNORE INTO calls (id, handle, name, in_contacts, at, answered, outgoing, duration,
                    state, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
@@ -126,12 +131,24 @@ class Calls:
                                    VALUES (?,?,?,?,?)""",
                                 (v.id, h, _utc(v.at, tz).isoformat(), (v.transcript or "").strip() or None,
                                  utcnow()))
+        self._remember_talked(talked)
         done = 0
         for h, at in callbacks:
             done += await self.called_back(h, at)
         # calls that already waited long enough (the Mac was asleep, or caught up) don't wait for the next minute
         reminded = await self.tick() if stored else 0
         return {"stored": stored, "completed": done, "reminded": reminded}
+
+    def _remember_talked(self, talked: dict[str, str]) -> None:
+        if not talked:
+            return
+        known = dict(self.db.kv_get(TALKED, {}) or {})
+        for h, at in talked.items():
+            if at > known.get(h, ""):
+                known[h] = at
+        if len(known) > TALKED_MAX:
+            known = dict(sorted(known.items(), key=lambda kv: kv[1])[-TALKED_MAX:])
+        self.db.kv_set(TALKED, known)
 
     # ---- deciding ---------------------------------------------------------------------------------
     def _allow_label(self, handle: str) -> str | None:

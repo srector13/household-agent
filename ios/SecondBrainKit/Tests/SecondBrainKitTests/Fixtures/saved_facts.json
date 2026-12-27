@@ -1,0 +1,34 @@
+{
+  "key": "about_person",
+  "label": "Things to remember",
+  "tracks_status": false,
+  "cards": [
+    {
+      "item_id": "itm_001a2b9c6b14d159a1a8f",
+      "title": "Loves fly fishing",
+      "url": null,
+      "image": null,
+      "site": null,
+      "link_title": null,
+      "who": "Wife",
+      "person": "Nick",
+      "quote": "I'd love a kindle. And Nick loves fly fishing, remember that",
+      "at": "2026-12-27T23:12:16.205+00:00",
+      "status": "want",
+      "notes": null,
+      "who_ref": {
+        "key": "h-3ef3ee7232dc6a96",
+        "label": "Wife",
+        "photo": null
+      },
+      "person_ref": {
+        "key": "p-nick",
+        "label": "Nick",
+        "photo": null
+      },
+      "quote_short": "I'd love a kindle. And Nick loves fly fishing, remember that",
+      "collection": "about_person",
+      "collection_label": "Things to remember"
+    }
+  ]
+}

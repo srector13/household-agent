@@ -15,7 +15,7 @@ struct AskControl: ControlWidget {
             }
         }
         .displayName("Ask your brain")
-        .description("What's Sarah's ring size? What am I waiting on?")
+        .description("What’s Sarah’s ring size? What am I waiting on?")
     }
 }
 
@@ -30,7 +30,7 @@ struct TypeCaptureControl: ControlWidget {
             }
         }
         .displayName("Type a thought")
-        .description("Opens Second Brain's capture sheet with the keyboard.")
+        .description("Opens Second Brain’s capture sheet with the keyboard.")
     }
 }
 
@@ -42,7 +42,7 @@ struct AskLockWidget: Widget {
             AskLockView()
         }
         .configurationDisplayName("Ask your brain")
-        .description("Tap to ask anything you've saved.")
+        .description("Tap to ask anything you’ve saved.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

@@ -90,7 +90,6 @@ struct DayEntry: WidgetKit.TimelineEntry {
     var data: WidgetData?
     var connection: String?
     var problem: Problem?
-    var detail: String?
     var background: WidgetBackgroundChoice = .automatic
 
     enum Problem { case setup, offline }
@@ -165,11 +164,7 @@ struct DayProvider: AppIntentTimelineProvider {
             WidgetStore.save(data)
             return DayEntry(date: Date(), data: data, connection: code, problem: nil)
         } catch {
-            var why = error.localizedDescription
-            if case BrainError.server(let status, _) = error, status == 404 {
-                why = "Your brain is too old for widgets. Update it on the Mac."
-            }
-            return DayEntry(date: Date(), data: WidgetStore.last(), connection: code, problem: .offline, detail: why)
+            return DayEntry(date: Date(), data: WidgetStore.last(), connection: code, problem: .offline)
         }
     }
 }
@@ -186,7 +181,7 @@ struct TodayWidget: Widget {
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Today")
-        .description("What's next, your schedule and your to-dos.")
+        .description("What’s next, your schedule and your to-dos.")
         .supportedFamilies(WidgetFamily.home(tall: true) + [.accessoryRectangular, .accessoryInline, .accessoryCircular])
     }
 }
@@ -201,7 +196,7 @@ struct TodosWidget: Widget {
                 .widgetURL(URL(string: "secondbrain:///items"))
         }
         .configurationDisplayName("To-Dos")
-        .description("Today's to-dos. Tick them off here.")
+        .description("Today’s to-dos. Tick them off here.")
         .supportedFamilies(WidgetFamily.home(tall: true) + [.accessoryRectangular])
     }
 }
@@ -245,13 +240,14 @@ private struct AutomaticBackground: View {
 }
 
 private struct DateHeader: View {
+    @Environment(\.colorScheme) private var scheme
     let date: Date
     var big = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: -2) {
             Text(date.formatted(.dateTime.weekday(.wide)).uppercased())
-                .font(.caption2.weight(.bold)).foregroundStyle(.red).widgetAccentable()
+                .font(.caption2.weight(.bold)).foregroundStyle(WidgetTone.red(scheme)).widgetAccentable()
             Text(date.formatted(.dateTime.day()))
                 .font(.system(size: big ? 34 : 24, weight: .semibold, design: .rounded))
         }
@@ -259,6 +255,7 @@ private struct DateHeader: View {
 }
 
 /// "SCHEDULE 3 ············ 2 more ›" — what didn't fit is counted in the header, not on a line of its own.
+/// Where that is too wide, the count goes first, then the word "more".
 private struct SectionTitle: View {
     let title: String
     let symbol: String
@@ -267,25 +264,33 @@ private struct SectionTitle: View {
     var url = "secondbrain:///"
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            line(count: true, word: true)
+            line(count: false, word: true)
+            line(count: false, word: false)
+        }
+        .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        .widgetAccentable()
+    }
+
+    private func line(count showCount: Bool, word: Bool) -> some View {
         HStack(spacing: 5) {
             Image(systemName: symbol)
             Text(title.uppercased())
-            if let count, count > 0 { Text("\(count)").foregroundStyle(.tertiary) }
+            if showCount, let count, count > 0 { Text("\(count)").foregroundStyle(.tertiary) }
             Spacer(minLength: 0)
             if more > 0 {
                 Link(destination: URL(string: url)!) {
-                    Text("\(more) more ›").fontWeight(.semibold)
+                    Text(word ? "\(more) more ›" : "\(more) ›").fontWeight(.semibold).fixedSize()
                 }
             }
         }
-        .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-        .lineLimit(1)
-        .widgetAccentable()
     }
 }
 
 /// One line: "SAT, DEC 5 ☀︎ 31°" and the day's chips (holiday, overdue, to review) when they fit.
 private struct DayHeader: View {
+    @Environment(\.colorScheme) private var scheme
     let date: Date
     let data: WidgetData?
     var offline = false
@@ -293,11 +298,11 @@ private struct DayHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased())
-                .font(.caption.weight(.bold)).foregroundStyle(.red).widgetAccentable()
-                .lineLimit(1).fixedSize()
+                .font(.caption.weight(.bold)).foregroundStyle(WidgetTone.red(scheme)).widgetAccentable()
+                .fixedSize()
             if let w = data?.weather, let t = w.temp {
                 HStack(spacing: 2) {
-                    Image(systemName: WeatherSymbol.name(w.code, rain: w.rainPct)).symbolRenderingMode(.multicolor)
+                    WeatherGlyph(name: WeatherSymbol.name(w.code, rain: w.rainPct))
                     Text("\(t)°")
                 }
                 .font(.caption.weight(.medium)).foregroundStyle(.secondary).fixedSize()
@@ -319,10 +324,12 @@ private struct DayHeader: View {
     private func chips(holiday: Bool, review: Bool, tiny: Bool = false) -> some View {
         HStack(spacing: 4) {
             if holiday, let h = data?.allDay.first {
-                Chip(text: tiny ? (h.tinyTitle ?? h.shortTitle ?? Self.short(h.title)) : Self.short(h.title),
+                Chip(forms: [tiny ? (h.tinyTitle ?? h.shortTitle ?? Self.short(h.title)) : Self.short(h.title)],
                      symbol: "calendar", color: Color(widgetHex: h.color) ?? .orange)
             }
-            if let o = data?.counts.overdue, o > 0 { Chip(text: "\(o) overdue", symbol: "exclamationmark", color: .red) }
+            if let o = data?.counts.overdue, o > 0 {
+                Chip(forms: ["\(o) overdue"], symbol: "exclamationmark", color: WidgetTone.red(scheme))
+            }
             if review { ReviewChip(count: data?.review ?? 0) }
         }
         .fixedSize()
@@ -337,14 +344,10 @@ private struct DayHeader: View {
 
 /// Couldn't reach the brain and nothing cached from today: say so instead of "all clear".
 private struct OfflineView: View {
-    let detail: String?
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "wifi.exclamationmark").font(.title2).foregroundStyle(.orange)
-            Text("Can't reach your brain").font(.headline)
-            Text(detail ?? "Check that the brain is running and your phone is on your network or tailnet.")
-                .font(.caption).foregroundStyle(.secondary).lineLimit(4)
+            Image(systemName: "wifi.exclamationmark").font(.title2).foregroundStyle(.secondary)
+            FitPhrase.offline.font(.headline)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -355,16 +358,43 @@ private struct SetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: "link.badge.plus").font(.title2).foregroundStyle(.tint)
             Text("Connect").font(.headline)
-            Text("Copy the code in Second Brain → Settings → Widgets & Share, then paste it in Edit Widget.")
-                .font(.caption).foregroundStyle(.secondary)
+            FitPhrase.pasteCode.font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
+/// A weather symbol in its palette pair (a multicolour cloud is white, and so is the widget).
+private struct WeatherGlyph: View {
+    let name: String
+
+    var body: some View {
+        let p = WeatherSymbol.palette(name)
+        Image(systemName: name).symbolRenderingMode(.palette).foregroundStyle(p.0, p.1)
+    }
+}
+
+/// An event's weather heads-up on its own line: a glyph, then "70% rain at 11 PM", or "70% rain" where
+/// that is too wide.
+private struct WeatherNote: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: text.contains("rain") ? "cloud.rain" : "thermometer.medium")
+                .foregroundStyle(.secondary)
+            FitLine(forms: forms)
+        }
+    }
+
+    private var forms: [String] {
+        guard let at = text.range(of: " at ") else { return [text] }
+        return [text, String(text[..<at.lowerBound])]
+    }
+}
+
 /// A schedule line: time on the left, a bar in the calendar's color, the title.
 private struct ScheduleRow: View {
-    @Environment(\.widgetFamily) private var family
     let e: TLEntry
     var compact = false
     /// The first thing still ahead: "in 42 min" counted from this time.
@@ -373,23 +403,21 @@ private struct ScheduleRow: View {
     var body: some View {
         let c = Color(widgetHex: e.color) ?? (e.isEvent ? .green : .secondary)
         HStack(spacing: 8) {
+            // As wide as its own text, so a long time at a large text size is neither wrapped nor cut.
             Text(e.widgetTime ?? "")
                 .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
-                .frame(width: 38, alignment: .trailing)
+                .fixedSize().frame(minWidth: 38, alignment: .trailing)
             RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4).frame(maxHeight: compact ? 18 : 30)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 3) {
                     FitLine(forms: e.titleForms).font(.subheadline.weight(e.isEvent ? .semibold : .regular))
-                    if e.ours { Image(systemName: "sparkle").font(.system(size: 8, weight: .bold)).foregroundStyle(c) }
+                    if e.ours { Image(systemName: "sparkle").font(.caption2.weight(.bold)).foregroundStyle(.tint) }
                 }
                 if !compact, let w = e.weather {
-                    Text(w).font(.caption2.weight(.semibold)).foregroundStyle(.orange).lineLimit(1)
-                } else if !compact, let cd = countdown {
-                    (Text(cd).fontWeight(.semibold).foregroundStyle(Color.blue)
-                     + Text(e.widgetSubtitle.map { " · " + $0 } ?? "").foregroundStyle(Color.secondary))
-                        .font(.caption2).lineLimit(1)
-                } else if !compact, let sub = e.widgetSubtitle {
-                    Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    WeatherNote(text: w).font(.caption2.weight(.semibold))
+                } else if !compact {
+                    let detail = e.detailForms(lead: countdown)
+                    if !detail.isEmpty { FitLine(forms: detail).font(.caption2).foregroundStyle(.secondary) }
                 }
             }
             Spacer(minLength: 0)
@@ -410,13 +438,21 @@ extension ScheduleRow {
 
 /// A to-do line with a circle you can tick from the Home Screen.
 private struct TodoRow: View {
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     let e: TLEntry
     let connection: String?
     var showMeta = true
 
+    /// The app's ring: red when late, else teal for a promise, orange when waiting on someone, the
+    /// list's own colour, grey.
+    private var ring: Color {
+        if e.late { return WidgetTone.red(scheme) }
+        if e.category == "promise" { return WidgetTone.teal(scheme) }
+        if e.category == "waiting" { return WidgetTone.orange(scheme) }
+        return WidgetTone.stroke(e.color, scheme) ?? Color.secondary
+    }
+
     var body: some View {
-        let ring = e.late ? Color.red : e.category == "promise" ? .teal : (Color(widgetHex: e.color) ?? Color.secondary)
         HStack(spacing: 8) {
             Group {
                 if let connection {
@@ -429,7 +465,7 @@ private struct TodoRow: View {
                 }
             }
             .widgetAccentable()
-            // One line: the red circle already says overdue; the person is a small tag at the end.
+            // The red circle already says overdue; the person is a small tag at the end.
             // A reminder for later today starts with its time ("5:00 Pick up dry cleaning").
             FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "",
                     tag: showMeta ? e.person.map { " · " + $0.label } : nil)
@@ -446,64 +482,62 @@ private struct ReviewChip: View {
     var body: some View {
         if count > 0 {
             Link(destination: URL(string: "secondbrain:///review")!) {
-                Chip(text: "\(count) to review", symbol: "questionmark.bubble", color: .orange)
+                Chip(forms: ["\(count) to review"], symbol: "questionmark.bubble", color: .orange)
             }
         }
     }
 }
 
+/// A glyph and a few words on a wash. `forms` is a title's ladder (or the one thing a count says).
 private struct Chip: View {
-    let text: String
+    let forms: [String]
     let symbol: String
     var color: Color = .secondary
 
     var body: some View {
-        Label(text, systemImage: symbol)
+        Label { FitLine(forms: forms) } icon: { Image(systemName: symbol) }
             .font(.caption2.weight(.semibold)).foregroundStyle(color)
             .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(color.opacity(0.14), in: .capsule)
-            .lineLimit(1)
+            // A capsule while it is one line, and still a chip when a title has had to wrap.
+            .background(color.opacity(0.14), in: .rect(cornerRadius: 10))
     }
 }
 
 /// The next thing, big: title, countdown, where.
 private struct NextCard: View {
+    @Environment(\.colorScheme) private var scheme
     let e: TLEntry?
     let now: Date
     var large = false
 
     var body: some View {
         if let e {
-            let c = Color(widgetHex: e.color) ?? .blue
-            let sub = subtitle(e)
+            // Happening now: the "NOW · until 2:40 PM" line above already says when it ends.
+            let sub = e.detailForms(until: !isNow(e))
             VStack(alignment: .leading, spacing: 3) {
-                countdown(e).font(.caption.weight(.bold)).foregroundStyle(c).widgetAccentable()
+                countdown(e).font(.caption.weight(.bold))
+                    .foregroundStyle(WidgetTone.ink(e.color, scheme) ?? Color.accentColor).widgetAccentable()
                 // The longest title that fits whole in the space there is (wrapping onto more lines where
                 // there's room), with the detail line under it while that still fits; the detail goes
-                // before the title is shortened. Nothing is cut off with "…" unless even the tiny form
-                // doesn't fit.
+                // before the title is shortened. Nothing ends in "…": if even the tiny form is too long
+                // for the room, it is the one drawn, wrapped.
                 ViewThatFits(in: .vertical) {
-                    ForEach(Array(variants(e, hasSub: sub != nil).enumerated()), id: \.offset) { _, v in
+                    ForEach(Array(variants(e, hasSub: !sub.isEmpty).enumerated()), id: \.offset) { _, v in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(v.title).font(titleFont).fixedSize(horizontal: false, vertical: true)
-                            if v.sub, let sub { FitLine(forms: sub).font(.caption).foregroundStyle(.secondary) }
+                            if v.sub { FitLine(forms: sub).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
-                    Text(e.titleForms.last ?? e.title).font(titleFont).lineLimit(1)
                 }
             }
             .layoutPriority(1)
         } else {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("NOTHING ELSE").font(.caption.weight(.bold)).foregroundStyle(.green).widgetAccentable()
-                Text("The rest of today is yours").font(.headline).lineLimit(2)
-            }
+            FitPhrase.restOfToday.font(.headline).layoutPriority(1)
         }
     }
 
     private var titleFont: Font { large ? .title3.weight(.bold) : .headline }
 
-    /// Happening now: the "NOW · until 2:40 PM" line above already says when it ends.
     private func isNow(_ e: TLEntry) -> Bool {
         guard let s = e.startDate ?? e.atDate, e.endDate != nil else { return false }
         return s <= now
@@ -516,32 +550,11 @@ private struct NextCard: View {
         }
     }
 
-    /// The detail line's forms, longest first: "until 5 PM · Legacy Barber Shop, 123 Main St", then just
-    /// the place's name ("Legacy Barber Shop"), then the place alone.
-    private func subtitle(_ e: TLEntry) -> [String]? {
-        var lead: [String] = []
-        if !isNow(e), e.isEvent, e.startDate != nil, let end = e.endDate {
-            lead.append("until \(end.formatted(date: .omitted, time: .shortened))")
-        }
-        var tail: [String] = []
-        if let p = e.person?.label, !e.isEvent { tail.append(p) }
-        let place = e.location ?? e.calendar
-        let name = place.flatMap { $0.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) } }
-        var forms: [String] = []
-        for p in [place, name].compactMap({ $0 }) where !p.isEmpty {
-            let f = (lead + [p] + tail).joined(separator: " · ")
-            if !forms.contains(f) { forms.append(f) }
-        }
-        if let name, !name.isEmpty, !lead.isEmpty || !tail.isEmpty, !forms.contains(name) { forms.append(name) }
-        if forms.isEmpty, !(lead + tail).isEmpty { forms.append((lead + tail).joined(separator: " · ")) }
-        return forms.isEmpty ? nil : forms
-    }
-
     @ViewBuilder
     private func countdown(_ e: TLEntry) -> some View {
         if let s = e.startDate ?? e.atDate {
             if s <= now, let end = e.endDate {
-                Text("NOW · until \(end.formatted(date: .omitted, time: .shortened))")
+                FitLine(forms: ["NOW · until \(end.formatted(date: .omitted, time: .shortened))", "NOW"])
             } else if s.timeIntervalSince(now) < 3 * 3600 {
                 Text("IN \(s, style: .relative)").monospacedDigit()
             } else {
@@ -557,13 +570,14 @@ private struct NextCard: View {
 
 struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     let entry: DayEntry
 
     var body: some View {
         if entry.problem == .setup {
-            if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+            if family.isAccessory { FitPhrase.setUp.font(.caption) } else { SetupView() }
         } else if entry.problem == .offline && entry.data == nil {
-            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView(detail: entry.detail) }
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView() }
         } else {
             switch family {
             case .accessoryInline: inline
@@ -593,6 +607,8 @@ struct TodayWidgetView: View {
     private var inline: some View {
         if let n = data?.next, let t = n.widgetTime {
             FitLine(forms: n.titleForms, before: "\(t) ")
+        } else if todos.isEmpty {
+            Text("All Clear")
         } else {
             Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s") left")
         }
@@ -600,11 +616,12 @@ struct TodayWidgetView: View {
 
     private var circular: some View {
         let done = data?.counts.doneToday ?? 0
-        let total = done + todos.count
-        return Gauge(value: Double(done), in: 0...Double(max(total, 1))) {
+        let left = todos.count
+        // Nothing left: the whole ring and a tick, not an empty ring around a "0".
+        return Gauge(value: left == 0 ? 1 : Double(done), in: 0...(left == 0 ? 1 : Double(done + left))) {
             Image(systemName: "checkmark")
         } currentValueLabel: {
-            Text("\(todos.count)")
+            if left == 0 { Image(systemName: "checkmark") } else { Text("\(left)") }
         }
         .gaugeStyle(.accessoryCircularCapacity)
         .widgetAccentable()
@@ -620,7 +637,7 @@ struct TodayWidgetView: View {
                     Image(systemName: "circle")
                 }.font(.caption)
             }
-            if data?.next == nil && todos.isEmpty { Text("All clear").font(.headline) }
+            if data?.next == nil && todos.isEmpty { Text("All Clear").font(.headline) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -636,9 +653,15 @@ struct TodayWidgetView: View {
             }
             NextCard(e: data?.next, now: entry.date).layoutPriority(1)
             Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                Chip(text: "\(todos.count)", symbol: "circle", color: .accentColor)
-                if let o = data?.counts.overdue, o > 0 { Chip(text: "\(o)", symbol: "exclamationmark", color: .red) }
+            // A chip reading 0 says nothing, and its row is room the sentence above needs.
+            let overdue = data?.counts.overdue ?? 0
+            if !todos.isEmpty || overdue > 0 {
+                HStack(spacing: 4) {
+                    if !todos.isEmpty { Chip(forms: ["\(todos.count)"], symbol: "circle", color: .accentColor) }
+                    if overdue > 0 {
+                        Chip(forms: ["\(overdue)"], symbol: "exclamationmark", color: WidgetTone.red(scheme))
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -662,7 +685,7 @@ struct TodayWidgetView: View {
                                      more: listTotal - min(n, listTodos.count), url: "secondbrain:///items")
                         ReviewChip(count: data?.review ?? 0)
                         if listTotal == 0 {
-                            Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
+                            FitPhrase.nothingDue.font(.subheadline).foregroundStyle(.secondary)
                         }
                         ForEach(listTodos.prefix(n)) { e in TodoRow(e: e, connection: entry.connection, showMeta: false) }
                     }
@@ -683,28 +706,27 @@ struct TodayWidgetView: View {
                 }
                 if let w = data?.weather, let t = w.temp {
                     HStack(spacing: 4) {
-                        Image(systemName: WeatherSymbol.name(w.code, rain: w.rainPct)).symbolRenderingMode(.multicolor)
+                        WeatherGlyph(name: WeatherSymbol.name(w.code, rain: w.rainPct))
                         Text("\(t)°").fontWeight(.semibold)
                         if let h = w.high, let l = w.low { Text("H \(h)° L \(l)°").foregroundStyle(.secondary) }
                     }
                     .font(.caption)
                 }
                 NextCard(e: data?.next, now: entry.date, large: true)
-                if let w = data?.next?.weather {
-                    Label(w, systemImage: "cloud.rain.fill").font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                }
+                if let w = data?.next?.weather { WeatherNote(text: w).font(.caption.weight(.semibold)) }
                 Spacer(minLength: 0)
                 if let all = data?.allDay, !all.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(all.prefix(2)) { e in
-                            Chip(text: e.title, symbol: "calendar", color: Color(widgetHex: e.color) ?? .orange)
+                            Chip(forms: e.titleForms, symbol: "calendar", color: Color(widgetHex: e.color) ?? .orange)
                         }
                     }
                 }
-                HStack(spacing: 4) {
-                    ReviewChip(count: data?.review ?? 0)
-                    if let d = data?.counts.doneToday, d > 0 { Chip(text: "\(d) done", symbol: "checkmark", color: .green) }
-                    if let o = data?.counts.overdue, o > 0 { Chip(text: "\(o) overdue", symbol: "exclamationmark", color: .red) }
+                // What doesn't fit on the line goes whole: "done" first, then "to review".
+                ViewThatFits(in: .horizontal) {
+                    counts(review: true, done: true)
+                    counts(review: true, done: false)
+                    counts(review: false, done: false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -715,7 +737,7 @@ struct TodayWidgetView: View {
                         SectionTitle(title: "Schedule", symbol: "calendar.day.timeline.left", count: events.count,
                                      more: events.count - min(n, events.count))
                         if events.isEmpty {
-                            Text("Nothing else scheduled today").font(.subheadline).foregroundStyle(.secondary)
+                            FitPhrase.nothingScheduled.font(.subheadline).foregroundStyle(.secondary)
                         }
                         ForEach(events.prefix(n)) { e in ScheduleRow(e: e, countdownFrom: e.id == nextId ? entry.date : nil) }
                     }
@@ -729,7 +751,7 @@ struct TodayWidgetView: View {
                         SectionTitle(title: "To-Dos", symbol: "checklist", count: listTotal,
                                      more: listTotal - min(n, listTodos.count), url: "secondbrain:///items")
                         if listTotal == 0 {
-                            Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
+                            FitPhrase.nothingDue.font(.subheadline).foregroundStyle(.secondary)
                         }
                         ForEach(listTodos.prefix(n)) { e in TodoRow(e: e, connection: entry.connection) }
                     }
@@ -761,18 +783,31 @@ struct TodayWidgetView: View {
             SectionTitle(title: "Schedule", symbol: "calendar.day.timeline.left", count: events.count,
                          more: events.count - shownS.count)
             if events.isEmpty {
-                Text("Nothing else scheduled today").font(.subheadline).foregroundStyle(.secondary)
+                // The day is yours only when nothing at all is next; a timed to-do may still be.
+                (data?.next == nil ? FitPhrase.restOfToday : FitPhrase.nothingScheduled)
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(shownS) { e in ScheduleRow(e: e, countdownFrom: e.id == nextId ? entry.date : nil) }
             Divider().padding(.vertical, 2)
             SectionTitle(title: "To-Dos", symbol: "checklist", count: todoTotal,
                          more: todoTotal - shownT.count, url: "secondbrain:///items")
             if todoTotal == 0 {
-                Text("Nothing waiting").font(.subheadline).foregroundStyle(.secondary)
+                FitPhrase.nothingDue.font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(shownT) { e in TodoRow(e: e, connection: entry.connection) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func counts(review: Bool, done: Bool) -> some View {
+        HStack(spacing: 4) {
+            if review { ReviewChip(count: data?.review ?? 0) }
+            if done, let d = data?.counts.doneToday, d > 0 { Chip(forms: ["\(d) done"], symbol: "checkmark") }
+            if let o = data?.counts.overdue, o > 0 {
+                Chip(forms: ["\(o) overdue"], symbol: "exclamationmark", color: WidgetTone.red(scheme))
+            }
+        }
+        .fixedSize()
     }
 
     /// Every open to-do, including the ones that faded off the widget.
@@ -781,20 +816,6 @@ struct TodayWidgetView: View {
     /// The first event still ahead: it gets the "in 42 min".
     private var nextId: String? {
         events.first { ($0.startDate ?? $0.atDate ?? .distantPast) > entry.date }?.id
-    }
-}
-
-/// "+3 more" under a list that didn't fit; opens the app.
-private struct MoreRow: View {
-    let count: Int
-    var url = "secondbrain:///"
-
-    var body: some View {
-        if count > 0 {
-            Link(destination: URL(string: url)!) {
-                Text("+\(count) more…").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            }
-        }
     }
 }
 
@@ -821,12 +842,13 @@ struct TodosWidgetView: View {
 
     var body: some View {
         if entry.problem == .setup {
-            if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+            if family.isAccessory { FitPhrase.setUp.font(.caption) } else { SetupView() }
         } else if entry.problem == .offline && entry.data == nil {
-            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView(detail: entry.detail) }
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView() }
         } else if family == .accessoryRectangular {
+            let count: String = todos.isEmpty ? "All Clear" : "\(todos.count) to-do\(todos.count == 1 ? "" : "s")"
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(todos.count) to-do\(todos.count == 1 ? "" : "s")").font(.headline).widgetAccentable()
+                Text(count).font(.headline).widgetAccentable()
                 ForEach(todos.prefix(2)) { e in
                     Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.caption)
                 }
@@ -855,13 +877,12 @@ struct TodosWidgetView: View {
                         Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
                 }
-                Text("\(total)").font(.system(.title2, design: .rounded).weight(.bold))
+                // A bare 0 beside "Nothing Due Today" says nothing.
+                if total > 0 { Text("\(total)").font(.system(.title2, design: .rounded).weight(.bold)) }
             }
-            if todos.isEmpty && total == 0 {
-                Label("All clear", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
-            } else if todos.isEmpty {
-                Text("Only older ones from other people — tap “more”.").font(.subheadline).foregroundStyle(.secondary)
+            if todos.isEmpty {
+                // Also when only older ones from other people remain: those are the "more" counted here.
+                FitPhrase.nothingDue.font(.subheadline).foregroundStyle(.secondary)
             } else if columns > 1 {
                 HStack(alignment: .top, spacing: columns == 3 ? 18 : 12) {
                     ForEach(0..<columns, id: \.self) { c in
@@ -897,9 +918,9 @@ struct UpNextView: View {
 
     var body: some View {
         if entry.problem == .setup {
-            if family.isAccessory { Text("Set up Second Brain").font(.caption) } else { SetupView() }
+            if family.isAccessory { FitPhrase.setUp.font(.caption) } else { SetupView() }
         } else if entry.problem == .offline && entry.data == nil {
-            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView(detail: entry.detail) }
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView() }
         } else if family == .accessoryRectangular {
             NextCard(e: entry.data?.next, now: entry.date)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -910,13 +931,14 @@ struct UpNextView: View {
                     Text(entry.date.formatted(.dateTime.weekday(.abbreviated).day()).uppercased())
                         .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    NextCard(e: entry.data?.next, now: entry.date, large: true)
+                    NextCard(e: entry.data?.next, now: entry.date, large: family != .systemSmall)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if family == .systemMedium {
+                // With nothing next, the sentence stands alone.
+                if family == .systemMedium, entry.data?.next != nil || !later.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         SectionTitle(title: "Later", symbol: "clock", count: nil)
-                        if later.isEmpty { Text("Nothing else").font(.subheadline).foregroundStyle(.secondary) }
+                        if later.isEmpty { Text("Nothing Else").font(.subheadline).foregroundStyle(.secondary) }
                         ForEach(later.prefix(3)) { e in ScheduleRow(e: e, compact: true) }
                         Spacer(minLength: 0)
                     }
@@ -954,20 +976,28 @@ extension WidgetFamily {
 /// One line that shows the longest form that fits: the full title, else the short (≤ 21), else the tiny
 /// (≤ 12). Titles are only shortened when they'd otherwise be cut off, on every widget size.
 /// `before` ("8:00 ") stays in front of every form; `tag` (" · Sarah") is dropped before the title shrinks.
+/// The same ladder carries a detail line, each form one whole part shorter than the last.
 struct FitLine: View {
     let forms: [String]
     var before = ""
     var tag: String?
 
     var body: some View {
+        let all = candidates
         ViewThatFits(in: .horizontal) {
-            ForEach(Array(candidates.enumerated()), id: \.offset) { _, c in
-                (Text(before + c.main) + Text(c.tag ?? "").foregroundStyle(Color.secondary)).lineLimit(1)
+            ForEach(Array(all.dropLast().enumerated()), id: \.offset) { _, c in
+                line(c).lineLimit(1)
             }
+            // Nothing shorter is left: this one wraps onto a second line instead of ending in "…".
+            line(all[all.count - 1]).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// full · tag, full, short · tag, short, tiny — the last one truncates if even that doesn't fit.
+    private func line(_ c: (main: String, tag: String?)) -> Text {
+        Text(before + c.main) + Text(c.tag ?? "").foregroundStyle(Color.secondary)
+    }
+
+    /// full · tag, full, short · tag, short, tiny.
     private var candidates: [(main: String, tag: String?)] {
         var out: [(main: String, tag: String?)] = []
         for (i, f) in forms.enumerated() {
@@ -978,6 +1008,22 @@ struct FitLine: View {
     }
 }
 
+/// For a title that may take two lines: its ideal width is a little over half of the text's one-line
+/// width, so `ViewThatFits(in: .horizontal)` takes the first form that wraps into two lines of the column.
+private struct TwoLines: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        guard proposal.width == nil else { return text.sizeThatFits(proposal) }
+        let line = text.sizeThatFits(.unspecified)
+        // Lines break between words, so two of them hold less than twice the width.
+        return CGSize(width: line.width * 0.6, height: line.height * 2)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
 private extension SecondBrainKit.TimelineEntry {
     var widgetTime: String? {
         if let s = startDate, isEvent { return s.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) }
@@ -985,15 +1031,31 @@ private extension SecondBrainKit.TimelineEntry {
         return a.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
     }
 
-    var widgetSubtitle: String? {
-        var parts: [String] = []
+    /// The detail line, longest form first; each next one drops a whole part, never letters: the
+    /// address after the place's name, then the place, then all but the first part.
+    /// `lead` ("in 42 min") goes in front. "until 5:00 PM" is left out when a line above says it.
+    func detailForms(lead: String? = nil, until: Bool = true) -> [String] {
+        var head: [String] = []
+        if let lead { head.append(lead) }
         // The start is already in the time column: say when it ends.
-        if startDate != nil, let e = endDate, isEvent {
-            parts.append("until \(e.formatted(date: .omitted, time: .shortened))")
+        if until, startDate != nil, let e = endDate, isEvent {
+            head.append("until \(e.formatted(date: .omitted, time: .shortened))")
         }
-        if let l = location { parts.append(l) } else if let c = calendar { parts.append(c) }
-        if let p = person?.label, !isEvent { parts.append(p) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        var tail: [String] = []
+        if let p = person?.label, !isEvent { tail.append(p) }
+        let place = location ?? calendar
+        let name = place?.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) }
+        var ladder: [[String]] = []
+        if let place { ladder.append(head + [place] + tail) }
+        if let name { ladder.append(head + [name] + tail) }
+        ladder.append(head + tail)
+        ladder.append(Array(head.prefix(1)))
+        var forms: [String] = []
+        for parts in ladder {
+            let form = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+            if !form.isEmpty, !forms.contains(form) { forms.append(form) }
+        }
+        return forms
     }
 
     var todoMeta: String? {
@@ -1020,7 +1082,6 @@ struct WeekEntry: WidgetKit.TimelineEntry {
     var date: Date
     var data: WeekWidgetData?
     var problem: DayEntry.Problem?
-    var detail: String?
     var background: WidgetBackgroundChoice = .automatic
 
     static let sample: WeekEntry = {
@@ -1089,16 +1150,12 @@ struct WeekProvider: AppIntentTimelineProvider {
             if let d = try? JSONEncoder().encode(data) { UserDefaults.standard.set(d, forKey: "week") }
             return WeekEntry(date: Date(), data: data)
         } catch {
-            var why = error.localizedDescription
-            if case BrainError.server(let status, _) = error, status == 404 {
-                why = "Your brain is too old for the Week widget. Update it on the Mac."
-            }
             var cached: WeekWidgetData?
             if let d = UserDefaults.standard.data(forKey: "week"),
                let w = try? BrainAPI.decoder.decode(WeekWidgetData.self, from: d), w.date == BrainDate.dayString(Date()) {
                 cached = w
             }
-            return WeekEntry(date: Date(), data: cached, problem: .offline, detail: why)
+            return WeekEntry(date: Date(), data: cached, problem: .offline)
         }
     }
 }
@@ -1128,7 +1185,7 @@ struct WeekWidgetView: View {
         if entry.problem == .setup {
             SetupView()
         } else if entry.problem == .offline && entry.data == nil {
-            OfflineView(detail: entry.detail)
+            OfflineView()
         } else {
             switch family {
             case .systemExtraLarge: columns(7)
@@ -1185,16 +1242,16 @@ private struct WeekWeather: View {
     var body: some View {
         if let w {
             HStack(spacing: 3) {
-                Image(systemName: WeatherSymbol.name(w.code, rain: w.rainPct)).symbolRenderingMode(.multicolor)
+                WeatherGlyph(name: WeatherSymbol.name(w.code, rain: w.rainPct))
                 Text(w.high.map { "\($0)°" } ?? "").fontWeight(.semibold)
                 if w.rainPct >= 40 {
-                    Text("\(w.rainPct)%").foregroundStyle(.orange)
+                    Text("\(w.rainPct)%")
                 } else if let lo = w.low {
                     Text("\(lo)°").foregroundStyle(.secondary)
                 }
             }
             .font(.caption2)
-            .lineLimit(1)
+            .fixedSize()
         }
     }
 }
@@ -1211,8 +1268,13 @@ private struct WeekLine: View {
                 if let t = e.widgetTime { Text(t).font(.caption2).monospacedDigit().foregroundStyle(.secondary) }
                 Group {
                     if twoLines {
-                        // narrow columns: the short form wraps to two lines better than the long one is cut
-                        Text(e.title.count > 30 ? (e.shortTitle ?? e.title) : e.title).lineLimit(2)
+                        // Narrow columns: the longest form that wraps into two lines. The last one is
+                        // drawn whole however many lines it takes, never cut.
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(e.titleForms, id: \.self) { form in
+                                TwoLines { Text(form).fixedSize(horizontal: false, vertical: true) }
+                            }
+                        }
                     } else {
                         FitLine(forms: e.titleForms)
                     }
@@ -1225,6 +1287,7 @@ private struct WeekLine: View {
 }
 
 private struct WeekDayColumn: View {
+    @Environment(\.colorScheme) private var scheme
     let d: WeekWidgetData.Day
     let isToday: Bool
     var roomy = true
@@ -1233,15 +1296,12 @@ private struct WeekDayColumn: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(weekdayLabel(d.date)).font(.caption2.weight(.bold))
-                    .foregroundStyle(isToday ? Color.red : .secondary)
+                    .foregroundStyle(isToday ? WidgetTone.red(scheme) : .secondary)
                     .widgetAccentable()
                 Text(dayNumber(d.date)).font(.system(.headline, design: .rounded))
             }
             WeekWeather(w: d.weather)
             let all = d.allDay + d.entries
-            if all.isEmpty {
-                Text("Free").font(.caption).foregroundStyle(.tertiary)
-            }
             ViewThatFits(in: .vertical) {
                 ForEach([7, 6, 5, 4, 3, 2, 1], id: \.self) { n in
                     VStack(alignment: .leading, spacing: 5) {
@@ -1257,11 +1317,12 @@ private struct WeekDayColumn: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(4)
-        .background(isToday ? Color.red.opacity(0.06) : .clear, in: .rect(cornerRadius: 10))
+        .background(isToday ? WidgetTone.red(scheme).opacity(0.06) : .clear, in: .rect(cornerRadius: 10))
     }
 }
 
 private struct WeekDayRow: View {
+    @Environment(\.colorScheme) private var scheme
     let d: WeekWidgetData.Day
     let isToday: Bool
     let per: Int
@@ -1269,17 +1330,17 @@ private struct WeekDayRow: View {
     var body: some View {
         let all = d.allDay + d.entries
         HStack(alignment: .top, spacing: 10) {
+            // Each column is as wide as its text needs, so nothing wraps; the minimums line the rows up.
             VStack(alignment: .leading, spacing: -1) {
                 Text(weekdayLabel(d.date)).font(.caption2.weight(.bold))
-                    .foregroundStyle(isToday ? Color.red : .secondary).widgetAccentable()
+                    .foregroundStyle(isToday ? WidgetTone.red(scheme) : .secondary).widgetAccentable()
                 Text(dayNumber(d.date)).font(.system(.subheadline, design: .rounded).weight(.semibold))
             }
-            .frame(width: 34, alignment: .leading)
-            WeekWeather(w: d.weather).frame(width: 74, alignment: .leading)
+            .fixedSize().frame(minWidth: 34, alignment: .leading)
+            WeekWeather(w: d.weather).frame(minWidth: 74, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
-                if all.isEmpty {
-                    Text("Free").font(.caption).foregroundStyle(.tertiary)
-                } else if per == 0 {
+                // An empty day draws nothing.
+                if per == 0, !all.isEmpty {
                     Text("\(all.count) thing\(all.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
                 } else {
                     ForEach(all.prefix(per)) { e in

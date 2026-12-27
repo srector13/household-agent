@@ -179,7 +179,11 @@ public final class BrainAPI: @unchecked Sendable {
     public func weekly() async throws -> Weekly { try await get("/api/v1/weekly") }
     public func people() async throws -> [Person] { try await get("/api/v1/people", as: PeopleList.self).people }
     public func person(_ key: String) async throws -> PersonDetail { try await get("/api/v1/people/" + Self.seg(key)) }
-    public func items(tab: String) async throws -> ItemsPage { try await get("/api/v1/items", query: ["tab": tab]) }
+    /// `apple` (tab "history", brain ≥ 0.32): also your own reminders ticked in the app, as rows with an
+    /// `appleId`, and the newest first. An older brain ignores it.
+    public func items(tab: String, apple: Bool = false) async throws -> ItemsPage {
+        try await get("/api/v1/items", query: ["tab": tab, "apple": apple ? "1" : nil])
+    }
     public func review() async throws -> [ReviewEntry] { try await get("/api/v1/review", as: ReviewList.self).items }
     public func activity(query: String? = nil, status: String? = nil, source: String? = nil) async throws -> Activity {
         try await get("/api/v1/activity", query: ["q": query?.isEmpty == true ? nil : query, "status": status, "source": source])
@@ -214,6 +218,12 @@ public final class BrainAPI: @unchecked Sendable {
 
     public func snoozeOptions(_ itemId: String) async throws -> SnoozeOptions {
         try await get("/api/items/\(Self.seg(itemId))/snooze-options")
+    }
+
+    /// The same presets with no item, for one of your own reminders (brain 0.32+). Tomorrow and Next Week keep
+    /// the reminder's own time: name it with `appleId`, or pass `dueTime` ("HH:MM").
+    public func moveOptions(appleId: String? = nil, dueTime: String? = nil) async throws -> MoveOptions {
+        try await get("/api/v1/move-options", query: ["apple_id": appleId, "due_time": dueTime])
     }
 
     @discardableResult
@@ -396,7 +406,8 @@ public final class BrainAPI: @unchecked Sendable {
         try await send("PUT", "/api/v1/people/\(Self.seg(key))/cadence", json: .object(["days": days.map { JSONValue.number(Double($0)) } ?? JSONValue.null]))
     }
 
-    /// Makes "Call/Text <name>" (due today unless `due`).
+    /// Makes "Call <name>", "Text <name>" or "Reply to <name>" (`how`: call | text | reply; reply needs
+    /// brain ≥ 0.32), due today unless `due`.
     public func checkin(_ key: String, how: String = "call", due: String? = nil, dueTime: String? = nil) async throws -> ActionReply {
         var o: [String: JSONValue] = ["how": .string(how)]
         if let due { o["due"] = .string(due) }
@@ -413,6 +424,19 @@ public final class BrainAPI: @unchecked Sendable {
         return try await send("POST", "/api/v1/people/attention", json: .object(o))
     }
 
+    // MARK: People v3 (brain ≥ 0.32)
+
+    /// Pin someone to the top of People (eight at most) or unpin them; they stay in the order pinned.
+    @discardableResult
+    public func pin(_ key: String, pinned: Bool = true) async throws -> PinReply {
+        try await send("PUT", "/api/v1/people/\(Self.seg(key))/pin", json: .object(["pinned": .bool(pinned)]))
+    }
+
+    /// "Show Earlier": the moments older than `before` (the `at` of the oldest one you hold).
+    public func personTimeline(_ key: String, before: String? = nil, limit: Int = 20) async throws -> PersonTimeline {
+        try await get("/api/v1/people/\(Self.seg(key))/timeline", query: ["before": before, "limit": String(limit)])
+    }
+
     // MARK: Lists v2
 
     public func listsHome() async throws -> ListsHome { try await get("/api/v1/lists") }
@@ -421,6 +445,25 @@ public final class BrainAPI: @unchecked Sendable {
 
     public func setListHidden(_ name: String, _ hidden: Bool) async throws -> ActionReply {
         try await send("PUT", "/api/v1/lists/mine/" + Self.seg(name), json: .object(["hidden": .bool(hidden)]))
+    }
+
+    // MARK: Lists v3 (brain ≥ 0.32)
+
+    /// Everything open in one payload, to keep and search on the device. An older brain answers 404.
+    public func listsAll() async throws -> ListsAll { try await get("/api/v1/lists/all") }
+
+    /// The order of your lists on the Lists home, by name. Shopping lists stay first as a group.
+    @discardableResult
+    public func setListOrder(_ names: [String]) async throws -> ListOrderReply {
+        try await send("PUT", "/api/v1/lists/order", json: .object(["names": .array(names.map { JSONValue.string($0) })]))
+    }
+
+    /// "Shopping List": true or false is your choice for this list and beats the brain's guess from its
+    /// name; nil goes back to the guess. An older brain refuses it (400).
+    @discardableResult
+    public func setListShopping(_ name: String, _ shopping: Bool?) async throws -> ListSettingReply {
+        try await send("PUT", "/api/v1/lists/mine/" + Self.seg(name),
+                       json: .object(["shopping": shopping.map { JSONValue.bool($0) } ?? JSONValue.null]))
     }
 
     /// Adds to the list unless something like it is already there (`merged`); `force` adds anyway.
@@ -534,9 +577,10 @@ public final class BrainAPI: @unchecked Sendable {
     }
 
     /// Move one of your own reminders: `due` "YYYY-MM-DD", `dueTime` "HH:MM" (nil = no time).
+    /// A nil `due` removes the date (brain 0.32+; an older brain refuses it).
     @discardableResult
-    public func appleMove(_ appleId: String, due: String, dueTime: String?) async throws -> ActionReply {
-        try await send("POST", "/api/v1/apple/\(Self.seg(appleId))/move", json: ["due": .string(due), "due_time": .from(dueTime)])
+    public func appleMove(_ appleId: String, due: String?, dueTime: String?) async throws -> ActionReply {
+        try await send("POST", "/api/v1/apple/\(Self.seg(appleId))/move", json: ["due": .from(due), "due_time": .from(dueTime)])
     }
 
     /// Start watching someone picked from Contacts. `photo` is JPEG data (keep it under ~200 KB).
