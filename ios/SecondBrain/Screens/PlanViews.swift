@@ -420,38 +420,24 @@ private struct WrapCard: View {
     }
 }
 
+/// One of Today's banner cards: Plan Today in the morning, Wrap Up Today in the evening. A tap opens
+/// the deck; the ✕ puts it away for the day.
 struct PlanCard: View {
     @Environment(AppModel.self) private var app
     let kind: PlanKind
     let count: Int
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: kind == .plan ? "sun.max.fill" : "moon.stars.fill")
-                .font(.title3).foregroundStyle(kind == .plan ? Color.orange : Color.blue)
-                .frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(kind == .plan ? "Plan Your Day" : "Wrap Up Today").font(.subheadline.weight(.semibold))
-                if kind != .plan {
-                    Text("\(count) thing\(count == 1 ? "" : "s") left").font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 4)
-            Button { withAnimation { app.markPlanned(kind) } } label: {
-                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28).background(Color(.tertiarySystemFill), in: .circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Not now")
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
-        .contentShape(.rect)
-        .onTapGesture { app.planSheet = kind }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { app.planSheet = kind }
-        .accessibilityIdentifier("plan-card")
+        let planning = kind == .plan
+        let symbol: String = planning ? "sun.max.fill" : "moon.stars.fill"
+        let title: String = planning ? "Plan Today" : "Wrap Up Today"
+        let left: String? = planning ? nil : "\(count) \(count == 1 ? "thing" : "things") left"
+        BannerCard(lead: .glyph(symbol),
+                   title: title,
+                   detail: left,
+                   trailing: .close(label: "Not Now", action: { withAnimation { app.markPlanned(kind) } }),
+                   id: "plan-card",
+                   action: { app.planSheet = kind })
     }
 }
 

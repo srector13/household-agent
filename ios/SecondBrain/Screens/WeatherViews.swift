@@ -1,61 +1,115 @@
 import SecondBrainKit
 import SwiftUI
 
-// MARK: - "Rain Saturday — move Mow the lawn to Friday?" on Today
+// MARK: - "Move Mow the lawn to tomorrow?" on Today
 
+/// One of Today's banner cards: an outdoor to-do on a day of bad weather, with a better day to move it
+/// to. The glyph says the weather, the sentence asks, the second line gives both days' weather.
+///
+/// ```
+/// ╭──────────────────────────────────────────────────╮
+/// │ [☂]  Move Mow the lawn to tomorrow?       1 of 3 │
+/// │      Rain 70% Monday · Tomorrow dry, 61°         │
+/// │ (        Move It        )  (        Keep       ) │
+/// ╰──────────────────────────────────────────────────╯
+/// ```
 struct WeatherSuggestionCard: View {
     @Environment(AppModel.self) private var app
     let s: WeatherSuggestion
+    /// Where this suggestion stands among those waiting: "1 of 3". Shown when there is more than one.
+    var index: Int = 1
+    var total: Int = 1
     @State private var busy = false
 
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: symbol).font(.title3).symbolRenderingMode(.multicolor)
-                    .frame(width: 30, height: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(s.reason).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(prompt).font(.subheadline)
-                    if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
-                }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
-                Button { Task { await act(true) } } label: {
-                    Text("Move It").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                Button { Task { await act(false) } } label: {
-                    Text("Keep").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(.secondary)
-            }
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-            .disabled(busy)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            head
+            buttons
         }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
+        .padding(.horizontal, Space.l)
+        .padding(.vertical, Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+    }
+
+    private var head: some View {
+        let slot = Size.scaled(Size.lead, by: scale)
+        let palette = WeatherSymbol.palette(symbol)
+        return HStack(alignment: .top, spacing: Space.s) {
+            HStack(alignment: .center, spacing: Space.m) {
+                Image(systemName: symbol)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(palette.0, palette.1)
+                    .font(.title3)
+                    .frame(width: slot)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    Text(prompt)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: slot)
+            if total > 1 {
+                Text(verbatim: "\(index) of \(total)")
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+        }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("weather-suggestion")
     }
 
-    /// "Tomorrow — dry, 61°" → day "tomorrow", detail "Dry, 61°".
-    private var parts: (day: String, detail: String?) {
-        let bits = s.suggestReason.components(separatedBy: " — ")
-        var day = bits[0].trimmingCharacters(in: .whitespaces)
-        if ["today", "tomorrow", "tonight"].contains(day.lowercased()) { day = day.lowercased() }
-        let rest = bits.dropFirst().joined(separator: " — ").trimmingCharacters(in: .whitespaces)
-        return (day, rest.isEmpty ? nil : rest.prefix(1).uppercased() + rest.dropFirst())
+    /// Side by side and equal while both words fit; one above the other when they do not.
+    private var buttons: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.s) { pair }
+            VStack(spacing: Space.s) { pair }
+        }
+        .frame(minHeight: Size.hit)
     }
 
-    private var detail: String? { parts.detail }
+    @ViewBuilder private var pair: some View {
+        Button("Move It") { Task { await act(true) } }
+            .buttonStyle(CapsuleButtonStyle(prominent: true, wide: true, busy: busy))
+            .disabled(busy)
+            .accessibilityIdentifier("weather-move")
+        Button("Keep") { Task { await act(false) } }
+            .buttonStyle(CapsuleButtonStyle(wide: true))
+            .disabled(busy)
+            .accessibilityIdentifier("weather-keep")
+    }
+
+    /// "Tomorrow — dry, 61°" → the day word "tomorrow", for the sentence.
+    private var dayWord: String {
+        let bits = s.suggestReason.components(separatedBy: " — ")
+        let day = bits[0].trimmingCharacters(in: .whitespaces)
+        if ["today", "tomorrow", "tonight"].contains(day.lowercased()) { return day.lowercased() }
+        return day
+    }
+
+    /// "Rain 70% Monday · Tomorrow dry, 61°": the brain's two sentences, each naming its own day.
+    private var detail: String {
+        let better = s.suggestReason.replacingOccurrences(of: " — ", with: " ")
+        return [s.reason, better].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     /// Move **Mow the lawn** to tomorrow?
     private var prompt: AttributedString {
         var title = AttributedString(s.title)
         title.font = .subheadline.bold()
-        return AttributedString("Move ") + title + AttributedString(" to \(parts.day)?")
+        return AttributedString("Move ") + title + AttributedString(" to \(dayWord)?")
     }
 
     private var symbol: String {
@@ -69,8 +123,30 @@ struct WeatherSuggestionCard: View {
 
     private func act(_ accept: Bool) async {
         busy = true
-        await app.run(accept ? "Moved to \(s.suggestReason)" : nil) { _ = try await $0.weatherSuggestion(s.id, accept: accept) }
-        busy = false
+        defer { busy = false }
+        let id = s.id
+        guard accept else {
+            // Keep: the card leaves, and the next suggestion, if any, takes its place.
+            await app.run { api in _ = try await api.weatherSuggestion(id, accept: false) }
+            return
+        }
+        let before = s
+        let model = app
+        let day = BrainDate.day(s.suggestDue).map { DayWords.day($0) } ?? dayWord
+        await app.run("Moved to " + day, undo: { await Self.putBack(before, app: model) }) { api in
+            _ = try await api.weatherSuggestion(id, accept: true)
+        }
+    }
+
+    /// Undo: the to-do goes back to the day and time it had.
+    private static func putBack(_ suggestion: WeatherSuggestion, app: AppModel) async {
+        await app.run { api in
+            if let itemId = suggestion.itemId {
+                _ = try await api.reschedule(itemId, due: suggestion.due, dueTime: suggestion.dueTime)
+            } else if let appleId = suggestion.appleId {
+                _ = try await api.appleMove(appleId, due: suggestion.due, dueTime: suggestion.dueTime)
+            }
+        }
     }
 }
 

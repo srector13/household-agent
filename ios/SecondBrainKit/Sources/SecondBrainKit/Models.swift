@@ -717,6 +717,13 @@ public struct PersonDetail: Codable, Hashable, Sendable {
         public var start: String?
         public var allDay: Bool?
         public var id: String { kind + (at ?? "") + title }
+
+        public init(kind: String, title: String, at: String? = nil, eventId: String? = nil, itemId: String? = nil,
+                    status: String? = nil) {
+            self.kind = kind; self.title = title; self.at = at; self.eventId = eventId; self.itemId = itemId
+            self.status = status
+        }
+
         enum CodingKeys: String, CodingKey {
             case kind, title, at, eventId = "event_id", itemId = "item_id"
             case preview, status, sentBy = "from", source, start, allDay = "all_day"

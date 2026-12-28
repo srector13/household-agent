@@ -1,178 +1,444 @@
 import SecondBrainKit
 import SwiftUI
 
+// The Lists tab: four smart tiles, your lists in the order you set, what you saved, and Completed.
+// Search is a round button beside the title; its field opens under the title when asked for.
+
 struct ListsView: View {
+    @State private var searching = false
     @State private var query = ""
 
     var body: some View {
-        Loader(saveAs: "lists.v2", { api -> ListsOverview in
-            async let home = api.listsHome()
-            async let todos = api.items(tab: "todos")
-            async let cols = api.items(tab: "collections")
-            return ListsOverview(home: try await home, todos: try await todos, collections: try await cols)
-        }) { o in
-            ListTiles(o: o, query: query)
+        ListsLoader(saveAs: "lists.home", { api in try await api.listsHome() }) { state in
+            ListsHomeBody(state: state, searching: $searching, query: $query)
         }
         .navigationTitle("Lists")
-        .searchable(text: $query, prompt: "Search to-dos and saved things")
-    }
-}
-
-private struct ListsOverview: Codable {
-    var home: ListsHome
-    var todos: ItemsPage
-    var collections: ItemsPage
-}
-
-/// Every list in one place: smart lists across everything, your own Reminders lists (Groceries, Household …),
-/// and what you saved from your messages.
-private struct ListTiles: View {
-    @Environment(AppModel.self) private var app
-    let o: ListsOverview
-    var query = ""
-    @State private var showHidden = false
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
-    var body: some View {
-        let mine = o.home.mine.filter { !$0.hidden }
-        let hidden = o.home.mine.filter(\.hidden)
-        let saved = o.home.saved.filter { $0.count > 0 }
-        List {
-            if let q = query.nonEmpty {
-                let hits = matches(q)
-                Section {
-                    if hits.isEmpty {
-                        Text("Nothing matches “\(q)”.").foregroundStyle(.secondary)
+        // The same title row as Today and People: a big title that stays in the bar.
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            if !searching {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        searching = true
+                    } label: {
+                        Image(systemName: "magnifyingglass")
                     }
-                    ForEach(hits) { it in ReminderRow(item: it) }
-                } header: {
-                    HeaderRow("Results", detail: "\(hits.count)")
-                }
-                .headerProminence(.increased)
-            } else {
-                Section {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(o.home.smart) { s in
-                            Tile(key: "smart:" + s.key, id: s.key, title: s.title, count: s.count, symbol: s.symbol, color: color(smart: s.key))
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                }
-                if !o.home.mine.isEmpty {
-                    Section {
-                        ForEach(mine) { l in MyListRow(l: l) }
-                        if !hidden.isEmpty {
-                            DisclosureGroup(isExpanded: $showHidden) {
-                                ForEach(hidden) { l in MyListRow(l: l) }
-                            } label: {
-                                Text("\(hidden.count) hidden").foregroundStyle(.secondary)
-                            }
-                        }
-                    } header: {
-                        HeaderRow("Your Lists")
-                    }
-                    .headerProminence(.increased)
-                }
-                if !saved.isEmpty {
-                    Section {
-                        ForEach(saved) { c in
-                            Button { app.navigate(.list("saved:" + c.key), in: .lists) } label: {
-                                HStack(spacing: 12) {
-                                    IconTile(symbol: ListStyle.symbol(c.key), color: ListStyle.color(c.key), size: 32)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(c.label)
-                                        Text(c.preview.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    Spacer()
-                                    Text("\(c.count)").foregroundStyle(.secondary).monospacedDigit()
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                                }
-                                .contentShape(.rect)
-                            }
-                            .tint(.primary)
-                            .accessibilityIdentifier("saved-\(c.key)")
-                        }
-                    } header: {
-                        HeaderRow("Saved")
-                    }
-                    .headerProminence(.increased)
-                }
-                Section {
-                    Button { app.navigate(.list("done"), in: .lists) } label: {
-                        HStack(spacing: 12) {
-                            IconTile(symbol: "checkmark", color: .green, size: 32)
-                            Text("Done")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .contentShape(.rect)
-                    }
-                    .tint(.primary)
+                    .accessibilityLabel("Search")
+                    .accessibilityIdentifier("lists-search")
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .accessibilityIdentifier("lists-tiles")
-    }
-
-    private func color(smart key: String) -> Color {
-        switch key {
-        case "today": .blue
-        case "upcoming": .red
-        case "waiting": .orange
-        default: .slate
-        }
-    }
-
-    /// Everything open or saved whose title, person, list or notes mention every word typed.
-    private func matches(_ q: String) -> [Item] {
-        let words = q.lowercased().split(separator: " ").map(String.init)
-        let all = o.todos.items + o.collections.groups.flatMap { $0.people.flatMap(\.items) }
-        var seen = Set<String>()
-        return all.filter { it in
-            guard seen.insert(it.id).inserted else { return false }
-            let hay = [it.title, it.person, it.collectionLabel, it.list, it.myNotes, it.url].compactMap { $0 }
-                .joined(separator: " ").lowercased()
-            return words.allSatisfy { hay.contains($0) }
-        }
     }
 }
 
-/// Groceries · 9 · "Shopping · by aisle · 2 from texts"
-private struct MyListRow: View {
+// MARK: - The home
+
+private struct ListsHomeBody: View {
     @Environment(AppModel.self) private var app
-    let l: ListsHome.MyList
+
+    let state: ListsLoadState<ListsHome>
+    @Binding var searching: Bool
+    @Binding var query: String
+
+    @State private var editing = false
+    @State private var sheet: BrainSheet?
+    @State private var saved: SavedCard?
+
+    private static let top = "lists-top"
 
     var body: some View {
-        Button { app.navigate(.list("mine:" + l.name), in: .lists) } label: {
-            HStack(spacing: 12) {
-                IconTile(symbol: l.shopping ? "cart.fill" : "list.bullet", color: Color(hex: l.color) ?? .blue, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(l.name).foregroundStyle(l.hidden ? .secondary : .primary)
-                    if let s = sub { Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id(Self.top)
+                    if searching { searchRows }
+                    if !isSearching { home }
                 }
-                Spacer()
-                Text("\(l.count)").foregroundStyle(.secondary).monospacedDigit()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                .padding(.horizontal, Space.l)
+                .padding(.top, Space.m)
+                .padding(.bottom, Space.l)
             }
-            .contentShape(.rect)
+            .background(Tone.page)
+            .accessibilityIdentifier("lists-tiles")
+            // The tab's icon, tapped again at the home: back to the top.
+            .onChange(of: app.barTopTaps) { _, _ in
+                withAnimation { proxy.scrollTo(Self.top, anchor: .top) }
+            }
         }
-        .tint(.primary)
-        .accessibilityIdentifier("mylist-\(l.name)")
+        .brainSheets($sheet)
+        .sheet(item: $saved) { card in
+            ListsSavedSheet(card: card, label: card.collectionLabel ?? "Saved",
+                            tracksStatus: (card.collection ?? "") != "about_person")
+        }
+        .sheet(isPresented: $editing) {
+            if let home = state.value { ListsEditSheet(home: home) }
+        }
+        .onChange(of: state.value, initial: true) { _, home in
+            if let home { ListsKnown.remember(home) }
+        }
+        .task(id: state.fresh && state.offlineSince == nil) { await sendQueued() }
+    }
+
+    /// Something is typed: the results take the home's place.
+    private var isSearching: Bool {
+        searching && !query.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    // MARK: Search
+
+    @ViewBuilder private var searchRows: some View {
+        SearchField(text: $query, prompt: "Search", id: "lists-search-field", onCancel: { searching = false })
+            .padding(.bottom, Space.m)
+        ListsLoader(saveAs: "lists.all", { api in try await api.listsAll() }) { all in
+            if isSearching {
+                ListsSearchResults(all: all, home: state.value, query: query, sheet: $sheet, saved: $saved)
+            }
+        }
+    }
+
+    // MARK: Home
+
+    @ViewBuilder private var home: some View {
+        if let home = state.value {
+            if let since = state.offlineSince {
+                OfflineRow(since: since, waiting: ListQueue.load().count, retry: state.reload)
+            }
+            ListsHomeContent(home: home, edit: { editing = true })
+        } else if state.failed {
+            StateBlock.unreachable(retry: state.reload)
+                .frame(minHeight: 320)
+        } else if let placeholder = Self.placeholder {
+            // The first load ever: the real layout, as grey shapes.
+            ListsHomeContent(home: placeholder, edit: {})
+                .redacted(reason: .placeholder)
+                .disabled(true)
+                .accessibilityHidden(true)
+        } else {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 320)
+        }
+    }
+
+    /// Four tiles and three rows to stand in for the home before it has ever loaded.
+    private static let placeholder: ListsHome? = {
+        let json = """
+        {"smart": [{"key": "today", "title": "Today", "count": 3}, {"key": "upcoming", "title": "Upcoming", "count": 3},
+                   {"key": "waiting", "title": "Waiting On", "count": 3}, {"key": "someday", "title": "Someday", "count": 3}],
+         "mine": [{"name": "Loading list", "count": 3, "from_messages": 0, "shopping": true, "hidden": false},
+                  {"name": "Loading a list", "count": 3, "from_messages": 0, "shopping": false, "hidden": false},
+                  {"name": "Loading", "count": 3, "from_messages": 0, "shopping": false, "hidden": false}],
+         "saved": []}
+        """
+        return try? BrainAPI.decoder.decode(ListsHome.self, from: Data(json.utf8))
+    }()
+
+    /// Sends what was ticked and added with no signal, once the brain answers again.
+    private func sendQueued() async {
+        guard state.fresh, state.offlineSince == nil, let api = app.api else { return }
+        let sent = await ListQueue.send(api)
+        if sent > 0 { app.changed() }
+    }
+}
+
+/// The home's content, in order: tiles, Your Lists, Saved, Completed.
+private struct ListsHomeContent: View {
+    @Environment(AppModel.self) private var app
+
+    let home: ListsHome
+    let edit: () -> Void
+
+    var body: some View {
+        ListsTiles(smart: home.smart)
+        yourLists
+        savedLists
+        completed
+    }
+
+    private var shown: [ListsHome.MyList] { home.mine.filter { !$0.hidden } }
+
+    private var collections: [ListsHome.SavedCollection] { home.saved.filter { $0.count > 0 } }
+
+    // MARK: Your Lists
+
+    @ViewBuilder private var yourLists: some View {
+        if home.mine.isEmpty {
+            // The Mac has not sent Reminders yet.
+            SectionHeader("Your Lists")
+            ListCard {
+                Text("No Lists Yet")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, Space.l)
+                    .frame(maxWidth: .infinity, minHeight: Size.rowTall, alignment: .leading)
+            }
+        } else {
+            SectionHeader("Your Lists", actionTitle: "Edit", actionID: "lists-edit", action: edit)
+            if !shown.isEmpty {
+                ListCard {
+                    ForEach(shown) { list in
+                        ListsHomeListRow(list: list)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Saved
+
+    @ViewBuilder private var savedLists: some View {
+        if !collections.isEmpty {
+            SectionHeader("Saved")
+            ListCard {
+                ForEach(collections) { collection in
+                    BrainRow(lead: .tile(symbol: ListStyle.symbol(collection.key), fill: .solid(Color.accentColor)),
+                             title: collection.label, trailing: .count("\(collection.count)"),
+                             id: "saved-" + collection.key) {
+                        app.navigate(.list("saved:" + collection.key), in: .lists)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Completed
+
+    private var completed: some View {
+        ListCard {
+            BrainRow(lead: .tile(symbol: "checkmark", fill: .solid(Color(uiColor: .systemGray))),
+                     title: "Completed", trailing: completedTrailing, id: "lists-completed") {
+                app.navigate(.list("done"), in: .lists)
+            }
+        }
+        .padding(.top, Space.m)
+    }
+
+    /// "5 today"; nothing at zero.
+    private var completedTrailing: BrainRow.Trailing {
+        let today = home.doneToday ?? 0
+        return today > 0 ? BrainRow.Trailing.count("\(today) today") : BrainRow.Trailing.chevron
+    }
+}
+
+/// One of your lists on the home: its tile in its own colour, its name, how many are open.
+private struct ListsHomeListRow: View {
+    @Environment(AppModel.self) private var app
+
+    let list: ListsHome.MyList
+
+    var body: some View {
+        BrainRow(lead: .tile(symbol: list.shopping ? "cart.fill" : "list.bullet",
+                             fill: .solid(Color(hex: list.color) ?? Color.blue)),
+                 title: list.displayName, trailing: trailing, id: "mylist-" + list.name) {
+            app.navigate(.list("mine:" + list.name), in: .lists)
+        }
         .contextMenu {
-            Button(l.hidden ? "Show on Lists" : "Hide List", systemImage: l.hidden ? "eye" : "eye.slash") {
-                Task { await app.run(l.hidden ? "\(l.name) is back" : "\(l.name) hidden") { _ = try await $0.setListHidden(l.name, !l.hidden) } }
+            Button {
+                ListsKnown.focusAdd = list.name
+                app.navigate(.list("mine:" + list.name), in: .lists)
+            } label: {
+                Label("Add Item", systemImage: "plus")
+            }
+            Toggle("Shopping List", isOn: Binding(get: { list.shopping }, set: { setShopping($0) }))
+            Button {
+                hide()
+            } label: {
+                Label("Hide List", systemImage: "eye.slash")
             }
         }
     }
 
-    private var sub: String? {
-        var parts: [String] = []
-        if l.fromMessages > 0 { parts.append("\(l.fromMessages) from messages") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    /// No count beside an empty list.
+    private var trailing: BrainRow.Trailing {
+        list.count > 0 ? BrainRow.Trailing.count("\(list.count)") : BrainRow.Trailing.chevron
+    }
+
+    private func setShopping(_ on: Bool) {
+        let name = list.name
+        Task { await app.run { _ = try await $0.setListShopping(name, on) } }
+    }
+
+    private func hide() {
+        let name = list.name
+        let app = self.app
+        let undo: @MainActor () async -> Void = {
+            _ = await app.run { _ = try await $0.setListHidden(name, false) }
+        }
+        Task {
+            await app.run(list.displayName + " hidden", undo: undo) { _ = try await $0.setListHidden(name, true) }
+        }
     }
 }
+
+// MARK: - Tiles
+
+/// The four smart lists, two to a row; one to a row at the largest text sizes. Both tiles of a row
+/// take the taller one's height.
+private struct ListsTiles: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    let smart: [ListsHome.SmartList]
+
+    var body: some View {
+        VStack(spacing: Space.m) {
+            if typeSize.isAccessibilitySize {
+                ForEach(smart) { list in
+                    ListsTile(list: list)
+                }
+            } else {
+                ForEach(pairs.indices, id: \.self) { index in
+                    HStack(alignment: .top, spacing: Space.m) {
+                        ForEach(pairs[index]) { list in
+                            ListsTile(list: list)
+                        }
+                        if pairs[index].count == 1 {
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var pairs: [[ListsHome.SmartList]] {
+        var out: [[ListsHome.SmartList]] = []
+        var index = 0
+        while index < smart.count {
+            out.append(Array(smart[index..<min(index + 2, smart.count)]))
+            index += 2
+        }
+        return out
+    }
+}
+
+/// One smart list: its circle and count, then its name and (Today) how many are overdue or (Waiting
+/// On) who you are waiting on.
+private struct ListsTile: View {
+    @Environment(AppModel.self) private var app
+
+    let list: ListsHome.SmartList
+
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    var body: some View {
+        Button {
+            app.navigate(.list("smart:" + list.key), in: .lists)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: Space.s) {
+                    circle
+                    Spacer(minLength: 0)
+                    count
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: Space.s) {
+                        name
+                        Spacer(minLength: 0)
+                        status
+                    }
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        name
+                        status
+                    }
+                }
+            }
+            .padding(Space.m)
+            .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity, alignment: .topLeading)
+            .background(Tone.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
+            .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: spoken))
+        .accessibilityIdentifier("tile-" + list.key)
+    }
+
+    private var circle: some View {
+        let side = Size.scaled(Size.tile, by: scale)
+        return Image(systemName: symbol)
+            .font(.system(size: side * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: side, height: side)
+            .background(color, in: .circle)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var count: some View {
+        if list.count > 0 {
+            Text(verbatim: "\(list.count)")
+                .font(.title.bold().monospacedDigit())
+                .foregroundStyle(.primary)
+        } else {
+            // No bold "0".
+            Image(systemName: "checkmark")
+                .font(.title3)
+                .foregroundStyle(.tertiary)
+                .frame(minHeight: 34)
+        }
+    }
+
+    private var name: some View {
+        Text(verbatim: ListsTile.title(list))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var status: some View {
+        if list.key == "today", overdue > 0 {
+            Text(verbatim: "\(overdue) overdue")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Tone.red)
+                .fixedSize()
+        } else if list.key == "waiting", !faces.isEmpty {
+            HStack(spacing: -6) {
+                ForEach(faces, id: \.key) { person in
+                    AvatarView(name: person.label, photo: person.photo, size: Size.scaled(Size.avatarS, by: scale))
+                }
+            }
+        }
+    }
+
+    private var overdue: Int { list.overdue ?? 0 }
+
+    /// Two faces at most.
+    private var faces: [PersonRef] { Array((list.people ?? []).prefix(2)) }
+
+    private var symbol: String {
+        switch list.key {
+        case "today": return "sun.max.fill"
+        case "upcoming": return "calendar"
+        case "waiting": return "hourglass"
+        default: return "tray.fill"
+        }
+    }
+
+    private var color: Color {
+        switch list.key {
+        case "today": return Color.accentColor
+        case "upcoming": return Tone.slate
+        case "waiting": return Tone.orange
+        default: return Color(uiColor: .systemGray)
+        }
+    }
+
+    /// "Today", "Upcoming", "Waiting On", "Someday", whatever case the brain sends.
+    static func title(_ list: ListsHome.SmartList) -> String {
+        switch list.key {
+        case "today", "upcoming", "waiting", "someday": return SmartListPage.title(list.key)
+        default: return list.title
+        }
+    }
+
+    /// The name first: "Today, 6 to-dos, 2 overdue".
+    private var spoken: String {
+        var parts = [ListsTile.title(list), list.count == 1 ? "1 to-do" : "\(list.count) to-dos"]
+        if list.key == "today", overdue > 0 { parts.append("\(overdue) overdue") }
+        if list.key == "waiting", !faces.isEmpty { parts.append(faces.map(\.label).joined(separator: " and ")) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - What a collection looks like
 
 enum ListStyle {
     static func symbol(_ key: String) -> String {
@@ -182,52 +448,21 @@ enum ListStyle {
         case "places": return "mappin.and.ellipse"
         case "watch_read", "media": return "play.rectangle.fill"
         case "recipes": return "fork.knife"
-        case "someday": return "sparkles"
+        // The sparkle means one thing: Second Brain made this from a message.
+        case "someday": return "lightbulb.fill"
         default: return "bookmark.fill"
         }
     }
 
+    /// Every saved collection is accent blue: red, orange and teal each mean one thing now.
     static func color(_ key: String) -> Color {
-        switch key {
-        case "gift_ideas": return .orange
-        case "about_person": return .teal
-        case "places": return .red
-        case "recipes": return .green
-        case "someday": return .yellow
-        default: return .blue
-        }
+        Color.accentColor
     }
 }
 
-private struct Tile: View {
-    @Environment(AppModel.self) private var app
-    let key: String
-    var id: String = ""
-    let title: String
-    let count: Int?
-    let symbol: String
-    let color: Color
+// MARK: - Where a list's key leads
 
-    var body: some View {
-        Button { app.navigate(.list(key), in: .lists) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(.white)
-                        .frame(width: 32, height: 32).background(color, in: .circle)
-                    Spacer()
-                    if let count { Text("\(count)").font(.title.bold()).monospacedDigit().foregroundStyle(.primary) }
-                }
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            }
-            .padding(12)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("tile-\(id.isEmpty ? key : id)")
-    }
-}
-
-/// One list: Scheduled / All / Waiting On / Done, or a saved collection.
+/// One list, by its key: "smart:today", "mine:Groceries", "saved:places", "done".
 struct ListDetailView: View {
     let key: String
 
@@ -238,117 +473,14 @@ struct ListDetailView: View {
             MyListPage(name: String(key.dropFirst(5)))
         } else if key.hasPrefix("saved:") {
             SavedCardsPage(key: String(key.dropFirst(6)))
+        } else if key.hasPrefix("col:") {
+            // The iPad sidebar's saved shortcuts.
+            SavedCardsPage(key: String(key.dropFirst(4)))
+        } else if key == "done" {
+            ListsCompletedPage()
         } else {
-            Loader({ [key] api in try await api.items(tab: Self.tab(key)) }) { page in
-                ItemsList(page: filtered(page), tab: Self.tab(key), mode: key)
-            }
-            .navigationTitle(title)
-        }
-    }
-
-    static func tab(_ key: String) -> String {
-        key == "done" ? "history" : key.hasPrefix("col:") ? "collections" : "todos"
-    }
-
-    private var title: String {
-        switch key {
-        case "scheduled": return "Scheduled"
-        case "all": return "All To-Dos"
-        case "waiting": return "Waiting On"
-        case "done": return "Done"
-        default: return String(key.dropFirst(4)).replacingOccurrences(of: "_", with: " ").capitalized
-        }
-    }
-
-    private func filtered(_ p: ItemsPage) -> ItemsPage {
-        var p = p
-        switch key {
-        case "scheduled": p.items = p.items.filter { $0.due != nil || $0.start != nil || $0.status == "proposed" }
-        case "waiting": p.items = p.items.filter { $0.category == "waiting" }
-        default:
-            if key.hasPrefix("col:") { p.groups = p.groups.filter { "col:" + $0.key == key } }
-        }
-        return p
-    }
-}
-
-private struct ItemsList: View {
-    let page: ItemsPage
-    let tab: String
-    var mode = ""
-
-    var body: some View {
-        List {
-            switch tab {
-            case "collections":
-                if page.groups.isEmpty {
-                    ContentUnavailableView("Nothing Saved Yet", systemImage: "gift")
-                }
-                ForEach(page.groups) { g in
-                    ForEach(g.people) { p in
-                        Section {
-                            ForEach(p.items) { it in ReminderRow(item: it, showPerson: false, showCollection: false) }
-                        } header: {
-                            HeaderRow(g.label ?? g.key, detail: p.person)
-                        }
-                        .headerProminence(.increased)
-                    }
-                }
-            case "history":
-                if page.items.isEmpty {
-                    ContentUnavailableView("Nothing finished yet", systemImage: "checkmark.circle")
-                }
-                Section {
-                    ForEach(page.items) { it in ReminderRow(item: it) }
-                }
-            default:
-                if page.items.isEmpty {
-                    ContentUnavailableView("All Clear", systemImage: "checklist")
-                }
-                ForEach(buckets) { b in
-                    Section {
-                        ForEach(b.items) { it in ReminderRow(item: it) }
-                    } header: {
-                        HeaderRow(b.title, detail: "\(b.items.count)")
-                            .foregroundStyle(b.title == "Overdue" ? Color.red : Color.primary)
-                    }
-                    .headerProminence(.increased)
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-    }
-
-    struct Bucket: Identifiable {
-        let title: String
-        var items: [Item]
-        var id: String { title }
-    }
-
-    /// Like Reminders' Scheduled list: Overdue, Today, Tomorrow, Upcoming, No Date.
-    private var buckets: [Bucket] {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
-        var b: [String: [Item]] = [:]
-        for it in page.items {
-            let d: Date?
-            if it.kind == "event" { d = BrainDate.parse(it.start).map { cal.startOfDay(for: $0) } }
-            else { d = BrainDate.day(it.due) }
-            let key: String
-            if it.status == "proposed" { key = "Waiting for Review" }
-            else if let d {
-                let days = cal.dateComponents([.day], from: today, to: d).day ?? 0
-                key = days < 0 ? "Overdue" : days == 0 ? "Today" : days == 1 ? "Tomorrow" : "Upcoming"
-            } else {
-                key = "No Date"
-            }
-            b[key, default: []].append(it)
-        }
-        func when(_ it: Item) -> Date {
-            BrainDate.parse(it.start) ?? BrainDate.parse(it.due.map { $0 + "T" + (it.dueTime ?? "23:59") }) ?? .distantFuture
-        }
-        return ["Overdue", "Today", "Tomorrow", "Upcoming", "No Date", "Waiting for Review"].compactMap { k in
-            b[k].map { Bucket(title: k, items: $0.sorted { when($0) < when($1) }) }
+            // Keys from before the smart lists.
+            SmartListPage(key: key == "waiting" ? "waiting" : "today")
         }
     }
 }

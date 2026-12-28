@@ -25,8 +25,10 @@ struct BrainRow: View {
         case chevron
         /// A count phrase ("1 open", "12"), with the chevron unless the row opens no page.
         case count(String, chevron: Bool = true)
-        /// One capsule button, one word. Under the text at the largest text sizes.
-        case button(String, prominent: Bool = false, busy: Bool = false, action: () -> Void)
+        /// One capsule button, one word. Under the text at the largest text sizes. `id` is the button's
+        /// accessibility identifier; `label` is what VoiceOver says in place of the word ("Call Sarah").
+        case button(String, prominent: Bool = false, busy: Bool = false, id: String? = nil, label: String? = nil,
+                    action: () -> Void)
         /// The Loved heart of a saved thing.
         case heart(on: Bool, toggle: () -> Void)
     }
@@ -235,10 +237,12 @@ struct BrainRow: View {
     /// The trailing things that are buttons themselves.
     @ViewBuilder private var control: some View {
         switch trailing {
-        case .button(let word, let prominent, let busy, let run):
+        case .button(let word, let prominent, let busy, let buttonID, let spokenLabel, let run):
             Button(word, action: run)
                 .buttonStyle(CapsuleButtonStyle(prominent: prominent, busy: busy))
                 .disabled(busy)
+                .accessibilityLabel(Text(verbatim: spokenLabel ?? word))
+                .identifier(buttonID)
         case .heart(let on, let toggle):
             Button(action: toggle) {
                 Image(systemName: on ? "heart.fill" : "heart")
@@ -249,6 +253,7 @@ struct BrainRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Loved")
             .accessibilityAddTraits(on ? .isSelected : [])
+            .accessibilityIdentifier("saved-status-loved")
         case .none, .chevron, .count:
             EmptyView()
         }

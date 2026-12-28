@@ -1,455 +1,1155 @@
+import PhotosUI
 import SecondBrainKit
 import SwiftUI
 
-/// One person: who they are and when you last talked, Message / Call / Ask / Add, then what's coming up,
-/// what's open between you, gift ideas (and what you gave), about, dates, keep in touch and a timeline.
+// MARK: - Ticks on a person's page
+
+/// The rings a person's page has filled but the brain has not been told about yet. A ticked row stays in
+/// its place, struck through, until 2 s after the last touch; then the brain is told, the toast offers
+/// Undo and the row leaves with the next load.
+@MainActor
+@Observable
+final class PersonTicks {
+    /// What each touched row shows, by the to-do's id, until the page loads again.
+    private(set) var shown: [String: Bool] = [:]
+    @ObservationIgnored private var waiting: [String: TodoRef] = [:]
+    @ObservationIgnored private var timer: Task<Void, Never>?
+
+    func isDone(_ todo: TodoRef) -> Bool {
+        shown[todo.id] ?? todo.done
+    }
+
+    /// A tap on a ring.
+    func toggle(_ todo: TodoRef, app: AppModel) {
+        let on = !isDone(todo)
+        shown[todo.id] = on
+        waiting[todo.id] = on == todo.done ? nil : todo
+        timer?.cancel()
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if Task.isCancelled { return }
+            await self?.send(app: app)
+        }
+    }
+
+    /// A tick made by a swipe, a menu or the to-do sheet, which tell the brain themselves.
+    func record(_ todo: TodoRef, _ on: Bool) {
+        shown[todo.id] = on
+        waiting[todo.id] = nil
+    }
+
+    /// The page has loaded again: what it shows is the truth, except for rings still waiting to be sent.
+    func settle() {
+        shown = shown.filter { waiting[$0.key] != nil }
+    }
+
+    private func send(app: AppModel) async {
+        let batch = waiting
+        waiting = [:]
+        for (id, todo) in batch {
+            let on = shown[id] ?? !todo.done
+            let ok = await TodoWork.setDone(todo, on, app: app)
+            if !ok { shown[id] = nil }
+        }
+    }
+}
+
+/// A to-do as a person's page draws it.
+enum PersonTodo {
+    /// The row's to-do, knowing whose page it is on. Past its time today counts as late (a red ring,
+    /// "Earlier today"), as on Today.
+    static func ref(_ item: Item, person: Person, now: Date = Date()) -> TodoRef {
+        var todo = TodoRef(item)
+        todo.personKey = person.key
+        todo.personPhoto = person.photo
+        if !todo.late, !todo.done, !todo.saved, item.isOpen, item.status != "proposed",
+           let due = item.due, let time = item.dueTime, let day = BrainDate.day(due),
+           Calendar.current.isDate(day, inSameDayAs: now),
+           let moment = BrainDate.parse(String(due.prefix(10)) + "T" + String(time.prefix(5))), moment < now {
+            todo.late = true
+        }
+        return todo
+    }
+
+    /// Status, then when. The list and the person are left out: this is their own page.
+    static func meta(_ todo: TodoRef, done: Bool, now: Date = Date()) -> [MetaPart] {
+        var dueToday = false
+        if let day = BrainDate.day(todo.due) { dueToday = Calendar.current.isDate(day, inSameDayAs: now) }
+        let overdue = todo.late && !done && todo.due != nil && !dueToday
+        return MetaPart.parts(overdue: overdue, standing: todo.standing, when: todo.dueWords(now: now), showWho: false)
+    }
+
+    /// `gift.fill` for a birthday, `heart.fill` for an anniversary, a clock on a calendar for the rest.
+    static func dateSymbol(_ label: String) -> String {
+        let words = label.lowercased()
+        if words.contains("birthday") { return "gift" }
+        if words.contains("anniversary") { return "heart" }
+        return "calendar.badge.clock"
+    }
+}
+
+/// A to-do or a saved thing on a person's page: the ring ticks, the row opens the shared sheet, and it
+/// swipes and holds like the same row on Today and in Lists.
+struct PersonTodoRow: View {
+    @Environment(AppModel.self) private var app
+
+    let todo: TodoRef
+    let ticks: PersonTicks
+    @Binding var sheet: BrainSheet?
+    var trailing: BrainRow.Trailing = .none
+    var meta: [MetaPart]? = nil
+    var id: String = "person-todo"
+
+    var body: some View {
+        let done = ticks.isDone(todo)
+        let row = BrainRow(lead: .ring(done: done, color: todo.ringColor(done: done), id: "tick-" + todo.title,
+                                       toggle: { ticks.toggle(todo, app: app) }),
+                           title: todo.title,
+                           short: todo.short,
+                           meta: meta ?? PersonTodo.meta(todo, done: done),
+                           trailing: trailing,
+                           sparkle: todo.fromMessage,
+                           struck: done,
+                           id: id,
+                           action: { sheet = BrainSheet.todo(current) })
+            .brainListRow()
+        if todo.saved {
+            row.savedActions(current, done: done, toggleDone: { ticks.toggle(todo, app: app) })
+        } else {
+            row.todoActions(current, sheet: $sheet, onTick: { ticked, on in ticks.record(ticked, on) })
+        }
+    }
+
+    /// The to-do as it stands on screen, for the sheet and the menu.
+    private var current: TodoRef {
+        var copy = todo
+        copy.done = ticks.isDone(todo)
+        return copy
+    }
+}
+
+// MARK: - The page
+
+/// One person: who they are, the ways to reach them, what is open between the two of you, what is
+/// coming up, every other to-do, then gift ideas, about, things to remember, saved things and history.
+/// Each thing is listed once.
 struct PersonDetailList: View {
     @Environment(AppModel.self) private var app
+
     let d: PersonDetail
+    var offlineSince: Date? = nil
+    var retry: () -> Void = {}
+
+    @State private var sheet: BrainSheet?
+    @State private var ticks = PersonTicks()
+    @State private var headerGone = false
     @State private var asking = false
+    @State private var showingGifts = false
+    @State private var editing: PersonEditField?
     @State private var addingDate = false
-    @State private var showAllOpen = false
+    @State private var renaming = false
+    @State private var removing = false
+    @State private var choosingPhoto = false
+    @State private var chosenPhoto: PhotosPickerItem?
 
     var body: some View {
-        let p = d.person
+        withSheets
+            .photosPicker(isPresented: $choosingPhoto, selection: $chosenPhoto, matching: .images)
+            .onChange(of: chosenPhoto) { _, item in usePhoto(item) }
+            .onChange(of: d) { _, _ in ticks.settle() }
+    }
+
+    private var page: some View {
         List {
-            Section {
-                header(p)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 8, trailing: 4))
-            }
-
-            if let up = d.comingUp, !up.isEmpty {
+            if let offlineSince {
                 Section {
-                    ForEach(up) { c in ComingUpRow(c: c) }
-                } header: { HeaderRow("Coming Up") }
-                .headerProminence(.increased)
-            }
-
-            let open = d.promises.count + d.waiting.count + d.todos.count + (d.owesReply == nil ? 0 : 1)
-            if open > 0 {
-                Section {
-                    if let r = d.owesReply { OwedReplyRow(r: r, label: p.label, handle: p.handle) }
-                    // Promises first, then what they owe you, then the rest; a long list folds after five.
-                    let items = d.promises + d.waiting + d.todos
-                    let shown = showAllOpen || items.count <= 6 ? items : Array(items.prefix(5))
-                    ForEach(shown) { it in ReminderRow(item: it, showPerson: false) }
-                    if shown.count < items.count {
-                        Button("Show all \(items.count)") { withAnimation { showAllOpen = true } }
-                            .font(.subheadline.weight(.semibold))
-                            .accessibilityIdentifier("person-open-all")
-                    }
-                } header: {
-                    HeaderRow("Open Between You", detail: "\(open)")
+                    OfflineRow(since: offlineSince, retry: retry).peopleBareRow()
                 }
-                .headerProminence(.increased)
+                .listSectionSpacing(Space.m)
             }
-
-            let given = d.giftsGiven ?? []
-            if !d.gifts.isEmpty || !given.isEmpty {
-                Section {
-                    ForEach(d.gifts) { it in ReminderRow(item: it, showPerson: false, showCollection: false) }
-                    ForEach(given) { g in
-                        Label {
-                            HStack {
-                                Text(g.title).foregroundStyle(.secondary)
-                                Spacer()
-                                Text("Given" + (BrainDate.parse(g.at).map { " · " + BrainDate.relativeDay($0) } ?? ""))
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "checkmark").foregroundStyle(.secondary)
-                        }
-                    }
-                } header: {
-                    HeaderRow("Gift Ideas", detail: d.gifts.isEmpty ? nil : "\(d.gifts.count)")
-                }
-                .headerProminence(.increased)
-            }
-
-            if !p.group { AboutSection(key: p.key, label: p.label, profile: d.profile) }
-
-            if !p.group, d.dates != nil {
-                DatesSection(key: p.key, label: p.label, dates: d.dates ?? [], profile: d.profile, adding: $addingDate)
-                KeepInTouchSection(person: p)
-            }
-
-            section("Things to Remember", d.facts)
-            section("Saved", d.other)
-
-            if let tl = d.timeline, !tl.isEmpty {
-                TimelineSection(moments: tl)
-            } else if !d.messages.isEmpty {
-                Section {
-                    ForEach(d.messages) { m in
-                        NavigationLink(value: Route.event(m.eventId)) { Bubble(m: m) }
-                            .listRowSeparator(.hidden)
-                    }
-                } header: { HeaderRow("Recent Messages") }
-                .headerProminence(.increased)
-            }
-
-            if !d.done.isEmpty {
-                Section {
-                    ForEach(d.done) { it in ReminderRow(item: it, showPerson: false) }
-                } header: { HeaderRow("Done Lately") }
-                .headerProminence(.increased)
-            }
+            PersonHeaderSection(d: d, ask: { asking = true })
+            openSections
+            moreSections
         }
-        .listStyle(.insetGrouped)
-        .sheet(isPresented: $asking) {
-            AskView(about: (key: p.key, label: p.label, photo: p.photo))
+        .peopleListStyle()
+        .accessibilityIdentifier("person-page")
+        // Once the 64 pt header has gone under the bar, the bar carries the photo and the name.
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > 76
+        } action: { _, gone in
+            headerGone = gone
         }
     }
 
-    private func header(_ p: Person) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                EditablePhoto(hasPhoto: p.photo != nil, save: { data in
-                    _ = await app.run(data == nil ? "Photo removed" : "Photo updated") {
-                        _ = try await $0.setPersonPhoto(p.key, photo: data)
-                    }
-                }) {
-                    AvatarView(name: p.label, photo: p.photo, size: 72, symbol: p.group ? "person.3.fill" : nil)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(p.label).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                    if !caption.isEmpty { Text(caption).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
-                }
-                Spacer(minLength: 0)
+    @ViewBuilder private var openSections: some View {
+        PersonBetweenSection(d: d, ticks: ticks, sheet: $sheet)
+        PersonComingUpSection(d: d, sheet: $sheet, showGifts: { showingGifts = true })
+        PersonTodosSection(d: d, ticks: ticks, sheet: $sheet)
+    }
+
+    @ViewBuilder private var moreSections: some View {
+        PersonGiftSection(d: d, ticks: ticks, sheet: $sheet, addIdea: addIdea, editLikes: { editing = .likes })
+        if !d.person.group {
+            PersonAboutSection(d: d, edit: { field in editing = field }, addDate: { addingDate = true })
+        }
+        PersonRememberSection(d: d, sheet: $sheet, edit: { editing = .facts }, add: addFact)
+        PersonSavedSection(d: d, ticks: ticks, sheet: $sheet)
+        PersonHistory(key: d.person.key, moments: d.timeline ?? [], more: d.timelineMore ?? false,
+                      messages: d.messages, sheet: $sheet)
+    }
+
+    private var withBar: some View {
+        page
+            .toolbar {
+                ToolbarItem(placement: .principal) { barTitle }
+                ToolbarItem(placement: .topBarTrailing) { moreMenu }
             }
-            HStack(spacing: 8) {
-                if let h = p.handle, !p.group {
-                    PersonAction(title: "Message", symbol: "message.fill", primary: true,
-                                 url: URL(string: "sms:\(h.filter { !$0.isWhitespace })"))
-                    if !h.contains("@") {
-                        PersonAction(title: "Call", symbol: "phone.fill", url: URL(string: "tel:\(h.filter { $0.isNumber || $0 == "+" })"))
-                    } else {
-                        PersonAction(title: "Mail", symbol: "envelope.fill", url: URL(string: "mailto:\(h)"))
-                    }
-                }
-                PersonAction(title: "Ask", symbol: "sparkle.magnifyingglass") { asking = true }
-                    .accessibilityIdentifier("person-ask")
-                PersonAction(title: "Add", symbol: "plus") { app.startCapture(dictate: false, seed: "For \(p.label): ") }
-                    .accessibilityIdentifier("person-add")
+            .brainSheets($sheet, onTick: { todo, on in ticks.record(todo, on) })
+    }
+
+    private var withSheets: some View {
+        let person = d.person
+        return withBar
+            .sheet(isPresented: $asking) {
+                AskView(about: (key: person.key, label: person.label, photo: person.photo))
             }
+            .sheet(isPresented: $showingGifts) {
+                PeopleGiftsSheet(key: person.key, label: person.label, photo: person.photo, detail: d)
+            }
+            .sheet(item: $editing) { field in
+                PersonEditDetailsSheet(detail: d, focus: field)
+            }
+            .sheet(isPresented: $addingDate) {
+                PersonAddDateSheet(label: person.label) { line in await addDate(line) }
+                    .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $renaming) {
+                // They may have a new key now (merged into someone else).
+                RenamePersonSheet(key: person.key, label: person.label) { renamed in
+                    PeopleRoutes.replace(person.key, with: renamed.key, app: app)
+                }
+            }
+            .sheet(isPresented: $removing) {
+                RemovePersonSheet(key: person.key) {
+                    PeopleRoutes.close(person.key, app: app)
+                }
+                .presentationDetents([.medium, .large])
+            }
+    }
+
+    // MARK: The bar
+
+    /// A 20 pt photo and the whole name, or the photo alone when the name does not fit whole.
+    @ViewBuilder private var barTitle: some View {
+        if headerGone {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.xs) {
+                    barPhoto
+                    Text(verbatim: d.person.label).font(.headline).fixedSize()
+                }
+                barPhoto
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: d.person.label))
+            .accessibilityAddTraits(.isHeader)
         }
     }
 
-    @ViewBuilder
-    private func section(_ title: String, _ items: [Item]) -> some View {
-        if !items.isEmpty {
+    private var barPhoto: some View {
+        AvatarView(name: d.person.label, photo: d.person.photo, size: Size.avatarS,
+                   symbol: d.person.group ? "person.3.fill" : nil)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            pinButton
+            Button {
+                choosingPhoto = true
+            } label: {
+                Label("Choose Photo…", systemImage: "photo")
+            }
+            if d.person.photo != nil {
+                Button {
+                    removePhoto()
+                } label: {
+                    Label("Remove Photo", systemImage: "person.crop.circle.badge.xmark")
+                }
+            }
+            Button("Rename or Merge…", systemImage: "person.2.badge.gearshape") { renaming = true }
+            Divider()
+            Button("Remove…", systemImage: "person.crop.circle.badge.minus", role: .destructive) { removing = true }
+                .accessibilityIdentifier("person-remove")
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("person-menu")
+    }
+
+    @ViewBuilder private var pinButton: some View {
+        if d.person.isPinned {
+            Button {
+                pin(false)
+            } label: {
+                Label("Unpin", systemImage: "pin.slash")
+            }
+        } else {
+            Button {
+                pin(true)
+            } label: {
+                Label("Pin to Top", systemImage: "pin")
+            }
+            .disabled(!PeopleMemo.canPinMore)
+        }
+    }
+
+    // MARK: Actions
+
+    private func pin(_ on: Bool) {
+        let key = d.person.key
+        Task {
+            await app.run { _ = try await $0.pin(key, pinned: on) }
+        }
+    }
+
+    private func addIdea() {
+        app.startCapture(dictate: false, seed: "Gift idea for \(d.person.label): ")
+    }
+
+    private func addFact() {
+        app.startCapture(dictate: false, seed: "Remember about \(d.person.label): ")
+    }
+
+    private func addDate(_ line: String) async -> Bool {
+        let key = d.person.key
+        let all = (d.profile?.dates ?? []) + [line]
+        return await app.run("Date added") {
+            _ = try await $0.setProfile(key, ["dates": .array(all.map(JSONValue.string))])
+        }
+    }
+
+    private func usePhoto(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        let key = d.person.key
+        Task {
+            if let data = try? await item.loadTransferable(type: Data.self), let jpeg = ImageTools.squareJPEG(data) {
+                await app.run("Photo updated") { _ = try await $0.setPersonPhoto(key, photo: jpeg) }
+            }
+            chosenPhoto = nil
+        }
+    }
+
+    private func removePhoto() {
+        let key = d.person.key
+        Task {
+            await app.run("Photo removed") { _ = try await $0.setPersonPhoto(key, photo: nil) }
+        }
+    }
+}
+
+/// A person's page before it has loaded for the first time: the name and photo from the row that was
+/// tapped, and grey shapes where the cards will be.
+struct PersonLoadingList: View {
+    let person: Person?
+
+    var body: some View {
+        List {
+            if let person {
+                Section {
+                    PersonHeader(name: person.label, photo: person.photo,
+                                 symbol: person.group ? "person.3.fill" : nil,
+                                 caption: PeopleWords.caption(person))
+                        .peopleBareRow()
+                }
+            }
             Section {
-                ForEach(items) { it in ReminderRow(item: it, showPerson: false) }
+                rows(2)
             } header: {
-                HeaderRow(title, detail: "\(items.count)")
+                SectionHeader("Between You", spaced: false).peopleHeaderRow().redacted(reason: .placeholder)
             }
-            .headerProminence(.increased)
+            Section {
+                rows(3)
+            } header: {
+                SectionHeader("To-Dos", spaced: false).peopleHeaderRow().redacted(reason: .placeholder)
+            }
         }
+        .peopleListStyle()
+        .allowsHitTesting(false)
     }
 
-    /// "Wife · last talked 2h ago"
-    private var caption: String {
-        let p = d.person
-        var parts: [String] = []
-        if let r = d.profile?.relationship?.nonEmpty ?? p.relationship?.nonEmpty { parts.append(r) }
-        else if let c = p.contactName, c != p.label { parts.append(c) }
-        if let last = p.lastTalked ?? p.last { parts.append("last talked \(BrainDate.ago(last))") }
-        else if p.mentioned { parts.append("mentioned in your messages") }
-        return parts.joined(separator: " · ")
+    private func rows(_ count: Int) -> some View {
+        ForEach(0..<count, id: \.self) { _ in
+            BrainRow(lead: .tile(symbol: "circle", fill: .neutral), title: "Something to do",
+                     meta: [MetaPart("Sometime soon")])
+                .brainListRow()
+                .redacted(reason: .placeholder)
+                .accessibilityHidden(true)
+        }
     }
 }
 
-/// Message / Call / Ask / Add under their name.
-private struct PersonAction: View {
-    let title: String
-    let symbol: String
-    var primary = false
-    var url: URL?
-    var action: (() -> Void)?
+// MARK: - Header and actions
 
-    init(title: String, symbol: String, primary: Bool = false, url: URL?) {
-        self.title = title; self.symbol = symbol; self.primary = primary; self.url = url
-    }
+/// The photo, the name beside it, and one caption: "Wife · Talked 21 min ago". The name wraps and
+/// never shrinks; at the largest text sizes the photo goes above it.
+struct PersonHeader: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(title: String, symbol: String, action: @escaping () -> Void) {
-        self.title = title; self.symbol = symbol; self.action = action
-    }
+    let name: String
+    let photo: String?
+    let symbol: String?
+    let caption: [MetaPart]
 
     var body: some View {
-        if let url {
-            if primary {
-                Link(destination: url) { label }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 14))
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    picture
+                    words
+                }
             } else {
-                Link(destination: url) { label }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 14))
+                HStack(alignment: .center, spacing: Space.l) {
+                    picture
+                    words
+                }
             }
-        } else if let action {
-            Button(action: action) { label }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: 14))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var label: some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.body.weight(.semibold))
-            Text(title).font(.caption.weight(.medium))
+    private var picture: some View {
+        AvatarView(name: name, photo: photo, size: Size.avatarL, symbol: symbol)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: Space.hair) {
+            Text(verbatim: name)
+                .font(.title.bold())
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if !caption.isEmpty { MetaLine(caption) }
         }
-        .frame(maxWidth: .infinity, minHeight: 50)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-private struct ComingUpRow: View {
-    let c: PersonDetail.ComingUp
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: c.kind == "date" ? "gift.fill" : "calendar")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(c.kind == "date" ? Color.pink : Color.green)
-                .frame(width: 30, height: 30)
-                .background((c.kind == "date" ? Color.pink : Color.green).opacity(0.14), in: .rect(cornerRadius: Radius.chip, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(c.title).font(.subheadline.weight(.semibold))
-                Text([days, c.detail].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var days: String? {
-        guard let d = c.days else { return nil }
-        return d == 0 ? "Today" : d == 1 ? "Tomorrow" : "In \(d) days"
-    }
+/// One of the circles under the name.
+struct PersonAction: Identifiable {
+    /// The button's accessibility identifier.
+    let id: String
+    let word: String
+    /// Nil draws the logo mark, which means Ask.
+    let symbol: String?
+    /// The page's one accent-filled control (Message).
+    let prominent: Bool
+    /// "Message Sarah".
+    let spoken: String
+    let run: () -> Void
 }
 
-/// "Can you pick up Emma at 3?" — she asked and you haven't answered.
-private struct OwedReplyRow: View {
-    let r: PersonDetail.OwedReply
-    let label: String
-    let handle: String?
+private struct PersonHeaderSection: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
 
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("“\(r.text)”").font(.subheadline).lineLimit(2)
-                Text("\(label) asked \(BrainDate.ago(r.at))").font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            if let h = handle, let u = URL(string: "sms:\(h.filter { !$0.isWhitespace })") {
-                Button("Reply") { openURL(u) }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
-            }
-        }
-    }
-}
-
-/// Birthday and anniversary from Contacts, dates it learned or you added; add your own.
-private struct DatesSection: View {
-    @Environment(AppModel.self) private var app
-    let key: String
-    let label: String
-    let dates: [PersonDate]
-    let profile: PersonProfile?
-    @Binding var adding: Bool
+    let d: PersonDetail
+    let ask: () -> Void
 
     var body: some View {
+        let person = d.person
         Section {
-            ForEach(dates) { d in
-                HStack {
-                    Text(d.label)
-                    Spacer()
-                    Text(detail(d)).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .swipeActions {
-                    if d.source != "contacts" {
-                        Button("Remove", role: .destructive) { Task { await remove(d) } }
-                    }
-                }
+            PersonHeader(name: person.label, photo: person.photo, symbol: person.group ? "person.3.fill" : nil,
+                         caption: PeopleWords.headerCaption(d))
+                .peopleBareRow()
+            PersonActionRow(actions: actions)
+                .peopleBareRow(top: Space.l)
+        }
+    }
+
+    /// Message and Call (or Mail) only for someone the brain says you can reach; Ask and Add for everyone.
+    private var actions: [PersonAction] {
+        let person = d.person
+        let name = person.label
+        var out: [PersonAction] = []
+        if PeopleWords.canMessage(person), let message = PeopleLinks.sms(person.handle) {
+            out.append(PersonAction(id: "person-message", word: "Message", symbol: "message.fill", prominent: true,
+                                    spoken: "Message " + name, run: { openURL(message) }))
+            if PeopleWords.canCall(person), let call = PeopleLinks.tel(person.handle) {
+                out.append(PersonAction(id: "person-call", word: "Call", symbol: "phone.fill", prominent: false,
+                                        spoken: "Call " + name, run: { openURL(call) }))
+            } else if let mail = PeopleLinks.mail(person.handle) {
+                out.append(PersonAction(id: "person-mail", word: "Mail", symbol: "envelope.fill", prominent: false,
+                                        spoken: "Mail " + name, run: { openURL(mail) }))
             }
-            Button("Add a Date", systemImage: "plus") { adding = true }
-                .accessibilityIdentifier("person-add-date")
-        } header: {
-            HeaderRow("Dates")
         }
-        .headerProminence(.increased)
-        .sheet(isPresented: $adding) {
-            AddDateSheet(label: label) { line in await add(line) }
-                .presentationDetents([.medium])
-        }
-    }
-
-    private func detail(_ d: PersonDate) -> String {
-        var parts = [BrainDate.shortDay(d.on) ?? BrainDate.shortDay(d.date.count == 5 ? "2000-" + d.date : d.date) ?? d.date]
-        if let days = d.days, days <= 30 { parts.append(d.whenText) }
-        parts.append(d.source == "contacts" ? "from Contacts" : "from your texts")
-        return parts.joined(separator: " · ")
-    }
-
-    private func add(_ line: String) async -> Bool {
-        let all = (profile?.dates ?? []) + [line]
-        return await app.run("Date added") { _ = try await $0.setProfile(key, ["dates": .array(all.map(JSONValue.string))]) }
-    }
-
-    private func remove(_ d: PersonDate) async {
-        let all = (profile?.dates ?? []).filter { !$0.lowercased().hasPrefix(d.label.lowercased() + ":") }
-        await app.run("Removed") { _ = try await $0.setProfile(key, ["dates": .array(all.map(JSONValue.string))]) }
+        out.append(PersonAction(id: "person-ask", word: "Ask", symbol: nil, prominent: false,
+                                spoken: "Ask about " + name, run: ask))
+        out.append(PersonAction(id: "person-add", word: "Add", symbol: "plus", prominent: false,
+                                spoken: "Add for " + name,
+                                run: { app.startCapture(dictate: false, seed: "For \(name): ") }))
+        return out
     }
 }
 
-private struct AddDateSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let label: String
-    var save: (String) async -> Bool
-    @State private var name = "Anniversary"
-    @State private var date = Date()
-    @State private var yearly = true
-    @State private var busy = false
+/// Up to four 48 pt circles, each centred in one of four equal columns (the faces' grid) with its word
+/// under it. When the words do not fit their columns it becomes a 2 x 2 grid, each word beside its circle.
+private struct PersonActionRow: View {
+    let actions: [PersonAction]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                TextField("What", text: $name).textInputAutocapitalization(.words)
-                DatePicker("When", selection: $date, displayedComponents: .date)
-                Toggle("Every year", isOn: $yearly)
-            }
-            .navigationTitle("Date for \(label)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        Task {
-                            busy = true
-                            let day = BrainDate.dayString(date)
-                            let what = name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ":", with: "")
-                            if await save("\(what): \(yearly ? String(day.dropFirst(5)) : day)") { dismiss() }
-                            busy = false
-                        }
-                    }
-                    .bold().disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
+        ViewThatFits(in: .horizontal) {
+            columns
+            pairs
+        }
+    }
+
+    private var columns: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(actions) { action in
+                VStack(spacing: 0) {
+                    ruler
+                    PersonActionButton(action: action, beside: false)
                 }
+                .frame(maxWidth: .infinity)
+            }
+            ForEach(0..<max(0, 4 - actions.count), id: \.self) { _ in
+                ruler.frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// Every word at once, unseen: it makes each column ask for the width of the widest word, so the
+    /// row only counts as fitting when all four columns can hold it.
+    private var ruler: some View {
+        ZStack {
+            ForEach(actions) { action in
+                Text(verbatim: action.word).font(.footnote).fixedSize()
+            }
+        }
+        .frame(height: 0)
+        .hidden()
+        .accessibilityHidden(true)
+    }
+
+    private var pairs: some View {
+        let cells = [GridItem(.flexible(), spacing: Space.s, alignment: .leading),
+                     GridItem(.flexible(), spacing: Space.s, alignment: .leading)]
+        return LazyVGrid(columns: cells, alignment: .leading, spacing: Space.m) {
+            ForEach(actions) { action in
+                PersonActionButton(action: action, beside: true)
             }
         }
     }
 }
 
-/// Keep in touch: every week / 2 weeks / month / 3 months. Past it, they show in Needs attention
-/// and as a card in Plan my day.
-private struct KeepInTouchSection: View {
+private struct PersonActionButton: View {
+    let action: PersonAction
+    /// The word beside the circle (the 2 x 2 layout) and not under it.
+    let beside: Bool
+
+    private static let side: CGFloat = 48
+
+    var body: some View {
+        Button(action: action.run) {
+            if beside {
+                HStack(alignment: .center, spacing: Space.s) {
+                    circle
+                    word.fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            } else {
+                VStack(spacing: Space.xs) {
+                    circle
+                    word.fixedSize()
+                }
+                .contentShape(.rect)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: action.spoken))
+        .identifier(action.id)
+    }
+
+    private var word: some View {
+        Text(verbatim: action.word)
+            .font(.footnote)
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(.leading)
+    }
+
+    private var circle: some View {
+        ZStack {
+            Circle().fill(action.prominent ? Color.accentColor : Tone.fill)
+            if let symbol = action.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(action.prominent ? Color.white : Color.primary)
+            } else {
+                LogoMark(size: 26)
+            }
+        }
+        .frame(width: Self.side, height: Self.side)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Between You
+
+/// Only what the two of you owe each other: a question of theirs you have not answered, a call to
+/// return, your promises, what you are waiting on.
+private struct PersonBetweenSection: View {
     @Environment(AppModel.self) private var app
-    let person: Person
-    @State private var days: Int?
+    @Environment(\.openURL) private var openURL
 
-    static let choices: [(String, Int?)] = [("Off", nil), ("Every week", 7), ("Every 2 weeks", 14),
-                                            ("Every month", 30), ("Every 3 months", 90)]
+    let d: PersonDetail
+    let ticks: PersonTicks
+    @Binding var sheet: BrainSheet?
 
-    var body: some View {
-        Section {
-            Picker("How often", selection: Binding(get: { days ?? person.cadenceDays ?? 0 }, set: { change($0 == 0 ? nil : $0) })) {
-                ForEach(Self.choices, id: \.0) { c in Text(c.0).tag(c.1 ?? 0) }
-                if let d = person.cadenceDays, !Self.choices.contains(where: { $0.1 == d }) {
-                    Text("Every \(d) days").tag(d)
-                }
-            }
-            .accessibilityIdentifier("person-cadence")
-            if let t = person.lastTalked ?? person.last {
-                LabeledContent("Last Talked", value: BrainDate.ago(t))
-            }
-        } header: {
-            HeaderRow("Keep in Touch")
-        }
-        .headerProminence(.increased)
-    }
+    @State private var showAll = false
 
-    private func change(_ d: Int?) {
-        days = d ?? 0
-        Task {
-            let label = person.label
-            await app.run(d.map { _ in "You'll be reminded to keep in touch with \(label)" } ?? "Keep in touch off") {
-                _ = try await $0.setCadence(person.key, days: d)
+    private enum Entry: Identifiable {
+        case reply(PersonDetail.OwedReply)
+        case callback(PersonDetail.Callback)
+        case todo(Item)
+
+        var id: String {
+            switch self {
+            case .reply(let reply): return "reply:" + (reply.eventId ?? reply.text)
+            case .callback(let callback): return "callback:" + callback.id
+            case .todo(let item): return "todo:" + item.id
             }
         }
     }
-}
 
-/// Messages, things added, events and what got done, by day.
-private struct TimelineSection: View {
-    let moments: [PersonDetail.Moment]
+    private var entries: [Entry] {
+        var out: [Entry] = []
+        if let reply = d.owesReply { out.append(.reply(reply)) }
+        for callback in d.callbacks ?? [] { out.append(.callback(callback)) }
+        for item in d.promises { out.append(.todo(item)) }
+        for item in d.waiting { out.append(.todo(item)) }
+        return out
+    }
 
     var body: some View {
-        let days = grouped
-        ForEach(days, id: \.0) { day, ms in
+        let all = entries
+        if !all.isEmpty {
+            // Five rows, then the rest behind a fold; six or fewer are all shown.
+            let shown = showAll || all.count <= 6 ? all : Array(all.prefix(5))
             Section {
-                ForEach(ms) { m in
-                    if let ev = m.eventId {
-                        NavigationLink(value: Route.event(ev)) { MomentRow(m: m) }
-                    } else {
-                        MomentRow(m: m)
+                ForEach(shown) { entry in
+                    row(entry)
+                }
+                if all.count > 6 {
+                    FoldRow(showAll ? "Show Less" : "Show All \(all.count)", isOpen: showAll, id: "person-open-all") {
+                        withAnimation { showAll.toggle() }
                     }
+                    .brainListRow()
                 }
             } header: {
-                if day == days.first?.0 { HeaderRow("Timeline", detail: day) } else { Text(day) }
-            }
-            .headerProminence(day == days.first?.0 ? .increased : .standard)
-        }
-    }
-
-    private var grouped: [(String, [PersonDetail.Moment])] {
-        var order: [String] = []
-        var by: [String: [PersonDetail.Moment]] = [:]
-        for m in moments.prefix(30) {
-            let k = BrainDate.parse(m.at).map { BrainDate.niceDay($0) } ?? "Earlier"
-            if by[k] == nil { order.append(k) }
-            by[k, default: []].append(m)
-        }
-        return order.map { ($0, by[$0]!) }
-    }
-}
-
-private struct MomentRow: View {
-    let m: PersonDetail.Moment
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: m.symbol).font(.footnote.weight(.semibold)).foregroundStyle(tint)
-                .frame(width: 26, height: 26).background(tint.opacity(0.14), in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(m.kind == "message" || m.kind == "sent" ? "“\(m.title)”" : m.title).font(.subheadline).lineLimit(2)
-                Text(sub).font(.caption).foregroundStyle(.secondary)
+                SectionHeader("Between You", count: all.count, spaced: false).peopleHeaderRow()
             }
         }
     }
 
-    private var tint: Color {
-        switch m.kind {
-        case "message": .blue
-        case "sent": .cyan
-        case "added": .teal
-        case "event": .green
-        default: .gray
+    @ViewBuilder private func row(_ entry: Entry) -> some View {
+        switch entry {
+        case .reply(let reply):
+            replyRow(reply)
+        case .callback(let callback):
+            callbackRow(callback)
+        case .todo(let item):
+            PersonTodoRow(todo: PersonTodo.ref(item, person: d.person), ticks: ticks, sheet: $sheet)
         }
     }
 
-    private var sub: String {
-        let t = BrainDate.parse(m.at).map { BrainDate.time($0) } ?? ""
-        let what = ["message": "Message", "sent": "You", "added": "Added", "event": "Event", "done": "Done"][m.kind] ?? m.kind.capitalized
-        return t.isEmpty ? what : "\(what) · \(t)"
+    /// "“Can you get Emma from piano at 5?”" with Reply; the row opens the message.
+    private func replyRow(_ reply: PersonDetail.OwedReply) -> some View {
+        let person = d.person
+        var title = person.label + " asked you something"
+        if let question = reply.questionShort?.nonEmpty { title = "“" + question + "”" }
+        var meta: [MetaPart] = []
+        if let ago = PeopleWords.ago(reply.at) { meta.append(MetaPart("Asked " + ago)) }
+        var trailing: BrainRow.Trailing = .none
+        if PeopleWords.canMessage(person), let url = PeopleLinks.sms(person.handle) {
+            trailing = .button("Reply", id: "person-reply", label: "Reply to " + person.label, action: { openURL(url) })
+        }
+        var open: (() -> Void)? = nil
+        if let eventId = reply.eventId {
+            open = { EventWork.showMessage(eventId, app: app) }
+        }
+        return BrainRow(lead: .tile(symbol: "bubble.left", fill: .neutral), title: title, meta: meta,
+                        trailing: trailing, id: "person-owed-reply", action: open)
+            .brainListRow()
+    }
+
+    /// "Call back Dr. Lee’s office": a to-do with a ring, and Call when the number is known.
+    private func callbackRow(_ callback: PersonDetail.Callback) -> some View {
+        let person = d.person
+        var meta: [MetaPart] = [MetaPart("Missed call")]
+        if let ago = PeopleWords.ago(callback.at) { meta.append(MetaPart(ago)) }
+        var trailing: BrainRow.Trailing = .none
+        if callback.canCall ?? true, let url = PeopleLinks.tel(callback.handle ?? person.handle) {
+            trailing = .button("Call", id: "person-callback-call", label: "Call " + person.label,
+                               action: { openURL(url) })
+        }
+        return PersonTodoRow(todo: PersonTodo.ref(callback.item, person: person), ticks: ticks, sheet: $sheet,
+                             trailing: trailing, meta: meta, id: "person-callback")
     }
 }
 
-private struct Bubble: View {
-    let m: PersonDetail.ChatMessage
+// MARK: - Coming Up
+
+/// Events with them that have not happened yet, and their dates in the next 30 days, soonest first.
+/// An event listed here is not listed again under To-Dos.
+private struct PersonComingUpSection: View {
+    let d: PersonDetail
+    @Binding var sheet: BrainSheet?
+    let showGifts: () -> Void
+
+    @State private var showAll = false
+
+    private var entries: [PersonDetail.ComingUp] {
+        (d.comingUp ?? []).filter { coming in
+            coming.kind != "date" || (coming.days ?? 0) <= 30
+        }
+    }
 
     var body: some View {
-        HStack {
-            if m.fromMe { Spacer(minLength: 40) }
-            Text(m.text)
-                .font(.subheadline)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .foregroundStyle(m.fromMe ? Color.white : Color.primary)
-                .background(m.fromMe ? Color.blue : Color(uiColor: .systemGray5), in: .rect(cornerRadius: 18))
-            if !m.fromMe { Spacer(minLength: 40) }
+        let all = entries
+        if !all.isEmpty {
+            let shown = showAll || all.count <= 3 ? all : Array(all.prefix(3))
+            Section {
+                ForEach(shown) { coming in
+                    row(coming)
+                }
+                if all.count > 3 {
+                    FoldRow(showAll ? "Show Less" : "Show All \(all.count)", isOpen: showAll, id: "person-coming-all") {
+                        withAnimation { showAll.toggle() }
+                    }
+                    .brainListRow()
+                }
+            } header: {
+                SectionHeader("Coming Up", spaced: false).peopleHeaderRow()
+            }
         }
+    }
+
+    @ViewBuilder private func row(_ coming: PersonDetail.ComingUp) -> some View {
+        if coming.kind == "date" {
+            dateRow(coming)
+        } else {
+            eventRow(coming)
+        }
+    }
+
+    /// A tile in the calendar's own colour; the row opens the event sheet every tab uses.
+    private func eventRow(_ coming: PersonDetail.ComingUp) -> some View {
+        let event = EventRef(coming)
+        var fill = IconTile.Fill.neutral
+        if let color = Color(hex: coming.color) { fill = IconTile.Fill.solid(color) }
+        return BrainRow(lead: .tile(symbol: "calendar", fill: fill), title: coming.title,
+                        meta: [MetaPart(event.when())], id: "person-event",
+                        action: { sheet = BrainSheet.event(event) })
+            .brainListRow()
+            .eventActions(event, sheet: $sheet)
+    }
+
+    /// "Birthday" / "Jan 4 · In 9 days" with Gifts. The row and the button both open the Gifts sheet:
+    /// for a date they mean the same thing.
+    private func dateRow(_ coming: PersonDetail.ComingUp) -> some View {
+        let label = MetaPart.capitalised(coming.dateLabel ?? coming.title)
+        var meta: [MetaPart] = []
+        if let day = PeopleWords.day(coming.on) { meta.append(MetaPart(day)) }
+        if let days = coming.days { meta.append(MetaPart(PeopleWords.untilPart(days))) }
+        return BrainRow(lead: .tile(symbol: PersonTodo.dateSymbol(label), fill: .solid(Tone.pink)), title: label,
+                        meta: meta,
+                        trailing: .button("Gifts", id: "person-gifts", label: "Gifts for " + d.person.label,
+                                          action: showGifts),
+                        id: "person-date", action: showGifts)
+            .brainListRow()
+    }
+}
+
+// MARK: - To-Dos
+
+/// Every other open to-do tied to them: dated ones first, soonest first, then undated ones.
+private struct PersonTodosSection: View {
+    let d: PersonDetail
+    let ticks: PersonTicks
+    @Binding var sheet: BrainSheet?
+
+    @State private var showAll = false
+
+    /// The brain's own list; an older brain sends only `todos`, events and call-backs among them.
+    private var items: [Item] {
+        if let open = d.openTodos { return open }
+        return d.todos.filter { $0.kind != "event" }
+    }
+
+    var body: some View {
+        let all = items
+        if !all.isEmpty {
+            let shown = showAll || all.count <= 6 ? all : Array(all.prefix(5))
+            Section {
+                ForEach(shown) { item in
+                    PersonTodoRow(todo: PersonTodo.ref(item, person: d.person), ticks: ticks, sheet: $sheet)
+                }
+                if all.count > 6 {
+                    FoldRow(showAll ? "Show Less" : "Show All \(all.count)", isOpen: showAll, id: "person-todos-all") {
+                        withAnimation { showAll.toggle() }
+                    }
+                    .brainListRow()
+                }
+            } header: {
+                SectionHeader("To-Dos", count: all.count, spaced: false).peopleHeaderRow()
+            }
+        }
+    }
+}
+
+// MARK: - About
+
+/// The summary sentence, relationship, other names, one row per date, Keep in Touch and "Add a Date".
+/// "Edit" beside the header opens Edit Details; so does every row, at its own field.
+private struct PersonAboutSection: View {
+    @Environment(AppModel.self) private var app
+
+    let d: PersonDetail
+    let edit: (PersonEditField) -> Void
+    let addDate: () -> Void
+
+    var body: some View {
+        Section {
+            summaryRow
+            PersonAboutRow("Relationship", value: relationship, id: "person-relationship") { edit(.relationship) }
+            alsoCalledRow
+            ForEach(d.dates ?? []) { date in
+                dateRow(date)
+            }
+            if PeopleWords.canMessage(d.person) {
+                PersonCadenceRow(person: d.person)
+            }
+            PeopleAddRow("Add a Date", id: "person-add-date", action: addDate)
+        } header: {
+            SectionHeader("About", actionTitle: "Edit", spaced: false, actionID: "about-edit") {
+                edit(.top)
+            }
+            .peopleHeaderRow()
+        }
+    }
+
+    private var relationship: String? {
+        guard let whole = (d.profile?.relationship ?? d.person.relationship)?.nonEmpty else { return nil }
+        return TitleForms.capitalFirst(whole)
+    }
+
+    @ViewBuilder private var summaryRow: some View {
+        if let summary = d.profile?.summary?.nonEmpty {
+            Text(verbatim: summary)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Space.l)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+                .peoplePlainRule()
+                .brainListRow()
+        }
+    }
+
+    @ViewBuilder private var alsoCalledRow: some View {
+        if let names = d.profile?.alsoCalled, !names.isEmpty {
+            PersonAboutRow("Also Called", value: names.joined(separator: ", "), id: "person-also-called") {
+                edit(.alsoCalled)
+            }
+        }
+    }
+
+    /// "Birthday" / "Jan 4". The countdown lives in Coming Up only. A date you added swipes to Remove.
+    private func dateRow(_ date: PersonDate) -> some View {
+        let day = PeopleWords.day(date.on) ?? PeopleWords.day(date.date) ?? date.date
+        return PersonAboutRow(MetaPart.capitalised(date.label), value: day, id: "person-date-row") { edit(.dates) }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if date.source != "contacts" {
+                    SwipeAction("Remove", symbol: "trash", fill: .delete) { remove(date) }
+                }
+            }
+    }
+
+    private func remove(_ date: PersonDate) {
+        let key = d.person.key
+        let prefix = date.label.lowercased() + ":"
+        let kept = (d.profile?.dates ?? []).filter { !$0.lowercased().hasPrefix(prefix) }
+        Task {
+            await app.run("Removed") {
+                _ = try await $0.setProfile(key, ["dates": .array(kept.map(JSONValue.string))])
+            }
+        }
+    }
+}
+
+/// A label and its value as a row that opens Edit Details: side by side, or the value under the label
+/// when the two do not fit one line. A value that is not set shows "Add" in link ink in its place.
+private struct PersonAboutRow: View {
+    private let label: String
+    private let value: String?
+    private let id: String
+    private let action: () -> Void
+
+    init(_ label: String, value: String?, id: String, action: @escaping () -> Void) {
+        self.label = label
+        self.value = value
+        self.id = id
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    name.fixedSize()
+                    Spacer(minLength: Space.s)
+                    amount.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    name.fixedSize(horizontal: false, vertical: true)
+                    amount.fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .identifier(id)
+        .peoplePlainRule()
+        .brainListRow()
+    }
+
+    private var name: some View {
+        Text(verbatim: label).font(.body).foregroundStyle(.primary)
+    }
+
+    private var amount: some View {
+        Text(verbatim: value ?? "Add")
+            .font(.body)
+            .foregroundStyle(value == nil ? Tone.link : Color.secondary)
+    }
+}
+
+/// Keep in Touch: the whole row is a menu, and a choice saves at once. Past the rhythm you pick, the
+/// person shows in Needs Attention.
+private struct PersonCadenceRow: View {
+    @Environment(AppModel.self) private var app
+
+    let person: Person
+    /// What you just picked, shown before the brain has answered.
+    @State private var picked: Int?
+
+    private struct Choice: Identifiable {
+        let title: String
+        /// 0 is Off.
+        let days: Int
+        var id: Int { days }
+    }
+
+    private static let usual: [Choice] = [
+        Choice(title: "Off", days: 0),
+        Choice(title: "Every Week", days: 7),
+        Choice(title: "Every 2 Weeks", days: 14),
+        Choice(title: "Every Month", days: 30),
+        Choice(title: "Every 3 Months", days: 90),
+    ]
+
+    private var current: Int { picked ?? person.cadenceDays ?? 0 }
+
+    /// The five choices, and the rhythm in force when it is none of them.
+    private var choices: [Choice] {
+        let days = current
+        if Self.usual.contains(where: { $0.days == days }) { return Self.usual }
+        return Self.usual + [Choice(title: days == 1 ? "Every Day" : "Every \(days) Days", days: days)]
+    }
+
+    var body: some View {
+        let all = choices
+        let title = all.first { $0.days == current }?.title ?? "Off"
+        Menu {
+            ForEach(all) { choice in
+                Button {
+                    change(choice.days)
+                } label: {
+                    if choice.days == current {
+                        Label(choice.title, systemImage: "checkmark")
+                    } else {
+                        Text(verbatim: choice.title)
+                    }
+                }
+            }
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    name.fixedSize()
+                    Spacer(minLength: Space.s)
+                    value(title).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    name.fixedSize(horizontal: false, vertical: true)
+                    value(title)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .accessibilityIdentifier("person-cadence")
+        .peoplePlainRule()
+        .brainListRow()
+    }
+
+    private var name: some View {
+        Text(verbatim: "Keep in Touch").font(.body).foregroundStyle(.primary)
+    }
+
+    private func value(_ title: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+            Text(verbatim: title)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func change(_ days: Int) {
+        picked = days
+        let key = person.key
+        let label = person.label
+        Task {
+            let ok = await app.run(days > 0 ? "You’ll be reminded to keep in touch with \(label)" : "Keep in touch off") {
+                _ = try await $0.setCadence(key, days: days > 0 ? days : nil)
+            }
+            if !ok { picked = nil }
+        }
+    }
+}
+
+// MARK: - Things to Remember
+
+/// One list for the two places facts live: notes you saved and what the brain learned. A fact in both
+/// places is shown once, as the note (it knows where it came from).
+private struct PersonRememberSection: View {
+    let d: PersonDetail
+    @Binding var sheet: BrainSheet?
+    let edit: () -> Void
+    let add: () -> Void
+
+    @State private var showAll = false
+
+    private struct Fact: Identifiable {
+        let id: String
+        let text: String
+        /// The saved note; nil for something the brain learned.
+        let item: Item?
+    }
+
+    private var facts: [Fact] {
+        var out: [Fact] = []
+        var seen: Set<String> = []
+        for item in d.facts {
+            let plain = PeopleWords.plain(item.title)
+            if seen.contains(plain) { continue }
+            seen.insert(plain)
+            out.append(Fact(id: "note:" + item.id, text: item.title, item: item))
+        }
+        for learned in d.profile?.facts ?? [] {
+            let plain = PeopleWords.plain(learned)
+            if plain.isEmpty || seen.contains(plain) { continue }
+            seen.insert(plain)
+            out.append(Fact(id: "learned:" + plain, text: MetaPart.capitalised(learned), item: nil))
+        }
+        return out
+    }
+
+    var body: some View {
+        let all = facts
+        if !all.isEmpty {
+            let shown = showAll || all.count <= 5 ? all : Array(all.prefix(5))
+            Section {
+                ForEach(shown) { fact in
+                    row(fact)
+                }
+                if all.count > 5 {
+                    FoldRow(showAll ? "Show Less" : "Show All \(all.count)", isOpen: showAll, inset: 0,
+                            id: "person-facts-all") {
+                        withAnimation { showAll.toggle() }
+                    }
+                    .brainListRow()
+                }
+                PeopleAddRow("Add", id: "person-add-fact", action: add)
+            } header: {
+                SectionHeader("Things to Remember", count: all.count, spaced: false).peopleHeaderRow()
+            }
+        }
+    }
+
+    /// A note opens its details; a learned fact opens Edit Details at its line and carries the sparkle.
+    private func row(_ fact: Fact) -> some View {
+        var open: () -> Void = edit
+        var sparkle = true
+        if let item = fact.item {
+            let todo = TodoRef(item)
+            open = { sheet = BrainSheet.todo(todo) }
+            sparkle = todo.fromMessage
+        }
+        return BrainRow(title: fact.text, sparkle: sparkle, id: "person-fact", action: open)
+            .brainListRow()
+    }
+}
+
+// MARK: - Saved
+
+/// Other saved things tied to them: "Taqueria El Sol on Main St" / "Places to try".
+private struct PersonSavedSection: View {
+    let d: PersonDetail
+    let ticks: PersonTicks
+    @Binding var sheet: BrainSheet?
+
+    @State private var showAll = false
+
+    var body: some View {
+        let all = d.other
+        if !all.isEmpty {
+            let shown = showAll || all.count <= 3 ? all : Array(all.prefix(3))
+            Section {
+                ForEach(shown) { item in
+                    row(item)
+                }
+                if all.count > 3 {
+                    FoldRow(showAll ? "Show Less" : "Show All \(all.count)", isOpen: showAll, id: "person-saved-all") {
+                        withAnimation { showAll.toggle() }
+                    }
+                    .brainListRow()
+                }
+            } header: {
+                SectionHeader("Saved", count: all.count, spaced: false).peopleHeaderRow()
+            }
+        }
+    }
+
+    private func row(_ item: Item) -> some View {
+        var meta: [MetaPart] = []
+        if let collection = item.collectionLabel?.nonEmpty { meta.append(MetaPart(collection)) }
+        return PersonTodoRow(todo: PersonTodo.ref(item, person: d.person), ticks: ticks, sheet: $sheet,
+                             meta: meta, id: "person-saved")
     }
 }

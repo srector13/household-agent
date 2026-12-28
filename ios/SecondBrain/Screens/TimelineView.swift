@@ -3,17 +3,51 @@ import SwiftUI
 
 // MARK: - Today: one timeline of calendar events and reminders
 
-/// The Today tab. Events are colored blocks (nothing to tick off); reminders are circles on the
-/// line. Past events fade, and anything still open is carried to the red "now" line.
+/// The Today tab: the week strip, the cards that need an answer, then the day running down one line
+/// with the red "now" marker. Events are blocks (nothing to tick off); to-dos are rings on the line.
+/// What is behind you is one quiet line each, and anything still open sits under the now line.
+///
+/// ```
+///  Today                                 ( ◔ )  ( ▦ )     title row
+///   SUN    MON    TUE    WED    THU    FRI    SAT         week strip
+///   20     21     22     23     24     25    (26)
+/// ╭ (S)  Call the plumber about the sink     (2)  › ╮     cards: review, weather,
+/// ╰      Sarah: “maybe get the plumber to look …”   ╯     plan or wrap up, learned
+///  All day    (● Emma’s picture day)                      the rail (`TodayRail`)
+/// 11:32 AM ▮   Coffee with Jen
+///  (2:46)━━●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+///  Due now ◯   Return library books
+/// ```
 struct TimelineHome: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var showSources = false
+    @State private var pickingDate = false
+    /// The to-do, Move, event or Edit sheet open over the day.
+    @State private var sheet: BrainSheet?
 
     /// Days already loaded (by "YYYY-MM-DD" or "today"), so swiping between weeks is instant.
     @State private var cache: [String: Timeline] = [:]
     @State private var loadedTick = -1
-    @State private var error: String?
+    /// The brain could not be reached and nothing is saved for this day.
+    @State private var failed = false
     @State private var offlineSince: Date?
+    /// The last week and "today" the brain sent, for the strip while another day loads.
+    @State private var lastWeek: [WeekDay] = []
+    @State private var knownToday: String?
+    /// Loads in flight, and ticks the brain has not answered yet.
+    @State private var loading = 0
+    @State private var pending = 0
+    @State private var width: CGFloat = 0
+
+    /// Ticks made on this visit, and the day as it was when the first was made (see `TodayHold`).
+    @State private var hold = TodayHold()
+    @State private var release: Task<Void, Never>?
+    /// Bumped when held rows are let go with Reduce Motion on, so the day cross-fades in place.
+    @State private var settled = 0
 
     /// The day shown lives in the app model, so the iPad menu bar (⌘[ ⌘] ⌘T) can move it.
     private var day: String? { app.timelineDay }
@@ -21,88 +55,149 @@ struct TimelineHome: View {
 
     private var key: String { day ?? "today" }
 
+    /// What the page draws: the held snapshot while a tick is fresh, otherwise the brain's latest answer.
+    private var shown: Timeline? {
+        if hold.key == key, let snapshot = hold.snapshot { return snapshot }
+        return cache[key]
+    }
+
+    private var todayString: String { shown?.today ?? knownToday ?? BrainDate.dayString(Date()) }
+    private var selectedDay: String { shown?.date ?? day ?? todayString }
+
+    /// The strip never waits for a day to load: the week the brain last sent if the day is in it,
+    /// otherwise the seven local dates around the day, without dots.
+    private var stripWeek: [WeekDay] {
+        if let shown { return shown.week }
+        let selected = selectedDay
+        if lastWeek.contains(where: { $0.date == selected }) { return lastWeek }
+        return TodayWords.week(containing: selected, like: lastWeek)
+    }
+
     var body: some View {
-        Group {
-            if let t = cache[key] {
-                // The inset only when offline: wrapping the scroll view in it all the time made the title
-                // collapse fight the scroll position at the top (a fast bounce when scrolling back up).
-                if let since = offlineSince {
-                    TimelineScroll(t: t, day: dayBinding)
-                        .safeAreaInset(edge: .top, spacing: 0) { OfflineBar(since: since) { Task { await load(key) } } }
-                } else {
-                    TimelineScroll(t: t, day: dayBinding)
+        TodayPage(t: shown, failed: failed && shown == nil, week: stripWeek, selected: selectedDay,
+                  today: todayString, offlineSince: shown == nil ? nil : offlineSince, hold: hold,
+                  settled: settled, day: dayBinding, sheet: $sheet, width: $width,
+                  retry: { Task { await load(key) } },
+                  tick: { todo, on in tick(todo, on) },
+                  record: { todo, on in record(todo, on) })
+            .task(id: [AnyHashable(app.tick), key]) {
+                if loadedTick != app.tick {   // something changed: other days are stale now
+                    cache = cache.filter { $0.key == key }
+                    loadedTick = app.tick
                 }
-            } else if let error {
-                ContentUnavailableView {
-                    Label("Couldn't load", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error)
-                } actions: {
-                    Button("Try Again") { Task { await load(key) } }.buttonStyle(.borderedProminent)
+                await load(key)
+                await prefetch()
+            }
+            .refreshable {
+                letGo(animated: false)
+                await load(key)
+            }
+            .navigationTitle(title)
+            // A big title that stays in the bar: no large-title collapse to oscillate at the top of the list.
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar { bar }
+            .sheet(isPresented: $showSources) {
+                SourcesSheet()
+                    .presentationDetents([.large])
+            }
+            .sheet(isPresented: $pickingDate) {
+                TodayDatePickSheet(shown: BrainDate.day(selectedDay) ?? Date()) { picked in show(picked) }
+            }
+            .brainSheets($sheet, onTick: { todo, on in record(todo, on) })
+            // iPad: tap a reminder and its details open on the right, without leaving the day.
+            .inspector(isPresented: Binding(get: { app.wide && (app.inspect != nil || app.learnedInline) },
+                                            set: { if !$0 { app.inspect = nil; app.learnedInline = false } })) {
+                Group {
+                    if app.learnedInline {
+                        LearnedInspector()
+                    } else if let e = app.inspect {
+                        EntryInspector(e: e)
+                    }
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                .inspectorColumnWidth(min: 340, ideal: 390, max: 460)
             }
-        }
-        .task(id: [AnyHashable(app.tick), key]) {
-            if loadedTick != app.tick {   // something changed: other days are stale now
-                cache = cache.filter { $0.key == key }
-                loadedTick = app.tick
-            }
-            await load(key)
-            await prefetch()
-        }
-        .refreshable { await load(key) }
-        .navigationTitle(title)
-        // A big title that stays in the bar: no large-title collapse to oscillate at the top of the list.
-        .toolbarTitleDisplayMode(.inlineLarge)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if day != nil {
-                    Button("Today") { withAnimation { app.timelineDay = nil } }
-                        .accessibilityIdentifier("back-to-today")
+            // Leaving the day or the page lets held rows go where the brain has them.
+            .onChange(of: key) { _, _ in letGo(animated: false) }
+            .onDisappear { letGo(animated: false) }
+    }
+
+    // MARK: Title row
+
+    /// "Today"; on another day "Tomorrow", "Yesterday", "Wed, Dec 30" or "Dec 30", whichever fits
+    /// beside the buttons.
+    private var title: String {
+        TodayWords.title(day: day, now: shown?.nowDate ?? Date(), pageWidth: width)
+    }
+
+    /// Ask and Calendar, each on its own glass circle; on another day a third, back to today.
+    @ToolbarContentBuilder private var bar: some ToolbarContent {
+        if day != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation { app.timelineDay = nil }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
                 }
-                Button { showSources = true } label: { Image(systemName: "calendar") }
-                    .accessibilityLabel("Choose calendars and lists")
-                    .accessibilityIdentifier("sources-button")
+                .accessibilityLabel("Today")
+                .accessibilityIdentifier("back-to-today")
             }
-            ToolbarItem(placement: .topBarLeading) {
-                // The logo is your brain: tap it to ask it something.
-                Button { app.showAsk = true } label: { LogoMark(size: 26) }
-                    .accessibilityLabel("Ask your brain")
-                    .accessibilityIdentifier("ask-button")
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // The logo is your brain: tap it to ask it something.
+            Button {
+                app.showAsk = true
+            } label: {
+                LogoMark(size: 26)
             }
+            .accessibilityLabel("Ask your brain")
+            .accessibilityIdentifier("ask-button")
         }
-        .sheet(isPresented: $showSources) {
-            SourcesSheet()
-                .presentationDetents([.large])
-        }
-        // iPad: tap a reminder and its details open on the right, without leaving the day.
-        .inspector(isPresented: Binding(get: { app.wide && (app.inspect != nil || app.learnedInline) },
-                                        set: { if !$0 { app.inspect = nil; app.learnedInline = false } })) {
-            Group {
-                if app.learnedInline {
-                    LearnedInspector()
-                } else if let e = app.inspect {
-                    EntryInspector(e: e)
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button {
+                    pickingDate = true
+                } label: {
+                    Label("Pick a Date", systemImage: "calendar")
                 }
+                .accessibilityIdentifier("pick-date-button")
+                Button {
+                    showSources = true
+                } label: {
+                    Label("Show on Today", systemImage: "line.3.horizontal.decrease")
+                }
+                .accessibilityIdentifier("sources-button")
+            } label: {
+                Image(systemName: "calendar")
             }
-            .inspectorColumnWidth(min: 340, ideal: 390, max: 460)
+            .accessibilityLabel("Calendar")
+            .accessibilityIdentifier("calendar-button")
         }
     }
 
-    private var title: String {
-        guard let day, let d = BrainDate.day(day) else { return "Today" }
-        return BrainDate.niceDay(d)
+    /// A day picked in the Pick a Date sheet.
+    private func show(_ date: Date) {
+        let picked = BrainDate.dayString(date)
+        withAnimation(.snappy) { app.timelineDay = picked == todayString ? nil : picked }
     }
+
+    // MARK: Loading
 
     private func load(_ k: String) async {
         guard let api = app.api else { return }
         let file = OfflineStore.url("timeline-\(k)")
+        loading += 1
+        defer { loading -= 1 }
         do {
             let t = try await api.timeline(day: k == "today" ? nil : k)
             cache[k] = t
-            if k == key { error = nil; offlineSince = nil }
+            if k == key {
+                failed = false
+                offlineSince = nil
+                lastWeek = t.week
+                knownToday = t.today
+            }
             // keep the inspector showing the fresh copy (done, moved, retitled…)
             if let cur = app.inspect, let fresh = t.entries.first(where: { $0.id == cur.id }) { app.inspect = fresh }
             OfflineStore.write(t, to: file)
@@ -113,8 +208,9 @@ struct TimelineHome: View {
             if let saved = OfflineStore.read(Timeline.self, from: file) {
                 cache[k] = saved.0
                 offlineSince = saved.1
+                failed = false
             } else if cache[k] == nil {
-                self.error = error.localizedDescription
+                failed = true
             }
         }
     }
@@ -130,169 +226,228 @@ struct TimelineHome: View {
             if cache[target] == nil { await load(target) }
         }
     }
+
+    // MARK: Ticking
+
+    /// A ring was tapped. It fills at once and the row stays where it is; the brain is told, and a
+    /// toast says "Done" with Undo.
+    private func tick(_ todo: TodoRef, _ on: Bool) {
+        record(todo, on)
+        pending += 1
+        Task {
+            let ok = await TodoWork.setDone(todo, on, app: app)
+            pending -= 1
+            if !ok { record(todo, !on) }
+        }
+    }
+
+    /// The page's own record of a tick, from a ring, a swipe, a menu or the sheet. From the first one
+    /// the day is drawn from a snapshot, so no reload moves a row under a finger.
+    private func record(_ todo: TodoRef, _ on: Bool) {
+        if hold.key != key || hold.snapshot == nil {
+            hold = TodayHold(key: key, snapshot: cache[key], done: [:])
+        }
+        hold.done[todo.id] = on
+        scheduleRelease()
+    }
+
+    /// Two seconds after the last tick, ticked rows go to where the brain has them, in one step.
+    private func scheduleRelease() {
+        release?.cancel()
+        // With VoiceOver or Switch Control on, rows stay put until the page is left or refreshed.
+        if voiceOver || switchControl { return }
+        release = Task {
+            try? await Task.sleep(for: .seconds(2))
+            // Wait for the brain's answer to the tick, so the row moves once, to where it now belongs.
+            var waits = 0
+            while !Task.isCancelled && waits < 25 && (pending > 0 || loading > 0 || loadedTick != app.tick) {
+                try? await Task.sleep(for: .milliseconds(200))
+                waits += 1
+            }
+            if !Task.isCancelled { letGo(animated: true) }
+        }
+    }
+
+    private func letGo(animated: Bool) {
+        release?.cancel()
+        release = nil
+        guard hold.isHolding else { return }
+        guard animated else {
+            hold = TodayHold()
+            return
+        }
+        // Reduce Motion: a cross-fade in place instead of a move.
+        let animation: Animation = reduceMotion ? .easeInOut(duration: 0.25) : .snappy(duration: 0.35)
+        withAnimation(animation) {
+            hold = TodayHold()
+            if reduceMotion { settled += 1 }
+        }
+    }
 }
 
-private struct TimelineScroll: View {
-    @Environment(AppModel.self) private var app
-    let t: Timeline
-    @Binding var day: String?
-    @State private var width: CGFloat = 0
+// MARK: - The page
 
-    private var isToday: Bool { t.date == t.today }
-    private var now: Date { BrainDate.parse(t.now) ?? Date() }
+/// Everything under the title row, in one scroll view: the offline row, the week strip, the cards and
+/// the rail. The strip is drawn at once, whatever the day below it is doing.
+private struct TodayPage: View {
+    @Environment(AppModel.self) private var app
+
+    /// The day to draw; nil while it loads, or when it cannot be loaded.
+    let t: Timeline?
+    let failed: Bool
+    let week: [WeekDay]
+    let selected: String
+    let today: String
+    let offlineSince: Date?
+    let hold: TodayHold
+    let settled: Int
+    @Binding var day: String?
+    @Binding var sheet: BrainSheet?
+    @Binding var width: CGFloat
+    var retry: () -> Void
+    var tick: (TodoRef, Bool) -> Void
+    var record: (TodoRef, Bool) -> Void
+
+    private static let top = "today-top"
+
     /// iPad (or any wide window) with the inspector closed: the cards and to-dos get their own column.
     private var twoColumns: Bool { width >= 760 && app.inspect == nil && !app.learnedInline }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(subtitle)
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 10)
-
-                WeekStrip(week: t.week, selected: t.date, today: t.today) { picked in
-                    withAnimation(.snappy) { day = picked == t.today ? nil : picked }
-                } shift: { days in
-                    // Land on the first day of that week (or today, if it's this week).
-                    guard let first = t.week.first?.day,
-                          let moved = Calendar.current.date(byAdding: .day, value: days, to: first) else { return }
-                    let start = BrainDate.dayString(moved)
-                    let week = (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: moved) }
-                        .map(BrainDate.dayString)
-                    withAnimation(.snappy) { day = week.contains(t.today) || start == t.today ? nil : start }
-                }
-                .padding(.horizontal, 12)
-
-                if twoColumns {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            allDay
-                            rows(t.entries.filter { !anytime($0) })
-                                .padding(.top, 12)
-                        }
-                        .frame(maxWidth: .infinity)
-                        VStack(alignment: .leading, spacing: 10) {
-                            cards
-                            SideColumn(anytime: t.entries.filter(anytime), isToday: isToday)
-                        }
-                        .frame(width: min(360, width * 0.36))
-                        .padding(.top, 14)
-                        .padding(.trailing, 20)
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 10) { cards }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 4)
-                    allDay
-                    rows(t.entries)
-                        .padding(.top, 12)
-                        .padding(.trailing, 16)
+        ScrollViewReader { proxy in
+            ScrollView {
+                page
+            }
+            .scrollIndicators(.hidden)
+            // The title band to the first content: 12 pt, as on People and Lists.
+            .contentMargins(.top, Space.m, for: .scrollContent)
+            .background(Tone.page)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .swipeRail()
+            .accessibilityIdentifier("timeline")
+            // The Today icon in the bar, tapped again: back to the top, and back to today.
+            .onChange(of: app.barTopTaps) { _, _ in
+                guard app.tab == .home else { return }
+                withAnimation(.snappy) {
+                    proxy.scrollTo(Self.top, anchor: .top)
+                    day = nil
                 }
             }
-            .frame(maxWidth: twoColumns ? .infinity : 760)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollIndicators(.hidden)
-        .background(Color(.systemGroupedBackground))
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .accessibilityIdentifier("timeline")
-    }
-
-    /// Untimed things for today; in two columns they sit in their own "Anytime" card.
-    private func anytime(_ e: TimelineEntry) -> Bool {
-        !e.isEvent && !e.late && !e.carried && e.dueTime == nil && e.allDay && e.due == t.date
-    }
-
-    @ViewBuilder
-    private var cards: some View {
-        if let b = t.banner, isToday {
-            ReviewBannerCard(banner: b) { app.openReview() }
-                .padding(.top, 10)
-        }
-        ForEach(t.weatherSuggestions) { w in
-            WeatherSuggestionCard(s: w)
-        }
-        if isToday, let n = app.learnedToShow {
-            LearnedCard(count: n)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-        }
-        if isToday, let card = planCard {
-            PlanCard(kind: card.0, count: card.1)
-                .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
 
-    @ViewBuilder
-    private var allDay: some View {
-        if !t.allDay.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(t.allDay) { e in AllDayChip(e: e) }
-                }
-                .padding(.horizontal, 16)
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .id(Self.top)
+            if let offlineSince {
+                // The first row of the scroll content; it scrolls away with the page.
+                OfflineRow(since: offlineSince, retry: retry)
+                    .padding(.horizontal, Space.l)
+                    .padding(.bottom, Space.m)
             }
-            .padding(.top, 14)
+            if app.wide { dateLine }
+            strip
+            content
         }
+        .frame(maxWidth: twoColumns ? .infinity : 760)
+        .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder
-    private func rows(_ entries: [TimelineEntry]) -> some View {
-        let split = isToday ? (entries.firstIndex { ($0.atDate ?? .distantFuture) >= now && !$0.isPastEvent } ?? entries.count) : -1
-        if entries.isEmpty {
-            VStack(spacing: 6) {
-                if isToday { NowLine(now: now) }
-                Text(isToday ? "Nothing else today. Enjoy the quiet." : "Nothing planned.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 24)
+    /// iPad has the room, so it keeps the date. iPhone says it in the strip and the title.
+    private var dateLine: some View {
+        Text(verbatim: BrainDate.longDay(BrainDate.day(selected) ?? Date()))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 10)
+    }
+
+    private var strip: some View {
+        WeekStrip(week: week, selected: selected, today: today) { picked in
+            withAnimation(.snappy) { day = picked == today ? nil : picked }
+        } shift: { days in
+            shiftWeek(days)
+        }
+        .padding(.horizontal, Space.l)
+    }
+
+    /// Land on the first day of that week (or today, if it's this week).
+    private func shiftWeek(_ days: Int) {
+        let cal = Calendar.current
+        guard let first = week.first?.day, let moved = cal.date(byAdding: .day, value: days, to: first) else { return }
+        let start = BrainDate.dayString(moved)
+        var dates: [String] = []
+        for offset in 0..<7 {
+            if let next = cal.date(byAdding: .day, value: offset, to: moved) { dates.append(BrainDate.dayString(next)) }
+        }
+        withAnimation(.snappy) { day = dates.contains(today) ? nil : start }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let t {
+            if twoColumns {
+                columns(t)
+            } else {
+                single(t)
             }
+        } else if failed {
+            // The header and the strip stay; the one state block sits under them.
+            StateBlock.unreachable(retry: retry)
+                .frame(minHeight: 320)
         } else {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
-                    if i == split { NowLine(now: now) }
-                    TimelineRow(e: e, day: t.date, now: now, showTime: showTime(entries, at: i))
-                }
-                if split == entries.count { NowLine(now: now) }
-            }
-            .background(alignment: .leading) {
-                // the line everything hangs on
-                Rectangle().fill(Color(.separator)).frame(width: 2).padding(.leading, 77).padding(.vertical, 10)
-            }
+            TodayRailPlaceholder()
+                .padding(.top, Space.m)
         }
     }
 
-    /// Only the first item at a given time shows the time label; carried items show none.
-    private func showTime(_ entries: [TimelineEntry], at i: Int) -> Bool {
-        let e = entries[i]
-        if e.carried { return false }
-        guard i > 0 else { return true }
-        let p = entries[i - 1]
-        return p.carried || p.timeLabel != e.timeLabel
-    }
-
-    /// Morning (5 AM–2 PM): "Plan your day". Evening (from 5 PM) when something's left: "Wrap up today".
-    private var planCard: (PlanKind, Int)? {
-        let hour = Calendar.current.component(.hour, from: now)
-        if (5..<14).contains(hour), !app.planned(.plan) { return (.plan, 0) }
-        if hour >= 17, !app.planned(.wrapup) {
-            let left = t.entries.filter { !$0.isEvent && !$0.done && ($0.carried || $0.late || $0.due == t.today) }.count
-            if left > 0 { return (.wrapup, left) }
+    /// iPhone, and a narrow window on iPad: the cards, 12 pt apart, then the rail 12 pt under them.
+    private func single(_ t: Timeline) -> some View {
+        let now = t.nowDate ?? Date()
+        return VStack(alignment: .leading, spacing: 0) {
+            TodayCardStack(t: t, now: now, top: Space.m, side: Space.l)
+            rail(t, entries: t.entries, now: now)
+                .padding(.top, Space.m)
         }
-        return nil
     }
 
-    private var subtitle: String {
-        let d = BrainDate.day(t.date) ?? now
-        var s = BrainDate.longDay(d)
-        if isToday && t.addedToday > 0 { s += " · \(t.addedToday) added" }
-        return s
+    /// iPad at full width, as before: the rail on the left, the cards and the side column on the right.
+    private func columns(_ t: Timeline) -> some View {
+        let now = t.nowDate ?? Date()
+        let loose = t.entries.filter { anytime($0, on: t.date) }
+        let timed = t.entries.filter { !anytime($0, on: t.date) }
+        return HStack(alignment: .top, spacing: 16) {
+            rail(t, entries: timed, now: now)
+                .padding(.top, Space.m)
+                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: Space.m) {
+                TodayCardStack(t: t, now: now)
+                SideColumn(anytime: loose, isToday: t.date == t.today)
+            }
+            .frame(width: min(360, width * 0.36))
+            .padding(.top, 14)
+            .padding(.trailing, 20)
+        }
+    }
+
+    private func rail(_ t: Timeline, entries: [TimelineEntry], now: Date) -> some View {
+        TodayRail(entries: entries, allDay: t.allDay, day: t.date, today: t.today, now: now, hold: hold,
+                  sheet: $sheet, tick: tick, record: record)
+            .id(settled)
+            .transition(.opacity)
+    }
+
+    /// Untimed things for the day; in two columns they sit in their own "Anytime" card.
+    private func anytime(_ e: TimelineEntry, on date: String) -> Bool {
+        !e.isEvent && !e.late && !e.carried && e.dueTime == nil && e.allDay && e.due == date
     }
 }
 
 // MARK: Week strip
 
-/// Seven days; tap one, or swipe sideways for the previous or next week.
+/// Seven days; tap one, or swipe sideways for the previous or next week. The selected day is a filled
+/// disc; today, when another day is selected, has a red number.
 struct WeekStrip: View {
     let week: [WeekDay]
     let selected: String
@@ -301,33 +456,20 @@ struct WeekStrip: View {
     var shift: (Int) -> Void = { _ in }
     @State private var drag: CGFloat = 0
 
+    @ScaledMetric(relativeTo: .body) private var disc: CGFloat = 34
+
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(week) { w in
-                let d = BrainDate.day(w.date) ?? Date()
-                let on = w.date == selected
-                Button { pick(w.date) } label: {
-                    VStack(spacing: 4) {
-                        Text(d.formatted(.dateTime.weekday(.abbreviated)).uppercased())
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(on ? Color(.systemBackground).opacity(0.8) : .secondary)
-                        Text(d.formatted(.dateTime.day()))
-                            .font(.body.weight(on || w.date == today ? .bold : .medium))
-                            .foregroundStyle(on ? Color(.systemBackground) : w.date == today ? Color.red : .primary)
-                        Circle()
-                            .fill(w.count > 0 ? (on ? Color(.systemBackground) : Color.secondary.opacity(0.5)) : .clear)
-                            .frame(width: 5, height: 5)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(on ? Color.primary : .clear, in: .rect(cornerRadius: Radius.inner, style: .continuous))
-                    .contentShape(.rect)
+                WeekStripDay(day: w, isSelected: w.date == selected, isToday: w.date == today,
+                             disc: min(disc, 46)) {
+                    pick(w.date)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(BrainDate.longDay(d) + (w.count > 0 ? ", \(w.count) things" : ""))
-                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        // Seven columns have to fit: the numbers stop growing at the first accessibility size, and each
+        // day's Large Content Viewer text is its full date.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .offset(x: drag)
         .opacity(1 - min(abs(drag) / 400, 0.4))
         .contentShape(.rect)
@@ -360,44 +502,79 @@ struct WeekStrip: View {
     }
 }
 
-// MARK: Review banner + sheet
+/// One column of the strip: the weekday, the number in its disc slot, and a dot when the day has
+/// something on it. The whole column is the button.
+private struct WeekStripDay: View {
+    let day: WeekDay
+    let isSelected: Bool
+    let isToday: Bool
+    let disc: CGFloat
+    let action: () -> Void
 
-struct ReviewBannerCard: View {
-    let banner: ReviewBanner
-    var open: () -> Void
+    private var date: Date { BrainDate.day(day.date) ?? Date() }
 
     var body: some View {
-        let e = banner.entry
-        Button(action: open) {
-            HStack(spacing: 12) {
-                AvatarView(name: e.event.sender, photo: e.event.photo, size: 36)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(headline).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                    Text("\(e.event.sender ?? "Someone"): “\(e.event.text)”")
-                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                if banner.count > 1 {
-                    Text("\(banner.count)").font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 7).padding(.vertical, 2).background(.orange, in: .capsule)
-                }
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        Button(action: action) {
+            VStack(spacing: 0) {
+                weekday
+                number
+                    .frame(width: disc, height: disc)
+                    .background {
+                        if isSelected { Circle().fill(Color.primary) }
+                    }
+                    .padding(.top, 3)
+                Circle()
+                    .fill(day.count > 0 ? Color.secondary : Color.clear)
+                    .frame(width: 4, height: 4)
+                    .padding(.top, 2)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.orange.opacity(0.8), lineWidth: 1.5))
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("review-banner")
+        .accessibilityLabel(Text(verbatim: spoken))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer {
+            Text(verbatim: BrainDate.longDay(date))
+        }
     }
 
-    private var headline: String {
-        if let p = banner.entry.proposals.first {
-            return p.isGiftIdea ? "Gift idea for \(p.person ?? "someone")?" : "Add “\(p.title)”?"
+    /// "MON", or "M" where three letters do not fit: a word that does not fit never breaks mid-word.
+    private var weekday: some View {
+        let name = DayWords.weekday(date, short: true).uppercased()
+        return ViewThatFits(in: .horizontal) {
+            Text(verbatim: name).fixedSize()
+            Text(verbatim: String(name.prefix(1))).fixedSize()
         }
-        return "Check a message"
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.secondary)
+    }
+
+    private var number: some View {
+        let strong = isSelected || isToday
+        var ink: Color = .primary
+        if isSelected {
+            ink = Color(uiColor: .systemBackground)
+        } else if isToday {
+            ink = Tone.red
+        }
+        return Text(verbatim: String(Calendar.current.component(.day, from: date)))
+            .font(.body.weight(strong ? .semibold : .medium))
+            .monospacedDigit()
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    /// "Saturday, December 26, 2 things".
+    private var spoken: String {
+        var out = BrainDate.longDay(date)
+        if day.count > 0 { out += ", \(day.count) \(day.count == 1 ? "thing" : "things")" }
+        return out
     }
 }
+
+// MARK: Review sheet
 
 /// The rare "is this right?" question, as a sheet over Today: their words, what it would add, Add or Skip.
 /// Gift ideas always land here, with a "For" picker so they go to the right person.
@@ -702,48 +879,6 @@ private struct ProposalCard: View {
     }
 }
 
-// MARK: Rows
-
-private struct NowLine: View {
-    let now: Date
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Text(shortTime(now))
-                .font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.white)
-                .padding(.horizontal, 6).padding(.vertical, 3)
-                .background(Color.red, in: .rect(cornerRadius: Radius.chip, style: .continuous))
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: 58, alignment: .trailing)
-                .padding(.leading, 2)
-            Circle().fill(Color.red).frame(width: 12, height: 12)
-                .overlay(Circle().stroke(Color.red.opacity(0.2), lineWidth: 4))
-                .frame(width: 36)
-            Rectangle().fill(Color.red).frame(height: 2)
-        }
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Now, \(BrainDate.time(now))")
-    }
-}
-
-private struct AllDayChip: View {
-    let e: TimelineEntry
-
-    var body: some View {
-        let c = Color(hex: e.color) ?? .orange
-        HStack(spacing: 6) {
-            Circle().fill(c).frame(width: 7, height: 7)
-            Text("All day · " + e.title).lineLimit(1)
-            if e.ours { Sparkle(color: c) }
-        }
-        .font(.footnote.weight(.medium))
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(c.opacity(0.16), in: .rect(cornerRadius: Radius.chip, style: .continuous))
-        .opacity(e.past ? 0.5 : 1)
-    }
-}
-
 /// Marks what Second Brain added for you.
 struct Sparkle: View {
     var color: Color = .accentColor
@@ -754,369 +889,13 @@ struct Sparkle: View {
     }
 }
 
-private struct TimelineRow: View {
-    @Environment(AppModel.self) private var app
-    let e: TimelineEntry
-    let day: String
-    let now: Date
-    let showTime: Bool
-
-    var body: some View {
-        if e.isEvent {
-            EventBlock(e: e, showTime: showTime)
-        } else {
-            ReminderLine(e: e, day: day, now: now, showTime: showTime)
-        }
-    }
-}
-
-private struct TimeLabel: View {
-    let text: String?
-
-    var body: some View {
-        Text(text ?? "")
-            .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.secondary)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .frame(width: 54, alignment: .trailing)
-            .padding(.trailing, 6)
-    }
-}
-
-private struct EventBlock: View {
-    @Environment(AppModel.self) private var app
-    let e: TimelineEntry
-    let showTime: Bool
-    @State private var editing = false
-
-    var body: some View {
-        let c = Color(hex: e.color) ?? .green
-        HStack(alignment: .top, spacing: 0) {
-            TimeLabel(text: showTime ? e.timeLabel : nil).padding(.top, 4)
-            Capsule().fill(c).frame(width: 26).frame(maxHeight: .infinity).frame(width: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(e.title).font(.body.weight(.semibold)).lineLimit(2)
-                    if e.ours { Sparkle(color: c) }
-                }
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                if let also = e.alsoOnText {   // its twin on the family calendar is left out
-                    Label(also, systemImage: "calendar.badge.checkmark")
-                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                }
-                if let w = e.weather, !e.past {
-                    Label(w, systemImage: w.lowercased().contains("rain") ? "cloud.rain.fill" : "thermometer.medium")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
-                        .accessibilityLabel("Weather: \(w)")
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(c.opacity(0.16), in: .rect(cornerRadius: Radius.inner, style: .continuous))
-            .padding(.leading, 6)
-        }
-        .frame(minHeight: height)
-        .padding(.vertical, 4)
-        .opacity(e.past ? 0.45 : 1)
-        .contentShape(.rect)
-        .onTapGesture { if let ev = e.originEventId { app.paths[.home, default: []].append(.event(ev)) } }
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(e.originEventId == nil ? "" : "Shows the message it came from")
-        .contextMenu {
-            if e.itemId != nil {
-                Button("Edit…", systemImage: "pencil") { editing = true }
-            }
-            if let ev = e.originEventId {
-                Button("Show Message", systemImage: "message") { app.paths[.home, default: []].append(.event(ev)) }
-            }
-        }
-        .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
-    }
-
-    /// Longer events get taller blocks, within reason.
-    private var height: CGFloat {
-        guard let s = e.startDate, let en = e.endDate else { return 60 }
-        return min(max(CGFloat(en.timeIntervalSince(s) / 60) * 0.9, 60), 140)
-    }
-
-    private var detail: String {
-        var parts: [String] = []
-        if let s = e.startDate {
-            parts.append(e.endDate.map { "\(BrainDate.time(s))–\(BrainDate.time($0))" } ?? BrainDate.time(s))
-        }
-        if let l = e.location { parts.append(l) } else if let c = e.calendar { parts.append(c) }
-        return parts.joined(separator: " · ")
-    }
-}
-
-/// A reminder on the line: tick it off (yours or Second Brain's); tap it to edit, move or snooze.
-private struct ReminderLine: View {
-    @Environment(AppModel.self) private var app
-    let e: TimelineEntry
-    let day: String
-    let now: Date
-    let showTime: Bool
-
-    @State private var done: Bool?
-    @State private var showActions = false
-    @State private var editing = false
-    @State private var detail: Item?
-    @State private var pickingTime = false
-    @State private var breaking = false
-
-    var body: some View {
-        let isDone = done ?? e.done
-        let ring = ringColor
-        HStack(alignment: .center, spacing: 0) {
-            TimeLabel(text: showTime && !e.carried ? e.timeLabel : nil)
-            Button { Task { await toggle(!isDone) } } label: {
-                ZStack {
-                    Circle().fill(isDone ? ring : Color(.systemGroupedBackground))
-                    Circle().strokeBorder(ring, lineWidth: 2)
-                    if isDone { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white) }
-                }
-                .frame(width: 24, height: 24)
-                .frame(width: 36, height: 44)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isDone ? "Mark not done" : "Mark done")
-            .accessibilityIdentifier("tick-\(e.title)")
-
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(e.title).font(.body.weight(isDone ? .regular : .medium)).lineLimit(2)
-                        .strikethrough(isDone).foregroundStyle(isDone ? .secondary : .primary)
-                    if e.ours { Sparkle() }
-                }
-                meta
-            }
-            .padding(.leading, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
-            .onTapGesture(perform: tapped)
-
-        }
-        .frame(minHeight: 54)
-        .background(rowBackground, in: .rect(cornerRadius: Radius.inner, style: .continuous))
-        // No long-press-to-drag any more: it fought the page's scrolling. Move it from the tap menu instead.
-        .sensoryFeedback(.success, trigger: done == true)
-        .sheet(isPresented: $showActions) {
-            ReminderActionsSheet(e: e, run: { action in
-                showActions = false
-                Task { try? await Task.sleep(for: .milliseconds(350)); await perform(action) }
-            })
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $detail) { it in ItemDetailSheet(item: it) }
-        .sheet(isPresented: $pickingTime) {
-            TimePickSheet(title: e.title) { date in await move(to: date) }
-                .presentationDetents([.large])   // the calendar + time don't fit a half sheet
-        }
-        .sheet(isPresented: $editing) { if let id = e.itemId { ItemEditSheet(itemId: id) } }
-        .accessibilityAction(named: "Move later by an hour") { Task { await move(by: 60) } }
-        .accessibilityAction(named: "Move earlier by an hour") { Task { await move(by: -60) } }
-    }
-
-    /// Tinted while it's open in the iPad inspector.
-    private func tapped() {
-        if app.wide { withAnimation(.snappy) { app.learnedInline = false; app.inspect = e } } else { showActions = true }
-    }
-
-    private var rowBackground: Color {
-        app.inspect?.id == e.id ? Color.accentColor.opacity(0.12) : .clear
-    }
-
-    @ViewBuilder
-    private var meta: some View {
-        HStack(spacing: 5) {
-            if let p = e.person {
-                AvatarView(name: p.label, photo: p.photo, size: 18)
-                    .onTapGesture { app.paths[.home, default: []].append(.person(p.key)) }
-                    .accessibilityHidden(false)
-                    .accessibilityLabel(p.label)
-            }
-            Text(metaText).font(.subheadline).foregroundStyle(metaColor).lineLimit(1)
-        }
-    }
-
-    private var ringColor: Color {
-        if e.category == "promise" { return .teal }
-        if e.late { return .red }
-        return Color(hex: e.color) ?? Color.secondary.opacity(0.7)
-    }
-
-    private var metaColor: Color {
-        if e.late && !(done ?? e.done) { return .red }
-        if e.category == "promise" { return .teal }
-        return .secondary
-    }
-
-    private var metaText: String {
-        var parts: [String] = []
-        if e.late, let d = BrainDate.day(e.due) {
-            parts.append(Calendar.current.isDate(d, inSameDayAs: now) ? "Earlier today" : "Overdue · " + BrainDate.niceDay(d))
-        }
-        if e.category == "promise" { parts.append("You promised") }
-        else if e.category == "waiting" { parts.append("Waiting on") }
-        if let p = e.person { parts.append(p.label) }
-        // Untimed things on the line say so; the time a message arrived isn't shown (it read like a due time).
-        if !e.late && !e.carried && e.dueTime == nil && e.allDay { parts.append("Anytime") }
-        if parts.isEmpty || (e.person == nil && !e.ours), let c = e.calendar { parts.append(c) }
-        return parts.joined(separator: " · ")
-    }
-
-    private func perform(_ action: ReminderAction) async {
-        let cal = Calendar.current
-        switch action {
-        case .showMessage:
-            if let ev = e.originEventId { app.paths[.home, default: []].append(.event(ev)) }
-        case .edit:
-            editing = true
-        case .focus:
-            if let id = e.itemId { app.focusItem = id }
-        case .breakDown:
-            guard let id = e.itemId, let api = app.api else { return }
-            breaking = true
-            app.show("Breaking it down…")
-            do {
-                _ = try await api.breakdown(id)
-                detail = try await api.item(id)   // shows the new steps
-                app.changed()
-            } catch {
-                app.show(error.localizedDescription, error: true)
-            }
-            breaking = false
-        case .laterToday:
-            await move(by: 120)
-        case .tonight:
-            let d = cal.date(bySettingHour: 19, minute: 0, second: 0, of: max(base, now)) ?? now
-            await move(to: d < now ? now.addingTimeInterval(3600) : d)
-        case .tomorrow:
-            await moveTomorrow()
-        case .nextWeek:
-            let d = cal.date(byAdding: .day, value: 7, to: cal.startOfDay(for: now)) ?? now
-            await move(to: cal.date(bySettingHour: 9, minute: 0, second: 0, of: d) ?? d)
-        case .pick:
-            pickingTime = true
-        case .delete:
-            if let id = e.itemId { await app.run("Deleted") { try await $0.delete(id) } }
-        }
-    }
-
-    // MARK: moving
-
-    /// Where it starts from: its time on this day, or now (rounded) for carried and untimed things.
-    private var base: Date {
-        if !e.carried, let a = e.atDate { return a }
-        let cal = Calendar.current
-        let m = cal.component(.minute, from: now)
-        return cal.date(byAdding: .minute, value: (15 - m % 15) % 15, to: now)?.addingTimeInterval(
-            -Double(cal.component(.second, from: now))) ?? now
-    }
-
-    private func target(_ minutes: Int) -> Date { base.addingTimeInterval(Double(minutes) * 60) }
-
-    private func move(by minutes: Int) async { await move(to: target(minutes)) }
-
-    private func moveTomorrow() async {
-        let cal = Calendar.current
-        let t = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: base)) ?? base
-        let hm = cal.dateComponents([.hour, .minute], from: e.carried ? now : base)
-        await move(to: cal.date(bySettingHour: hm.hour ?? 9, minute: hm.minute ?? 0, second: 0, of: t) ?? t)
-    }
-
-    private func move(to date: Date) async {
-        let dueDay = BrainDate.dayString(date)
-        let dueTime = String(BrainDate.timeString(date).prefix(5))
-        let label = "Moved to \(BrainDate.niceDay(date)), \(BrainDate.time(date))"
-        if let id = e.itemId {
-            await app.run(label) { try await $0.reschedule(id, due: dueDay, dueTime: dueTime) }
-        } else if let apple = e.appleId {
-            await app.run(label) { try await $0.appleMove(apple, due: dueDay, dueTime: dueTime) }
-        }
-    }
-
-    // MARK: tick
-
-    private func toggle(_ on: Bool) async {
-        done = on
-        let ok: Bool
-        if let id = e.itemId {
-            ok = await app.run(on ? "Nice — one down" : nil) { try await $0.setDone(id, on) }
-        } else if let apple = e.appleId {
-            ok = await app.run(on ? "Done" : nil) { try await $0.appleDone(apple, done: on) }
-        } else {
-            ok = false
-        }
-        if !ok { done = nil }
-    }
-}
-
-// MARK: - What you can do with a reminder (tap it on the timeline)
-
-enum ReminderAction {
-    case showMessage, edit, focus, breakDown, laterToday, tonight, tomorrow, nextWeek, pick, delete
-}
-
-private struct ReminderActionsSheet: View {
-    let e: TimelineEntry
-    var run: (ReminderAction) -> Void
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if e.itemId != nil || e.originEventId != nil {
-                    Section {
-                        if e.itemId != nil {
-                            row("Focus on This", "scope", .focus)
-                            row("Break It Down", "wand.and.stars", .breakDown,
-                                note: "Your model splits it into a tiny first step and a few more")
-                        }
-                        if e.originEventId != nil { row("Show Message", "message", .showMessage) }
-                    }
-                }
-                Section("Move") {
-                    row("Later Today", "clock.arrow.circlepath", .laterToday, note: "Two hours from now")
-                    if Calendar.current.component(.hour, from: Date()) < 18 { row("This Evening", "moon", .tonight) }
-                    row("Tomorrow", "sunrise", .tomorrow)
-                    row("Next Week", "calendar", .nextWeek)
-                    row("Pick a Date & Time…", "calendar.badge.clock", .pick)
-                }
-                if e.itemId != nil {
-                    Section {
-                        row("Edit…", "pencil", .edit)
-                        if e.ours {
-                            Button(role: .destructive) { run(.delete) } label: { Label("Delete", systemImage: "trash") }
-                        }
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle(e.title)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-
-    private func row(_ title: String, _ symbol: String, _ action: ReminderAction, note: String? = nil) -> some View {
-        Button { run(action) } label: {
-            Label {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).foregroundStyle(.primary)
-                    if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-                }
-            } icon: { Image(systemName: symbol) }
-        }
-        .accessibilityIdentifier("action-\(title)")
-    }
-}
-
 // MARK: - Calendars & lists picker
 
 struct SourcesSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var sources: Sources?
-    @State private var error: String?
+    @State private var failed = false
 
     var body: some View {
         NavigationStack {
@@ -1140,8 +919,10 @@ struct SourcesSheet: View {
                     } header: {
                         Text("Reminder Lists")
                     }
-                } else if let error {
-                    ContentUnavailableView("Couldn't load", systemImage: "wifi.exclamationmark", description: Text(error))
+                } else if failed {
+                    StateBlock.unreachable { Task { await load() } }
+                        .frame(minHeight: 240)
+                        .listRowBackground(Color.clear)
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }
@@ -1150,14 +931,23 @@ struct SourcesSheet: View {
             .navigationTitle("Show on Today")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss(); app.changed() }.accessibilityIdentifier("sources-done")
+                // It saves as you go, so it closes with the ✕, not a "Done".
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .close) { dismiss(); app.changed() }
+                        .accessibilityIdentifier("sources-done")
                 }
             }
         }
-        .task {
-            guard let api = app.api else { return }
-            do { sources = try await api.sources() } catch { self.error = error.localizedDescription }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let api = app.api else { return }
+        do {
+            sources = try await api.sources()
+            failed = false
+        } catch {
+            failed = true
         }
     }
 
@@ -1218,17 +1008,10 @@ private struct SourceRow: View {
 
 extension TimelineEntry {
     var isPastEvent: Bool { isEvent && past }
-
-    /// "9:00", "1:00 PM"-style label for the time column (nil for untimed reminders).
-    var timeLabel: String? {
-        if isEvent { return startDate.map(shortTime) }
-        guard dueTime != nil, let a = atDate else { return nil }
-        return shortTime(a)
-    }
 }
 
-/// "7:30" for the time column and the now line: "7:30 PM" is too wide for them, and the day
-/// reads top to bottom anyway.
+/// "2:46" for the pill on the now line, the one time with no AM or PM: it is now. Every other time
+/// on Today says which (`BrainDate.time`).
 func shortTime(_ d: Date) -> String {
     d.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
 }

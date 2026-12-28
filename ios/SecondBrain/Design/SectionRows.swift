@@ -10,18 +10,21 @@ struct SectionHeader: View {
     private let titleColor: Color
     private let actionTitle: String?
     private let spaced: Bool
+    private let actionID: String?
     private let action: (() -> Void)?
 
     /// - Parameters:
     ///   - titleColor: `Tone.red` for "Overdue", the only coloured header; the count stays grey.
     ///   - spaced: 24 pt above and 8 pt below. Pass false in a system `List`, which spaces its own headers.
+    ///   - actionID: the accessibility identifier of the text button.
     init(_ title: String, count: Int? = nil, titleColor: Color = .primary, actionTitle: String? = nil,
-         spaced: Bool = true, action: (() -> Void)? = nil) {
+         spaced: Bool = true, actionID: String? = nil, action: (() -> Void)? = nil) {
         self.title = title
         self.count = count
         self.titleColor = titleColor
         self.actionTitle = actionTitle
         self.spaced = spaced
+        self.actionID = actionID
         self.action = action
     }
 
@@ -55,7 +58,7 @@ struct SectionHeader: View {
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(.textLink)
+                Button(actionTitle, action: action).buttonStyle(.textLink).identifier(actionID)
             }
         }
     }

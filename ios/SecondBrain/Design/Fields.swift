@@ -71,6 +71,7 @@ struct AddField: View {
     private let prompt: String
     private let tint: Color
     private let id: String?
+    private let autofocus: Bool
     private let submit: () -> Void
 
     @FocusState private var focused: Bool
@@ -78,12 +79,14 @@ struct AddField: View {
     /// - Parameters:
     ///   - prompt: "Add to Groceries".
     ///   - tint: the list's colour; it is clamped for a glyph here.
+    ///   - autofocus: put the cursor in the field as it appears ("Add Item" on the Lists home).
     init(text: Binding<String>, prompt: String, tint: Color = .accentColor, id: String? = nil,
-         onSubmit: @escaping () -> Void) {
+         autofocus: Bool = false, onSubmit: @escaping () -> Void) {
         self._text = text
         self.prompt = prompt
         self.tint = tint
         self.id = id
+        self.autofocus = autofocus
         self.submit = onSubmit
     }
 
@@ -103,6 +106,7 @@ struct AddField: View {
                 .accessibilityLabel(Text(verbatim: prompt))
                 .identifier(id)
         }
+        .onAppear { if autofocus { focused = true } }
     }
 }
 

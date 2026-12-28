@@ -23,13 +23,17 @@ struct MetaPart: Hashable {
     var symbol: String?
     var person: String?
     var photo: String?
+    /// The accent sparkle in front of the words: "✦ Added Do our taxes" in a person's History.
+    var sparkle: Bool
 
-    init(_ words: String, ink: Ink = .plain, symbol: String? = nil, person: String? = nil, photo: String? = nil) {
+    init(_ words: String, ink: Ink = .plain, symbol: String? = nil, person: String? = nil, photo: String? = nil,
+         sparkle: Bool = false) {
         self.words = words
         self.ink = ink
         self.symbol = symbol
         self.person = person
         self.photo = photo
+        self.sparkle = sparkle
     }
 
     static let overdue = MetaPart("Overdue", ink: .red)
@@ -189,6 +193,11 @@ struct MetaLine: View {
         HStack(alignment: .center, spacing: Space.xs) {
             if let symbol = part.symbol {
                 Image(systemName: symbol).font(.footnote)
+            }
+            if part.sparkle {
+                Image(systemName: "sparkle")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
             }
             if !part.words.isEmpty {
                 Text(verbatim: part.words).foregroundStyle(color(part.ink))
