@@ -343,21 +343,29 @@ private struct TodayPage: View {
     private var roomy: Bool { app.wide && full >= 760 }
 
     /// The day's column with the rail's own 16 pt margins; the rest is 24 pt margins and gutter.
-    private var dayColumn: CGFloat { min(full - Self.side - Space.xl * 3, 600) + Space.l * 2 }
+    /// Never wider than what the panel leaves, or the page would slide under the sidebar.
+    private var dayColumn: CGFloat {
+        min(min(full - Self.side - Space.xl * 3, 600) + Space.l * 2, width - Space.s)
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                page
+                VStack(spacing: 0) {
+                    // Measured inside the page: the panel covers the scroll view without narrowing it.
+                    Color.clear
+                        .frame(height: 0)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { now in
+                            width = now
+                            full = now + (inspecting ? Self.inspector : 0)
+                        }
+                    page
+                }
             }
             .scrollIndicators(.hidden)
             // The title band to the first content: 12 pt, as on People and Lists.
             .contentMargins(.top, Space.m, for: .scrollContent)
             .background(Tone.page)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { now in
-                width = now
-                full = now + (inspecting ? Self.inspector : 0)
-            }
             .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { tall in
                 if !inspecting { portrait = tall }
             }

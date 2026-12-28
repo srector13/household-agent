@@ -40,7 +40,8 @@ struct CountBadge: View {
     private var fill: Color {
         switch kind {
         case .orange: return Tone.orange
-        case .neutral: return .primary
+        // Plain black and white: beside a sidebar the system washes out its own label colour.
+        case .neutral: return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .white : .black })
         case .red: return Tone.red
         }
     }

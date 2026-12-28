@@ -180,8 +180,8 @@ struct MetaLine: View {
             ForEach(Array(rows(lines).enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .center, spacing: gap) {
                     ForEach(Array(row.enumerated()), id: \.offset) { index, part in
-                        if index > 0 { Text(verbatim: "·") }
-                        piece(part)
+                        if index > 0 { Text(verbatim: "·").fixedSize() }
+                        piece(part, wraps: wraps)
                     }
                 }
             }
@@ -189,7 +189,9 @@ struct MetaLine: View {
         .fixedSize(horizontal: !wraps, vertical: true)
     }
 
-    private func piece(_ part: MetaPart) -> some View {
+    /// On a line chosen because it fits, every word keeps its full width: a rounding of half a point must
+    /// not break a name in two.
+    private func piece(_ part: MetaPart, wraps: Bool) -> some View {
         HStack(alignment: .center, spacing: Space.xs) {
             if let symbol = part.symbol {
                 Image(systemName: symbol).font(.footnote)
@@ -200,11 +202,13 @@ struct MetaLine: View {
                     .foregroundStyle(Color.accentColor)
             }
             if !part.words.isEmpty {
-                Text(verbatim: part.words).foregroundStyle(color(part.ink))
+                Text(verbatim: part.words)
+                    .foregroundStyle(color(part.ink))
+                    .fixedSize(horizontal: !wraps, vertical: true)
             }
             if let name = part.person, !name.isEmpty {
                 AvatarView(name: name, photo: part.photo, size: Size.scaled(Size.avatarS, by: scale))
-                Text(verbatim: name)
+                Text(verbatim: name).fixedSize(horizontal: !wraps, vertical: true)
             }
         }
     }

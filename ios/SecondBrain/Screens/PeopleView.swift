@@ -180,6 +180,9 @@ private struct PeopleHome: View {
             }
         }
         .peopleListStyle()
+        // The page's own colour: beside a sidebar the system would tint the list like one.
+        .scrollContentBackground(.hidden)
+        .background(Tone.page.ignoresSafeArea())
         .accessibilityIdentifier("people-grid")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: list, initial: true) { _, now in PeopleMemo.remember(now) }

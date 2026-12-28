@@ -65,6 +65,7 @@ struct ListsEditSheet: View {
                 .accessibilityLabel(Text(verbatim: word + " " + list.displayName))
         }
         .frame(minHeight: Size.row)
+        .listRowInsets(EdgeInsets(top: 0, leading: Space.l, bottom: 0, trailing: Space.l))
     }
 
     /// A hidden list opens from its name: it can still be read.

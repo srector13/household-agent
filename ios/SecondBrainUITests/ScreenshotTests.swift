@@ -372,6 +372,9 @@ final class ScreenshotTests: XCTestCase {
                               app.staticTexts[name].firstMatch]
             guard let b = candidates.first(where: { $0.waitForExistence(timeout: 2) }) else { continue }
             b.tap()
+            if name == "People" {
+                _ = app.descendants(matching: .any)["person-page"].firstMatch.waitForExistence(timeout: 10)
+            }
             sleep(2)
             shot(file)
             if name == "People" {
