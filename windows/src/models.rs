@@ -317,6 +317,8 @@ pub struct Item {
     /// History: one of your own Apple reminders, ticked in the app (its id is "apple:…").
     pub apple_id: Option<String>,
     pub completed_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub created_at: Option<String>,
 }
 
 impl Item {
@@ -333,7 +335,7 @@ impl Item {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-#[allow(dead_code)] // the pre-0.24 Lists (GET /items); Lists v2 uses /lists. Kept so the fixtures stay checked.
+#[allow(dead_code)] // the pre-0.24 Lists. Kept so the fixtures stay checked.
 pub struct PersonItems {
     #[serde(deserialize_with = "nn")]
     pub person: String,
@@ -450,6 +452,7 @@ pub struct Person {
     // Redesign (brain 0.32): pinned faces, and the caption's words
     #[serde(deserialize_with = "nn")]
     pub pinned: bool,
+    pub pin_order: Option<i64>,
     #[serde(deserialize_with = "nn")]
     pub between_you: i64,
     pub relationship_short: Option<String>,
@@ -496,6 +499,8 @@ pub struct Attention {
     /// The reminder a call-back or a late promise already has: Done ticks it.
     pub item_id: Option<String>,
     pub at: Option<String>,
+    /// What they asked, whole.
+    pub question_short: Option<String>,
 }
 
 /// POST /api/v1/people/attention → hidden until (YYYY-MM-DD, "9999-12-31" = for good; None after clear).
@@ -538,6 +543,7 @@ pub struct OwesReply {
     pub text: String,
     #[serde(deserialize_with = "nn")]
     pub at: String,
+    pub question_short: Option<String>,
 }
 
 /// A missed call to return, from the person's own page.
@@ -572,6 +578,8 @@ pub struct ComingUp {
     pub item_id: Option<String>,
     pub color: Option<String>,
     pub all_day: Option<bool>,
+    /// "Birthday"
+    pub date_label: Option<String>,
 }
 
 /// One line of the person's timeline: `kind` message | sent | added | event | done.
@@ -611,6 +619,9 @@ pub struct PersonProfile {
     pub gift_likes: Vec<String>,
     #[serde(deserialize_with = "nn")]
     pub facts: Vec<String>,
+    /// "Anniversary: 06-14", as you (or your messages) said them.
+    #[serde(deserialize_with = "nn")]
+    pub dates: Vec<String>,
     pub summary: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -980,24 +991,6 @@ pub struct NotificationFeed {
     pub last_id: i64,
     #[serde(deserialize_with = "nn")]
     pub badge: i64,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SnoozeOption {
-    #[serde(deserialize_with = "nn")]
-    pub key: String,
-    #[serde(deserialize_with = "nn")]
-    pub label: String,
-    #[serde(deserialize_with = "nn")]
-    pub sub: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SnoozeOptions {
-    #[serde(deserialize_with = "nn")]
-    pub options: Vec<SnoozeOption>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

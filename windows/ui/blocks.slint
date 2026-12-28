@@ -1,0 +1,469 @@
+// The cards of the Lists and People pages. Rust says what is on each card, line by line (src/lists.rs,
+// src/people.rs); this file only draws it. Every press comes back through one callback: (verb, line id).
+import { ComboBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Face, Meta, MetaLine, TitleText, Glyph, Icon, Card, FButton, CheckRing, Avatar } from "parts.slint";
+
+export struct Line {
+    // label | row | kv | text | link | combo
+    kind: string,
+    id: string,
+    title: string,
+    // label: "Dec 28" after the day; kv: the value
+    detail: string,
+    // label: "Overdue"
+    alert: bool,
+    // label, kv: accent words at the end of the line ("Move all")
+    link: string,
+    // row: ring | glyph | face | ""
+    lead: string,
+    glyph: string,
+    tint: color,
+    ring: string,
+    face: Face,
+    done: bool,
+    // finished and already where finished things are: full strength
+    settled: bool,
+    sparkle: bool,
+    meta: Meta,
+    sub: string,
+    // a button at the end of the row ("Gifts", "Restore", "Open")
+    action: string,
+    // "" (none) | off | on
+    heart: string,
+    // Move and Delete while the pointer is on the row
+    moves: bool,
+    own: bool,
+    // "⋯"
+    more: bool,
+    // pressing anywhere ticks (a shopping list)
+    ticks: bool,
+    // nothing opens
+    still: bool,
+    has-picture: bool,
+    picture: image,
+    index: int,
+}
+
+export struct Block {
+    id: string,
+    title: string,
+    count: string,
+    // accent words beside the title ("Edit")
+    link: string,
+    lines: [Line],
+}
+
+component Heart inherits Rectangle {
+    in property <bool> on;
+    callback clicked;
+    width: 32px;
+    height: 32px;
+    border-radius: Theme.r-ctl;
+    background: ta.has-hover ? Theme.sel : transparent;
+    accessible-role: button;
+    accessible-label: root.on ? "Loved" : "Love";
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        glyph: root.on ? Glyph.heart-filled : Glyph.heart;
+        size: 16px;
+        color: root.on ? Theme.pink : Theme.sub;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component BlockRow inherits Rectangle {
+    in property <Line> line;
+    in property <bool> divider;
+    callback act(string, length, length);
+    // as tall as its words: a page longer than the window must not squeeze it
+    min-height: max(40px, inner.preferred-height);
+    ta := TouchArea {
+        mouse-cursor: root.line.still ? default : pointer;
+        clicked => {
+            if (root.line.ticks) {
+                root.act("tick", 0px, 0px);
+            } else if (!root.line.still) {
+                root.act("open", 0px, 0px);
+            }
+        }
+        Rectangle { background: ta.has-hover && !root.line.still ? Theme.hover : transparent; }
+        if root.divider: Rectangle {
+            x: root.line.lead == "" ? 12px : 42px;
+            y: 0;
+            width: parent.width - self.x - 12px;
+            height: 1px;
+            background: Theme.line;
+        }
+        inner := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 12px;
+            if root.line.lead == "ring": VerticalLayout {
+                padding-top: 11px;
+                alignment: start;
+                CheckRing {
+                    checked: root.line.done;
+                    ring: root.line.ring;
+                    tint: root.line.tint;
+                    label: root.line.title;
+                    toggled => { root.act("tick", 0px, 0px); }
+                }
+            }
+            if root.line.lead == "glyph": VerticalLayout {
+                padding-top: 11px;
+                alignment: start;
+                Icon {
+                    glyph: root.line.glyph;
+                    size: 16px;
+                    width: 18px;
+                    height: 18px;
+                    color: root.line.tint == transparent ? Theme.accent : root.line.tint;
+                }
+            }
+            if root.line.lead == "face": VerticalLayout {
+                padding-top: 8px;
+                alignment: start;
+                Avatar {
+                    face: root.line.face;
+                    size: 24px;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 1px;
+                TitleText {
+                    text: root.line.title;
+                    sparkle: root.line.sparkle;
+                    done: root.line.done && !root.line.settled;
+                }
+                if root.line.meta.status != "" || root.line.meta.text != "" || root.line.meta.who != "": MetaLine {
+                    meta: root.line.meta;
+                }
+                if root.line.sub != "": Text {
+                    text: root.line.sub;
+                    font-size: Theme.f-caption;
+                    color: Theme.sub;
+                    wrap: word-wrap;
+                }
+            }
+            if root.line.has-picture: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 56px;
+                    height: 56px;
+                    source: root.line.picture;
+                    image-fit: cover;
+                    accessible-role: none;
+                }
+            }
+            if root.line.heart != "" || root.line.action != "" || root.line.more
+                || (ta.has-hover && root.line.moves && !root.line.done): VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 4px;
+                    if ta.has-hover && root.line.moves && !root.line.done: FButton {
+                        text: "Move";
+                        height: 28px;
+                        clicked => { root.act("move", self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                    if ta.has-hover && root.line.moves && root.line.own && !root.line.done: FButton {
+                        kind: "subtle";
+                        glyph: Glyph.delete;
+                        width: 28px;
+                        height: 28px;
+                        clicked => { root.act("delete", 0px, 0px); }
+                    }
+                    if root.line.heart != "": Heart {
+                        on: root.line.heart == "on";
+                        clicked => { root.act("love", 0px, 0px); }
+                    }
+                    if root.line.action != "": FButton {
+                        text: root.line.action;
+                        clicked => { root.act("action", self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                    if root.line.more: FButton {
+                        kind: "subtle";
+                        glyph: Glyph.more;
+                        width: 32px;
+                        clicked => { root.act("more", self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component BlockLine inherits VerticalLayout {
+    in property <Line> line;
+    in property <int> index;
+    // the line above is a label: no divider of its own
+    in property <bool> after-label;
+    callback act(string, length, length);
+    callback pick(int);
+
+    if root.line.kind == "label": VerticalLayout {
+        if root.index > 0: Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 4px;
+            padding-top: 4px;
+            spacing: 6px;
+            min-height: 32px;
+            Text {
+                text: root.line.title;
+                font-size: Theme.f-caption;
+                font-weight: 700;
+                color: root.line.alert ? Theme.red : Theme.text;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.line.detail;
+                font-size: Theme.f-caption;
+                color: Theme.sub;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.line.link != "": FButton {
+                kind: "link";
+                text: root.line.link;
+                font-size: 12px;
+                height: 28px;
+                clicked => { root.act("link", self.absolute-position.x, self.absolute-position.y + self.height); }
+            }
+        }
+    }
+    if root.line.kind == "row": BlockRow {
+        line: root.line;
+        divider: root.index > 0 && !root.after-label;
+        act(v, x, y) => { root.act(v, x, y); }
+    }
+    if root.line.kind == "kv" || root.line.kind == "text" || root.line.kind == "combo": VerticalLayout {
+        if root.index > 0: Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+        HorizontalLayout {
+            min-height: max(36px, self.preferred-height);
+            padding-left: 12px;
+            padding-right: root.line.kind == "combo" ? 8px : 12px;
+            padding-top: root.line.kind == "combo" ? 4px : 8px;
+            padding-bottom: root.line.kind == "combo" ? 4px : 8px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: root.line.kind == "text" ? 1 : 0;
+                alignment: center;
+                spacing: 2px;
+                if root.line.sub != "": Text {
+                    text: root.line.sub;
+                    font-size: Theme.f-caption;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.line.title;
+                    font-size: Theme.f-body;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+            if root.line.kind == "kv": Text {
+                text: root.line.detail;
+                font-size: Theme.f-body;
+                color: Theme.sub;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.line.kind == "combo": Rectangle { horizontal-stretch: 1; }
+            if root.line.kind == "combo": ComboBox {
+                width: 150px;
+                model: ["Off", "Every week", "Every 2 weeks", "Every month", "Every 3 months"];
+                current-index: root.line.index;
+                selected => { root.pick(self.current-index); }
+            }
+        }
+    }
+    if root.line.kind == "link": VerticalLayout {
+        if root.index > 0: Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+        Rectangle {
+            min-height: 36px;
+            background: link-ta.has-hover ? Theme.hover : transparent;
+            accessible-role: button;
+            accessible-label: root.line.title;
+            accessible-action-default => { root.act("open", 0px, 0px); }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                if root.line.glyph != "": Icon {
+                    glyph: root.line.glyph;
+                    size: 12px;
+                    width: 14px;
+                    color: Theme.accent;
+                }
+                Text {
+                    text: root.line.title;
+                    font-size: Theme.f-body;
+                    color: Theme.accent;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+            }
+            link-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.act("open", 0px, 0px); }
+            }
+        }
+    }
+    // "Completed 2 ⌄"
+    if root.line.kind == "fold": Rectangle {
+        min-height: 40px;
+        background: fold-ta.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: root.line.title;
+        accessible-action-default => { root.act("open", 0px, 0px); }
+        if root.index > 0: Rectangle {
+            y: 0;
+            height: 1px;
+            background: Theme.line;
+        }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 6px;
+            Text {
+                text: root.line.title;
+                font-size: Theme.f-body;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.line.detail;
+                font-size: Theme.f-body;
+                color: Theme.sub;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Icon {
+                glyph: root.line.done ? Glyph.up : Glyph.down;
+                size: 12px;
+                color: Theme.sub;
+            }
+        }
+        fold-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.act("open", 0px, 0px); }
+        }
+    }
+}
+
+export component BlockColumn inherits VerticalLayout {
+    in property <[Block]> blocks;
+    callback act(string, string, length, length);
+    callback pick(string, int);
+    spacing: 16px;
+    alignment: start;
+    for b in root.blocks: VerticalLayout {
+        spacing: 4px;
+        if b.title != "": HorizontalLayout {
+            min-height: 28px;
+            spacing: 6px;
+            Text {
+                text: b.title;
+                font-size: Theme.f-body;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            Text {
+                text: b.count;
+                font-size: Theme.f-body;
+                color: Theme.sub;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if b.link != "": FButton {
+                kind: "link";
+                text: b.link;
+                height: 28px;
+                clicked => { root.act("title", b.id, self.absolute-position.x, self.absolute-position.y + self.height); }
+            }
+        }
+        Card {
+            clip: true;
+            VerticalLayout {
+                padding: 1px;
+                for l[i] in b.lines: BlockLine {
+                    line: l;
+                    index: i;
+                    after-label: i > 0 && b.lines[i - 1].kind == "label";
+                    act(v, x, y) => { root.act(v, l.id, x, y); }
+                    pick(n) => { root.pick(l.id, n); }
+                }
+            }
+        }
+    }
+}
+
+/// Two columns of cards when there is room, else one above the other.
+export component BlockPage inherits VerticalLayout {
+    in property <[Block]> left;
+    in property <[Block]> right;
+    in property <length> avail;
+    // cards run the whole width below 700 px; a single column never gets wider than this
+    in property <length> widest: 10000px;
+    callback act(string, string, length, length);
+    callback pick(string, int);
+    property <bool> two: root.avail >= 660px && root.right.length > 0;
+    alignment: start;
+    if root.two: HorizontalLayout {
+        alignment: start;
+        spacing: 16px;
+        BlockColumn {
+            width: (root.avail - 16px) / 2;
+            blocks: root.left;
+            act(v, i, x, y) => { root.act(v, i, x, y); }
+            pick(i, n) => { root.pick(i, n); }
+        }
+        BlockColumn {
+            width: (root.avail - 16px) / 2;
+            blocks: root.right;
+            act(v, i, x, y) => { root.act(v, i, x, y); }
+            pick(i, n) => { root.pick(i, n); }
+        }
+    }
+    if !root.two: HorizontalLayout {
+        alignment: start;
+        VerticalLayout {
+            width: min(root.avail, root.widest);
+            spacing: 16px;
+            if root.left.length > 0: BlockColumn {
+                blocks: root.left;
+                act(v, i, x, y) => { root.act(v, i, x, y); }
+                pick(i, n) => { root.pick(i, n); }
+            }
+            if root.right.length > 0: BlockColumn {
+                blocks: root.right;
+                act(v, i, x, y) => { root.act(v, i, x, y); }
+                pick(i, n) => { root.pick(i, n); }
+            }
+        }
+    }
+}

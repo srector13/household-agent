@@ -1,0 +1,478 @@
+// People: pinned faces, who needs you and everyone else on the left; the open person on the right.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Face, Glyph, Icon, Card, FButton, Field, Avatar } from "parts.slint";
+import { Block, BlockPage } from "blocks.slint";
+
+export struct PinFace {
+    key: string,
+    label: string,
+    face: Face,
+    count: int,
+}
+
+export struct PinRow {
+    faces: [PinFace],
+}
+
+export struct NeedRow {
+    id: string,
+    key: string,
+    title: string,
+    sub: string,
+    face: Face,
+    // Done | Remind me | Gifts
+    action: string,
+    more: bool,
+}
+
+export struct PersonRow {
+    key: string,
+    label: string,
+    sub: string,
+    face: Face,
+}
+
+component PinCell inherits Rectangle {
+    in property <PinFace> pin;
+    in property <bool> selected;
+    callback clicked;
+    width: 67px;
+    accessible-role: button;
+    accessible-label: pin.label;
+    accessible-action-default => { root.clicked(); }
+    VerticalLayout {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 4px;
+        alignment: start;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                border-width: root.selected ? 2px : 0px;
+                border-color: Theme.accent;
+                Avatar {
+                    face: root.pin.face;
+                    size: 40px;
+                }
+                if root.pin.count > 0: Rectangle {
+                    x: parent.width - self.width + 2px;
+                    y: -2px;
+                    width: max(20px, badge.preferred-width + 10px);
+                    height: 20px;
+                    border-radius: 10px;
+                    background: Theme.text;
+                    border-width: 2px;
+                    border-color: Theme.layer;
+                    badge := Text {
+                        text: root.pin.count;
+                        font-size: Theme.f-caption;
+                        font-weight: 600;
+                        color: Theme.layer;
+                    }
+                }
+            }
+        }
+        Text {
+            text: root.pin.label;
+            font-size: Theme.f-caption;
+            font-weight: root.selected ? 700 : 400;
+            color: Theme.text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component NeedLine inherits Rectangle {
+    in property <NeedRow> need;
+    in property <bool> divider;
+    callback clicked;
+    callback act;
+    callback more(length, length);
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        Rectangle { background: ta.has-hover ? Theme.hover : transparent; }
+        if root.divider: Rectangle {
+            y: 0;
+            height: 1px;
+            background: Theme.line;
+        }
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: start;
+                Avatar {
+                    face: root.need.face;
+                    size: 32px;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: root.need.title;
+                    font-size: Theme.f-body;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.need.sub;
+                    font-size: Theme.f-caption;
+                    color: Theme.sub;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    padding-top: 4px;
+                    spacing: 4px;
+                    alignment: end;
+                    if root.need.more: FButton {
+                        kind: "subtle";
+                        glyph: Glyph.more;
+                        width: 32px;
+                        clicked => { root.more(self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                    if root.need.action != "": FButton {
+                        text: root.need.action;
+                        clicked => { root.act(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component PersonLine inherits Rectangle {
+    in property <PersonRow> person;
+    in property <bool> selected;
+    callback clicked;
+    min-height: 52px;
+    border-radius: Theme.r-ctl;
+    background: selected ? Theme.sel : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: person.label;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        x: 0;
+        width: 3px;
+        height: 16px;
+        border-radius: 2px;
+        background: Theme.accent;
+        visible: root.selected;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Avatar {
+                face: root.person.face;
+                size: 32px;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: root.person.label;
+                font-size: Theme.f-body;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            if root.person.sub != "": Text {
+                text: root.person.sub;
+                font-size: Theme.f-caption;
+                color: Theme.sub;
+                wrap: word-wrap;
+            }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PaneTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 36px;
+    width: label.preferred-width;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        text: root.text;
+        font-size: Theme.f-body;
+        font-weight: root.selected ? 600 : 400;
+        color: root.selected || ta.has-hover ? Theme.text : Theme.sub;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: Theme.accent;
+        visible: root.selected;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Heading inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> count;
+    padding-top: 12px;
+    padding-bottom: 6px;
+    spacing: 6px;
+    alignment: start;
+    Text {
+        text: root.text;
+        font-size: Theme.f-body;
+        font-weight: 600;
+        color: Theme.text;
+    }
+    Text {
+        text: root.count;
+        font-size: Theme.f-body;
+        color: Theme.sub;
+    }
+}
+
+export component PeoplePage inherits HorizontalLayout {
+    in property <[PinRow]> pins;
+    in property <[NeedRow]> needs;
+    in property <string> need-count;
+    // "Show all 5", or "" when they're all here
+    in property <string> need-fold;
+    in property <[PersonRow]> rest;
+    in property <string> rest-title;
+    in property <string> key;
+    in property <string> none;
+    in property <int> find-tick;
+    // the open person
+    in property <string> label;
+    in property <string> caption;
+    in property <Face> face;
+    in property <[Block]> left;
+    in property <[Block]> right;
+    in property <[Block]> history;
+    in-out property <string> tab: "overview";
+    in property <string> answer;
+    in property <bool> asking;
+    callback search(string);
+    callback select(string);
+    callback need-act(string);
+    callback need-more(string, length, length);
+    callback need-all();
+    callback remind(length, length);
+    callback add(length, length);
+    callback more(length, length);
+    callback ask(string);
+    callback act(string, string, length, length);
+    callback pick(string, int);
+
+    VerticalLayout {
+        width: 300px;
+        padding-top: 20px;
+        spacing: 12px;
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 12px;
+            Text {
+                text: "People";
+                font-size: Theme.f-title;
+                font-weight: 600;
+                color: Theme.text;
+            }
+            find := Field {
+                glyph: Glyph.search;
+                placeholder: "Search   (Ctrl+F)";
+                edited(t) => { root.search(t); }
+                accepted(t) => { root.search(t); }
+                property <int> tick: root.find-tick;
+                changed tick => { self.focus-input(); }
+            }
+        }
+        col := ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                x: 0;
+                width: col.visible-width;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 16px;
+                alignment: start;
+                for r in root.pins: HorizontalLayout {
+                    alignment: start;
+                    for p in r.faces: PinCell {
+                        pin: p;
+                        selected: root.key == p.key;
+                        clicked => { root.select(p.key); }
+                    }
+                }
+                if root.needs.length > 0: Heading {
+                    text: "Needs attention";
+                    count: root.need-count;
+                }
+                if root.needs.length > 0: Card {
+                    clip: true;
+                    VerticalLayout {
+                        padding: 1px;
+                        for n[i] in root.needs: NeedLine {
+                            need: n;
+                            divider: i > 0;
+                            clicked => { root.select(n.key); }
+                            act => { root.need-act(n.id); }
+                            more(x, y) => { root.need-more(n.id, x, y); }
+                        }
+                        if root.need-fold != "": HorizontalLayout {
+                            alignment: start;
+                            FButton {
+                                kind: "link";
+                                text: root.need-fold;
+                                clicked => { root.need-all(); }
+                            }
+                        }
+                    }
+                }
+                if root.rest.length > 0 && root.rest-title != "": Heading { text: root.rest-title; }
+                for p in root.rest: PersonLine {
+                    person: p;
+                    selected: root.key == p.key;
+                    clicked => { root.select(p.key); }
+                }
+                if root.none != "": Text {
+                    text: root.none;
+                    font-size: Theme.f-body;
+                    color: Theme.sub;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+    Rectangle {
+        width: 1px;
+        background: Theme.line;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        if root.label != "": pane := ScrollView {
+            VerticalLayout {
+                x: 0;
+                width: pane.visible-width;
+                padding: 24px;
+                padding-top: 20px;
+                spacing: 12px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        alignment: center;
+                        Avatar {
+                            face: root.face;
+                            size: 64px;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.label;
+                            font-size: Theme.f-title;
+                            font-weight: 600;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                        if root.caption != "": Text {
+                            text: root.caption;
+                            font-size: Theme.f-body;
+                            color: Theme.sub;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 8px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            FButton {
+                                text: "Remind me";
+                                clicked => { root.remind(self.absolute-position.x, self.absolute-position.y + self.height); }
+                            }
+                            FButton {
+                                text: "Add";
+                                clicked => { root.add(self.absolute-position.x, self.absolute-position.y + self.height); }
+                            }
+                            FButton {
+                                glyph: Glyph.more;
+                                width: 32px;
+                                clicked => { root.more(self.absolute-position.x, self.absolute-position.y + self.height); }
+                            }
+                        }
+                    }
+                }
+                Field {
+                    glyph: Glyph.sparkle;
+                    placeholder: "Ask about " + root.label;
+                    accepted(t) => { root.ask(t); }
+                }
+                if root.asking || root.answer != "": Card {
+                    HorizontalLayout {
+                        padding: 12px;
+                        Text {
+                            text: root.asking ? "Looking…" : root.answer;
+                            font-size: Theme.f-body;
+                            color: root.asking ? Theme.sub : Theme.text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 24px;
+                    PaneTab {
+                        text: "Overview";
+                        selected: root.tab == "overview";
+                        clicked => { root.tab = "overview"; }
+                    }
+                    PaneTab {
+                        text: "History";
+                        selected: root.tab == "history";
+                        clicked => { root.tab = "history"; }
+                    }
+                }
+                if root.tab == "overview": BlockPage {
+                    avail: pane.visible-width - 48px;
+                    left: root.left;
+                    right: root.right;
+                    act(v, i, x, y) => { root.act(v, i, x, y); }
+                    pick(i, n) => { root.pick(i, n); }
+                }
+                if root.tab == "history": BlockPage {
+                    avail: pane.visible-width - 48px;
+                    widest: 720px;
+                    left: root.history;
+                    act(v, i, x, y) => { root.act(v, i, x, y); }
+                }
+            }
+        }
+    }
+}

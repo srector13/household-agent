@@ -24,6 +24,8 @@ pub struct Settings {
     /// Plan today: the day `plan_left` is for, and the cards you left alone that day (not offered again).
     pub plan_left_day: String,
     pub plan_left: Vec<String>,
+    /// Lists: how each list is grouped, where it's not the usual way ("mine:Household" → "person").
+    pub group_by: std::collections::HashMap<String, String>,
 }
 
 impl Default for Settings {
@@ -38,6 +40,7 @@ impl Default for Settings {
             last_notification_id: None,
             plan_left_day: String::new(),
             plan_left: Vec::new(),
+            group_by: Default::default(),
         }
     }
 }

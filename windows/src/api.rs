@@ -118,8 +118,9 @@ impl Api {
         format!("/api/v1/timeline{}", query(&[("day", day)]))
     }
     #[allow(dead_code)] // the pre-0.24 Lists; Lists v2 uses /lists
-    pub fn items_path(tab: &str) -> String {
-        format!("/api/v1/items{}", query(&[("tab", Some(tab))]))
+    /// Finished and removed, your own Apple reminders included.
+    pub fn history_path() -> String {
+        "/api/v1/items?tab=history&apple=1".into()
     }
     #[allow(dead_code)] // the old list-style plan; Plan today uses /plan (cards) now
     pub async fn today_plan(&self) -> Result<TodayPlan> {
@@ -175,12 +176,6 @@ impl Api {
     }
     pub async fn apple_done(&self, apple_id: &str, done: bool) -> Result<ActionReply> {
         self.post(&format!("/api/v1/apple/{}/done", seg(apple_id)), json!({"done": done})).await
-    }
-    pub async fn snooze_options(&self, item_id: &str) -> Result<SnoozeOptions> {
-        self.get(&format!("/api/items/{}/snooze-options", seg(item_id))).await
-    }
-    pub async fn snooze(&self, item_id: &str, key: &str) -> Result<ActionReply> {
-        self.post(&format!("/api/items/{}/snooze", seg(item_id)), json!({"key": key})).await
     }
     /// Reminders: `due` YYYY-MM-DD + optional `due_time` HH:MM; None due removes the date.
     pub async fn reschedule(&self, item_id: &str, due: Option<&str>, due_time: Option<&str>) -> Result<ActionReply> {
@@ -426,7 +421,6 @@ mod tests {
         assert_eq!(seg("a/b c"), "a%2Fb%20c");
         assert_eq!(Api::timeline_path(None), "/api/v1/timeline");
         assert_eq!(Api::timeline_path(Some("2026-12-02")), "/api/v1/timeline?day=2026-12-02");
-        assert_eq!(Api::items_path("todos"), "/api/v1/items?tab=todos");
         assert_eq!(Api::my_list_path("⏳ Waiting on"), "/api/v1/lists/mine/%E2%8F%B3%20Waiting%20on");
         assert_eq!(Api::my_list_path("Costco/Sam's"), "/api/v1/lists/mine/Costco%2FSam's");
         assert_eq!(Api::smart_list_path("today"), "/api/v1/lists/smart/today");

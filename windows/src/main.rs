@@ -6,9 +6,12 @@ slint::include_modules!();
 
 mod api;
 mod app;
+mod blocks;
 mod conn;
 mod feed;
+mod lists;
 mod models;
+mod people;
 mod photos;
 mod platform;
 mod present;

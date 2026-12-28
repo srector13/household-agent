@@ -654,25 +654,6 @@ pub fn initial(label: &str) -> String {
     label.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into())
 }
 
-/// "Wife · 3 open · 2 gift ideas".
-pub fn person_sub(p: &Person, relationship: Option<&str>) -> String {
-    let mut parts = vec![];
-    if let Some(r) = relationship.filter(|r| !r.is_empty()) {
-        parts.push(r.to_string());
-    }
-    let open = p.todos + p.promises + p.waiting;
-    if open > 0 {
-        parts.push(format!("{open} open"));
-    }
-    if p.gifts > 0 {
-        parts.push(format!("{} gift idea{}", p.gifts, if p.gifts == 1 { "" } else { "s" }));
-    }
-    if parts.is_empty() && p.mentioned {
-        parts.push("Mentioned".into());
-    }
-    parts.join(" · ")
-}
-
 /// When something's due, briefly: "Today 3:00 PM", "Sat", "Dec 12".
 pub fn due_label(due: Option<&str>, time: Option<&str>, today: &str) -> String {
     let Some(d) = due.and_then(day) else { return String::new() };
@@ -794,39 +775,6 @@ pub fn local(iso: &str) -> Option<NaiveDateTime> {
         .or_else(|| naive(iso))
 }
 
-/// How long since: "just now", "2h", "today", "yesterday", "Sun", "18 days".
-pub fn ago(at: NaiveDateTime, now: NaiveDateTime) -> String {
-    let mins = (now - at).num_minutes();
-    let days = (now.date() - at.date()).num_days();
-    if mins < 5 {
-        "just now".into()
-    } else if mins < 60 {
-        format!("{mins} min")
-    } else if mins < 12 * 60 {
-        format!("{}h", mins / 60)
-    } else if days == 0 {
-        "today".into()
-    } else if days == 1 {
-        "yesterday".into()
-    } else if days < 7 {
-        at.format("%a").to_string()
-    } else {
-        format!("{days} days")
-    }
-}
-
-/// Under a name in People: "Wife · 2h" (relationship, last talked), else the older "3 open · 2 gift ideas".
-pub fn person_line(p: &Person, now: NaiveDateTime) -> String {
-    let mut parts = vec![];
-    if let Some(r) = p.relationship.as_deref().filter(|r| !r.is_empty()) {
-        parts.push(r.to_string());
-    }
-    if let Some(t) = p.last_talked.as_deref().and_then(local) {
-        parts.push(ago(t, now));
-    }
-    if parts.is_empty() { person_sub(p, None) } else { parts.join(" · ") }
-}
-
 /// "Today", "Tomorrow", "In 5 days" (it starts a line on the person page).
 pub fn in_days(n: i64) -> String {
     match n {
@@ -861,54 +809,6 @@ pub fn month_day(d: &str) -> String {
     }
 }
 
-/// Dates card: "Birthday · Dec 10" / "in 5 days · Contacts".
-pub fn date_row(d: &PersonDate) -> Todo {
-    let mut sub = vec![];
-    if let Some(n) = d.days {
-        sub.push(in_days(n));
-    }
-    sub.push(if d.source == "contacts" { "Contacts".to_string() } else { "learned".to_string() });
-    Todo { id: s(""), title: s(format!("{} · {}", d.label, month_day(&d.date))), sub: s(sub.join(" · ")), done: false, ..Default::default() }
-}
-
-/// Coming up: "Birthday · Dec 10" / "in 5 days".
-pub fn coming_row(c: &ComingUp) -> Todo {
-    let mut sub = vec![];
-    if let Some(n) = c.days {
-        sub.push(in_days(n));
-    }
-    if let Some(d) = c.detail.as_deref().filter(|d| !d.is_empty()) {
-        sub.push(d.to_string());
-    }
-    Todo { id: s(""), title: s(c.title.clone()), sub: s(sub.join(" · ")), done: false, ..Default::default() }
-}
-
-/// When on a timeline: "Today 2:14 PM", "Mon 12:00 PM", "Dec 3".
-pub fn when_label(at: NaiveDateTime, now: NaiveDateTime) -> String {
-    let days = (now.date() - at.date()).num_days();
-    let t = at.format("%-I:%M %p");
-    match days {
-        0 => format!("Today {t}"),
-        1 => format!("Yesterday {t}"),
-        d if (-6..7).contains(&d) => format!("{} {t}", at.format("%a")),
-        _ => at.format("%b %-d").to_string(),
-    }
-}
-
-/// One line of someone's timeline: a message (“…”), what you sent, what was added, an event, done.
-pub fn moment_row(m: &PersonMoment, now: NaiveDateTime) -> Todo {
-    let quote = |t: &str| format!("“{}”", t.chars().take(120).collect::<String>());
-    let title = match m.kind.as_str() {
-        "message" => quote(&m.title),
-        "sent" => format!("You: {}", quote(&m.title)),
-        "added" => format!("Added “{}”", m.title),
-        "done" => format!("Done: {}", m.title),
-        _ => m.title.clone(),
-    };
-    let sub = local(&m.at).map(|t| when_label(t, now)).unwrap_or_default();
-    Todo { id: s(m.item_id.clone().unwrap_or_default()), title: s(title), sub: s(sub), done: m.kind == "done", ..Default::default() }
-}
-
 /// Keep in touch: Off, Every week, Every 2 weeks, Every month, Every 3 months.
 pub const CADENCES: [Option<i64>; 5] = [None, Some(7), Some(14), Some(30), Some(90)];
 
@@ -931,19 +831,6 @@ pub fn cadence_days(i: i32) -> Option<i64> {
 
 // ---- Lists v2 --------------------------------------------------------------------------------------
 
-/// Under an item on a list: who it came from ("from Sarah"), else when it's due.
-pub fn list_entry_sub(e: &TimelineEntry, today: &str) -> String {
-    if let Some(f) = e.from_label.as_deref().filter(|f| !f.is_empty()) {
-        return format!("from {f}");
-    }
-    let due = due_label(e.due.as_deref(), e.due_time.as_deref(), today);
-    match (due.is_empty(), e.list.as_deref()) {
-        (true, Some(l)) => l.to_string(),
-        (false, Some(l)) => format!("{due} · {l}"),
-        _ => due,
-    }
-}
-
 /// Splits aisle sections into two columns of about the same height (cards keep their order).
 pub fn two_columns<T: Clone>(sections: &[(T, usize)]) -> (Vec<T>, Vec<T>) {
     let total: usize = sections.iter().map(|(_, n)| n + 2).sum();
@@ -963,85 +850,9 @@ pub fn two_columns<T: Clone>(sections: &[(T, usize)]) -> (Vec<T>, Vec<T>) {
 /// The Windows accent (Fluent light), for lists without a color of their own.
 pub const ACCENT: Color = Color::from_rgb_u8(0x00, 0x5F, 0xB8);
 
-/// "1 thing" / "4 things".
-pub fn things(n: usize) -> String {
-    format!("{n} {}", if n == 1 { "thing" } else { "things" })
-}
-
 /// Only http(s) links are opened in the browser.
 pub fn is_web_link(u: &str) -> bool {
     u.starts_with("https://") || u.starts_with("http://")
-}
-
-/// One row of the Lists column.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NavRow {
-    pub key: String,
-    pub label: String,
-    pub count: i64,
-    pub header: String,
-    pub dim: bool,
-    pub tint: Color,
-}
-
-fn smart_tint(key: &str) -> Color {
-    match key {
-        "today" => Color::from_rgb_u8(0x0A, 0x7A, 0xFF),
-        "upcoming" => Color::from_rgb_u8(0xE5, 0x48, 0x4D),
-        "waiting" => Color::from_rgb_u8(0xF0, 0x8C, 0x00),
-        _ => Color::from_rgb_u8(0x8E, 0x8E, 0x93),
-    }
-}
-
-/// SMART (Today, Upcoming, Waiting On, Someday), YOUR LISTS (hidden ones last, faded), SAVED.
-pub fn list_nav(o: &ListsOverview) -> Vec<NavRow> {
-    let mut out = vec![];
-    for (i, s) in o.smart.iter().enumerate() {
-        out.push(NavRow {
-            key: format!("smart:{}", s.key),
-            label: s.title.clone(),
-            count: s.count,
-            header: if i == 0 { "SMART".into() } else { String::new() },
-            dim: false,
-            tint: smart_tint(&s.key),
-        });
-    }
-    let mut mine: Vec<&MyList> = o.mine.iter().collect();
-    mine.sort_by_key(|m| m.hidden); // stable: the brain's order within shown / hidden
-    for (i, m) in mine.iter().enumerate() {
-        out.push(NavRow {
-            key: format!("mine:{}", m.name),
-            label: m.name.clone(),
-            count: m.count,
-            header: if i == 0 { "YOUR LISTS".into() } else { String::new() },
-            dim: m.hidden,
-            tint: hex_color(m.color.as_deref()).unwrap_or(ACCENT),
-        });
-    }
-    for (i, s) in o.saved.iter().enumerate() {
-        out.push(NavRow {
-            key: format!("saved:{}", s.key),
-            label: s.label.clone(),
-            count: s.count,
-            header: if i == 0 { "SAVED".into() } else { String::new() },
-            dim: false,
-            tint: Color::from_rgb_u8(0x0E, 0x8C, 0x96),
-        });
-    }
-    out
-}
-
-pub fn list_key_exists(o: &ListsOverview, key: &str) -> bool {
-    !key.is_empty() && list_nav(o).iter().any(|r| r.key == key)
-}
-
-/// Where Lists opens: the first shopping list you haven't hidden, else Today.
-pub fn default_list_key(o: &ListsOverview) -> String {
-    o.mine
-        .iter()
-        .find(|m| m.shopping && !m.hidden)
-        .map(|m| format!("mine:{}", m.name))
-        .unwrap_or_else(|| "smart:today".into())
 }
 
 /// A file name for a downloaded link picture (stable per URL).
@@ -1049,27 +860,6 @@ pub fn picture_file(url: &str) -> String {
     let h = url.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     let ext = url.rsplit('.').next().map(|e| e.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase()).filter(|e| ["jpg", "jpeg", "png", "webp", "gif"].contains(&e.as_str())).unwrap_or_else(|| "img".into());
     format!("{h:016x}.{ext}")
-}
-
-/// People in section order (Family, Friends, …), each with the section title above the first one.
-/// Older brains (no sections): everyone but group chats, as before, no titles.
-pub fn people_rows<'a>(people: &'a [Person], sections: &[PeopleSection]) -> Vec<(&'a Person, String)> {
-    if sections.is_empty() {
-        return people.iter().filter(|p| !p.group).map(|p| (p, String::new())).collect();
-    }
-    let pos = |p: &Person| sections.iter().position(|s| Some(s.key.as_str()) == p.section.as_deref()).unwrap_or(sections.len());
-    let mut sorted: Vec<&Person> = people.iter().collect();
-    sorted.sort_by_key(|p| pos(p));
-    let mut last = usize::MAX;
-    sorted
-        .into_iter()
-        .map(|p| {
-            let i = pos(p);
-            let header = if i != last { sections.get(i).map(|s| s.title.to_uppercase()).unwrap_or_else(|| "OTHERS".into()) } else { String::new() };
-            last = i;
-            (p, header)
-        })
-        .collect()
 }
 
 /// "#FF9500" → a color (the list's own, from Reminders).
@@ -1098,36 +888,6 @@ mod tests {
         assert!(event_sub(&e).ends_with("Legacy Barber Shop · Also on Family"), "{}", event_sub(&e));
         let old: TimelineEntry = serde_json::from_str(r#"{"id":"x","kind":"event","title":"Book club"}"#).unwrap();
         assert!(old.also_on.is_empty());
-    }
-
-    #[test]
-    fn people_v2_helpers() {
-        let now = at("2026-12-05 14:00");
-        assert_eq!(ago(at("2026-12-05 13:58"), now), "just now");
-        assert_eq!(ago(at("2026-12-05 12:00"), now), "2h");
-        assert_eq!(ago(at("2026-12-04 09:00"), now), "yesterday");
-        assert_eq!(ago(at("2026-11-29 09:00"), now), "Sun");
-        assert_eq!(ago(at("2026-11-17 09:00"), now), "18 days");
-        assert_eq!(month_day("1985-12-10"), "Dec 10");
-        assert_eq!(month_day("--03-03"), "Mar 3");
-        assert_eq!(month_day("06-14"), "Jun 14");
-        let d = PersonDate { label: "Birthday".into(), date: "1985-12-10".into(), source: "contacts".into(), on: Some("2026-12-10".into()), days: Some(5) };
-        let r = date_row(&d);
-        assert_eq!((r.title.as_str(), r.sub.as_str()), ("Birthday · Dec 10", "In 5 days · Contacts"));
-        let gone = PersonDate { label: "Surgery".into(), date: "2026-12-01".into(), source: "learned".into(), on: None, days: None };
-        assert_eq!(date_row(&gone).sub.as_str(), "learned");
-        assert_eq!(cadence_index(None), 0);
-        assert_eq!(cadence_index(Some(14)), 2);
-        assert_eq!(cadence_index(Some(28)), 3);
-        assert_eq!(cadence_days(4), Some(90));
-        assert_eq!(cadence_days(0), None);
-        let m = PersonMoment { kind: "message".into(), title: "Can you pick up Emma at 3?".into(), at: "2026-12-05T14:14:00".into(), ..Default::default() };
-        let r = moment_row(&m, at("2026-12-05 16:00"));
-        assert_eq!((r.title.as_str(), r.sub.as_str()), ("“Can you pick up Emma at 3?”", "Today 2:14 PM"));
-        let p = Person { label: "Sarah".into(), relationship: Some("Wife".into()), last_talked: Some("2026-12-05T12:00:00".into()), ..Default::default() };
-        assert_eq!(person_line(&p, now), "Wife · 2h");
-        let old = Person { label: "Nick".into(), todos: 2, ..Default::default() };
-        assert_eq!(person_line(&old, now), "2 open");
     }
 
     #[test]
@@ -1166,61 +926,6 @@ mod tests {
         assert_eq!(snooze_until(7, d), "Tue, Dec 22");
         assert_eq!(in_days(0), "Today");
         assert_eq!(in_days(9), "In 9 days");
-    }
-
-    #[test]
-    fn lists_v2_helpers() {
-        let e = TimelineEntry { title: "Oat milk".into(), from_label: Some("Sarah".into()), ..Default::default() };
-        assert_eq!(list_entry_sub(&e, "2026-12-05"), "from Sarah");
-        let e = TimelineEntry { title: "Renew".into(), due: Some("2026-12-05".into()), list: Some("Work".into()), ..Default::default() };
-        assert_eq!(list_entry_sub(&e, "2026-12-05"), "Today · Work");
-        let (l, r) = two_columns(&[("Produce", 2), ("Dairy", 2), ("Household", 2)]);
-        assert_eq!((l, r), (vec!["Produce", "Dairy"], vec!["Household"]));
-        let (l, r) = two_columns(&[("Only", 5)]);
-        assert_eq!((l.len(), r.len()), (1, 0));
-        assert_eq!(hex_color(Some("#FF9500")), Some(Color::from_rgb_u8(255, 149, 0)));
-        assert_eq!(hex_color(None), None);
-        let o = ListsOverview {
-            smart: vec![SmartList { key: "today".into(), title: "Today".into(), count: 2, ..Default::default() }, SmartList { key: "someday".into(), title: "Someday".into(), count: 1, ..Default::default() }],
-            mine: vec![
-                MyList { name: "Work".into(), hidden: true, ..Default::default() },
-                MyList { name: "Groceries".into(), shopping: true, count: 3, ..Default::default() },
-                MyList { name: "Household".into(), ..Default::default() },
-            ],
-            saved: vec![SavedSummary { key: "watch_read".into(), label: "Watch & read".into(), count: 4, preview: vec![] }],
-            ..Default::default()
-        };
-        let nav = list_nav(&o);
-        assert_eq!(nav.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
-                   ["smart:today", "smart:someday", "mine:Groceries", "mine:Household", "mine:Work", "saved:watch_read"]);
-        assert_eq!(nav.iter().map(|r| r.header.as_str()).collect::<Vec<_>>(), ["SMART", "", "YOUR LISTS", "", "", "SAVED"]);
-        assert!(nav[4].dim && !nav[2].dim);
-        assert_eq!(default_list_key(&o), "mine:Groceries");
-        assert!(list_key_exists(&o, "saved:watch_read") && !list_key_exists(&o, "mine:Nope") && !list_key_exists(&o, ""));
-        assert_eq!(default_list_key(&ListsOverview::default()), "smart:today");
-        assert!(picture_file("https://x.com/a/bear.JPG?w=2").ends_with(".jpg"));
-        assert!(picture_file("https://x.com/pic").ends_with(".img"));
-        assert_ne!(picture_file("https://a/1.png"), picture_file("https://a/2.png"));
-        assert!(is_web_link("https://fx.com") && !is_web_link("file:///c:/x") && !is_web_link("javascript:1"));
-        assert_eq!(things(1), "1 thing");
-    }
-
-    #[test]
-    fn people_grouped_by_section() {
-        let p = |l: &str, s: Option<&str>| Person { key: l.to_lowercase(), label: l.into(), section: s.map(Into::into), ..Default::default() };
-        let people = vec![p("Nick", Some("other")), p("Sarah", Some("family")), p("Mom", Some("family")), p("Jen", Some("friends"))];
-        let secs: Vec<PeopleSection> = [("family", "Family"), ("friends", "Friends"), ("other", "Others")]
-            .iter()
-            .map(|(k, t)| PeopleSection { key: (*k).into(), title: (*t).into() })
-            .collect();
-        let rows: Vec<(String, String)> = people_rows(&people, &secs).into_iter().map(|(p, h)| (p.label.clone(), h)).collect();
-        assert_eq!(rows, [("Sarah", "FAMILY"), ("Mom", ""), ("Jen", "FRIENDS"), ("Nick", "OTHERS")].map(|(a, b)| (a.to_string(), b.to_string())));
-        let mut group = p("Book club", None);
-        group.group = true;
-        let both = [group, p("Nick", None)];
-        let old = people_rows(&both, &[]);
-        assert_eq!(old.len(), 1);
-        assert_eq!(old[0].1, "");
     }
 
     #[test]
@@ -1496,12 +1201,27 @@ mod tests {
     }
 
     #[test]
-    fn repeat_and_people() {
+    fn dates_columns_and_links() {
+        assert_eq!(month_day("1985-12-10"), "Dec 10");
+        assert_eq!(month_day("--03-03"), "Mar 3");
+        assert_eq!(month_day("06-14"), "Jun 14");
+        assert_eq!([None, Some(14), Some(28)].map(cadence_index), [0, 2, 3]);
+        assert_eq!([4, 0].map(cadence_days), [Some(90), None]);
+        assert_eq!(two_columns(&[("Produce", 2), ("Dairy", 2), ("Household", 2)]), (vec!["Produce", "Dairy"], vec!["Household"]));
+        assert_eq!(two_columns(&[("Only", 5)]), (vec!["Only"], vec![]));
+        assert_eq!(hex_color(Some("#FF9500")), Some(Color::from_rgb_u8(255, 149, 0)));
+        assert_eq!(hex_color(None), None);
+        assert!(picture_file("https://x.com/a/bear.JPG?w=2").ends_with(".jpg"));
+        assert!(picture_file("https://x.com/pic").ends_with(".img"));
+        assert_ne!(picture_file("https://a/1.png"), picture_file("https://a/2.png"));
+        assert!(is_web_link("https://fx.com") && !is_web_link("file:///c:/x") && !is_web_link("javascript:1"));
+    }
+
+    #[test]
+    fn repeat_rules() {
         for i in 0..6 {
             let r = repeat_rule(i).map(|(f, n)| RepeatRule { freq: f.into(), interval: n });
             assert_eq!(repeat_index(r.as_ref()), i);
         }
-        let p = Person { label: "Nick".into(), todos: 1, gifts: 2, ..Default::default() };
-        assert_eq!(person_sub(&p, Some("Brother-in-law")), "Brother-in-law · 1 open · 2 gift ideas");
     }
 }

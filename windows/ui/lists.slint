@@ -1,0 +1,308 @@
+// Lists: the smart lists, your Reminders lists and what's saved on the left; the open one on the right.
+import { ScrollView, ComboBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Glyph, Icon, FButton, Field } from "parts.slint";
+import { Block, BlockPage } from "blocks.slint";
+
+export struct NavLine {
+    // row | header | fold | note
+    kind: string,
+    key: string,
+    label: string,
+    // the count, or "5 today"
+    detail: string,
+    small: bool,
+    // "2 overdue", in red
+    alert: string,
+    glyph: string,
+    tint: color,
+    // one of your lists: "⋯" while the pointer is on it
+    more: bool,
+    open: bool,
+}
+
+component NavRow inherits Rectangle {
+    in property <NavLine> line;
+    in property <bool> selected;
+    callback clicked;
+    callback more(length, length);
+    min-height: 36px;
+    border-radius: Theme.r-ctl;
+    background: selected ? Theme.sel : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: line.label;
+    accessible-action-default => { root.clicked(); }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        Rectangle {
+            x: 0;
+            width: 3px;
+            height: 16px;
+            border-radius: 2px;
+            background: Theme.accent;
+            visible: root.selected;
+        }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: 10px;
+            Icon {
+                glyph: root.line.glyph;
+                size: 16px;
+                width: 18px;
+                color: root.line.tint == transparent ? Theme.accent : root.line.tint;
+            }
+            Text {
+                text: root.line.label;
+                font-size: Theme.f-body;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+            if root.line.alert != "": Text {
+                text: root.line.alert;
+                font-size: Theme.f-caption;
+                color: Theme.red;
+                vertical-alignment: center;
+            }
+            if root.line.more && ta.has-hover: VerticalLayout {
+                alignment: center;
+                FButton {
+                    kind: "subtle";
+                    glyph: Glyph.more;
+                    width: 28px;
+                    height: 28px;
+                    clicked => { root.more(self.absolute-position.x, self.absolute-position.y + self.height); }
+                }
+            }
+            Text {
+                text: root.line.detail;
+                font-size: root.line.small ? Theme.f-caption : Theme.f-body;
+                color: Theme.sub;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+            }
+        }
+    }
+}
+
+export component ListsPage inherits HorizontalLayout {
+    in property <[NavLine]> nav;
+    in property <string> key;
+    in property <string> title;
+    in property <color> tint;
+    in property <bool> searching;
+    // the "Group by" choices; none on a shopping list
+    in property <[string]> groups;
+    in property <int> group-index;
+    in property <bool> more;
+    // "" = nothing can be added here
+    in property <string> add-to;
+    // "Milk is already on the list"
+    in property <string> note;
+    in property <[Block]> left;
+    in property <[Block]> right;
+    in property <string> empty;
+    in property <string> empty-action;
+    in property <int> find-tick;
+    in property <int> add-tick;
+    callback select(string);
+    callback nav-more(string, length, length);
+    callback search(string);
+    callback group(int);
+    callback pane-more(length, length);
+    callback add(string);
+    callback add-edited();
+    callback add-anyway();
+    callback act(string, string, length, length);
+    callback empty-act();
+
+    VerticalLayout {
+        width: 300px;
+        padding-top: 20px;
+        spacing: 12px;
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 12px;
+            Text {
+                text: "Lists";
+                font-size: Theme.f-title;
+                font-weight: 600;
+                color: Theme.text;
+            }
+            find := Field {
+                glyph: Glyph.search;
+                placeholder: "Search   (Ctrl+F)";
+                edited(t) => { root.search(t); }
+                accepted(t) => { root.search(t); }
+                property <int> tick: root.find-tick;
+                changed tick => { self.focus-input(); }
+            }
+        }
+        nav-view := ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                x: 0;
+                width: nav-view.visible-width;
+                padding-left: 8px;
+                padding-right: 16px;
+                padding-bottom: 16px;
+                spacing: 2px;
+                alignment: start;
+                for l in root.nav: VerticalLayout {
+                    if l.kind == "header": HorizontalLayout {
+                        padding-left: 8px;
+                        padding-top: 16px;
+                        padding-bottom: 4px;
+                        Text {
+                            text: l.label;
+                            font-size: Theme.f-body;
+                            font-weight: 600;
+                            color: Theme.text;
+                        }
+                    }
+                    if l.kind == "gap": Rectangle { height: 12px; }
+                    if l.kind == "fold": HorizontalLayout {
+                        FButton {
+                            kind: "link";
+                            text: l.label;
+                            clicked => { root.select(l.key); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    if l.kind == "row": NavRow {
+                        line: l;
+                        selected: root.key == l.key && !root.searching;
+                        clicked => {
+                            find.clear();
+                            root.select(l.key);
+                        }
+                        more(x, y) => { root.nav-more(l.key, x, y); }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        width: 1px;
+        background: Theme.line;
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        padding-top: 20px;
+        spacing: 12px;
+        VerticalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.title;
+                    font-size: Theme.f-title;
+                    font-weight: 600;
+                    color: root.tint;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                if root.groups.length > 0: Text {
+                    text: "Group by";
+                    font-size: Theme.f-body;
+                    color: Theme.sub;
+                    vertical-alignment: center;
+                }
+                if root.groups.length > 0: VerticalLayout {
+                    alignment: center;
+                    ComboBox {
+                        width: 110px;
+                        model: root.groups;
+                        current-index: root.group-index;
+                        selected => { root.group(self.current-index); }
+                    }
+                }
+                if root.more: VerticalLayout {
+                    alignment: center;
+                    FButton {
+                        kind: "subtle";
+                        glyph: Glyph.more;
+                        width: 32px;
+                        clicked => { root.pane-more(self.absolute-position.x, self.absolute-position.y + self.height); }
+                    }
+                }
+            }
+            if root.add-to != "": Field {
+                glyph: Glyph.add;
+                placeholder: root.add-to;
+                edited(t) => { root.add-edited(); }
+                accepted(t) => {
+                    if (t != "") {
+                        self.clear();
+                        root.add(t);
+                    }
+                }
+                property <int> tick: root.add-tick;
+                changed tick => { self.focus-input(); }
+            }
+            if root.note != "": HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.note;
+                    font-size: Theme.f-body;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                FButton {
+                    kind: "link";
+                    text: "Add anyway";
+                    clicked => { root.add-anyway(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        if root.empty != "": VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 12px;
+            Text {
+                text: root.empty;
+                font-size: Theme.f-subtitle;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.empty-action != "": HorizontalLayout {
+                alignment: center;
+                FButton {
+                    text: root.empty-action;
+                    clicked => { root.empty-act(); }
+                }
+            }
+        }
+        if root.empty == "": pane := ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                x: 0;
+                width: pane.visible-width;
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-bottom: 24px;
+                alignment: start;
+                BlockPage {
+                    avail: pane.visible-width - 48px;
+                    widest: 720px;
+                    left: root.left;
+                    right: root.right;
+                    act(v, i, x, y) => { root.act(v, i, x, y); }
+                }
+            }
+        }
+    }
+}
