@@ -79,6 +79,10 @@ final class AppModel {
     /// ⌘D: Today opens Pick a Date each time this goes up.
     private(set) var pickDateTaps = 0
 
+    /// "Add to Groceries": that list's add field takes the cursor each time this goes up.
+    private(set) var addTaps = 0
+    private(set) var addTo: String?
+
     func find() {
         if tab != .people { tab = .lists }
         findTaps += 1
@@ -412,7 +416,9 @@ final class AppModel {
     }
 
     func open(link: String) {
-        let s = link.replacingOccurrences(of: "secondbrain://", with: "/")
+        // "secondbrain://ask" and "secondbrain:///day/…" both start with one slash from here on.
+        let scheme = "secondbrain://"
+        let s = link.hasPrefix(scheme) ? "/" + link.dropFirst(scheme.count).drop { $0 == "/" } : link
         if let r = s.range(of: "focus=") {
             let id = String(s[r.upperBound...].prefix { $0 != "&" })
             tab = .home
@@ -448,7 +454,19 @@ final class AppModel {
         else if path.hasPrefix("/review") {
             if wide { tab = .review } else { tab = .home; paths[.home] = []; showReview = true }
         }
-        else if path.hasPrefix("/items") { tab = .lists; paths[.lists] = [] }
+        else if path.hasPrefix("/lists/smart/") { push(.lists, .list("smart:" + path.dropFirst("/lists/smart/".count))) }
+        else if path.hasPrefix("/lists/mine/") {   // the List widget; ?add=1 is the Add to List control
+            let raw = String(path.dropFirst("/lists/mine/".count))
+            let name = raw.removingPercentEncoding ?? raw
+            let route = Route.list("mine:" + name)
+            if s.contains("add=1") {
+                if tab != .lists || paths[.lists]?.last != route { ListsKnown.focusAdd = name }
+                addTo = name
+                addTaps += 1
+            }
+            push(.lists, route)
+        }
+        else if path.hasPrefix("/items") || path == "/lists" { tab = .lists; paths[.lists] = [] }
         else if path.hasPrefix("/people/") { push(.people, .person(String(path.dropFirst("/people/".count)))) }
         else if path.hasPrefix("/people") { tab = .people; paths[.people] = [] }
         else if path.hasPrefix("/events/") {
@@ -462,6 +480,11 @@ final class AppModel {
         else if path.hasPrefix("/activity") { push(.more, .activity(status: nil)) }
         else { tab = .home }
     }
+}
+
+/// The list pickers in the app's own Shortcuts actions use the app's connection.
+enum ListConnection {
+    static func config() -> ServerConfig? { Store.load() }
 }
 
 /// Server address and password. Kept in two places: UserDefaults (fast, but deleted with the app) and a

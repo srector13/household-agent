@@ -193,7 +193,7 @@ struct TodosWidget: Widget {
                                provider: DayProvider()) { entry in
             TodosWidgetView(entry: entry)
                 .solidBackground(entry.background)
-                .widgetURL(URL(string: "secondbrain:///items"))
+                .widgetURL(ListLink.today)
         }
         .configurationDisplayName("To-Dos")
         .description("Today’s to-dos. Tick them off here.")
@@ -343,7 +343,7 @@ private struct DayHeader: View {
 }
 
 /// Couldn't reach the brain and nothing cached from today: say so instead of "all clear".
-private struct OfflineView: View {
+struct OfflineView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: "wifi.exclamationmark").font(.title2).foregroundStyle(.secondary)
@@ -353,7 +353,7 @@ private struct OfflineView: View {
     }
 }
 
-private struct SetupView: View {
+struct SetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: "link.badge.plus").font(.title2).foregroundStyle(.tint)
@@ -437,11 +437,14 @@ extension ScheduleRow {
 }
 
 /// A to-do line with a circle you can tick from the Home Screen.
-private struct TodoRow: View {
+struct TodoRow: View {
     @Environment(\.colorScheme) private var scheme
     let e: TLEntry
     let connection: String?
     var showMeta = true
+    var showTime = true
+    /// The ring's colour when the row doesn't carry its own (every row of one list).
+    var listColor: String?
 
     /// The app's ring: red when late, else teal for a promise, orange when waiting on someone, the
     /// list's own colour, grey.
@@ -449,7 +452,7 @@ private struct TodoRow: View {
         if e.late { return WidgetTone.red(scheme) }
         if e.category == "promise" { return WidgetTone.teal(scheme) }
         if e.category == "waiting" { return WidgetTone.orange(scheme) }
-        return WidgetTone.stroke(e.color, scheme) ?? Color.secondary
+        return WidgetTone.stroke(e.color ?? listColor, scheme) ?? Color.secondary
     }
 
     var body: some View {
@@ -467,7 +470,7 @@ private struct TodoRow: View {
             .widgetAccentable()
             // The red circle already says overdue; the person is a small tag at the end.
             // A reminder for later today starts with its time ("5:00 Pick up dry cleaning").
-            FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "",
+            FitLine(forms: e.titleForms, before: showTime ? e.widgetTime.map { $0 + " " } ?? "" : "",
                     tag: showMeta ? e.person.map { " · " + $0.label } : nil)
                 .font(.subheadline)
             Spacer(minLength: 0)
@@ -682,7 +685,7 @@ struct TodayWidgetView: View {
                 ForEach([4, 3, 2, 1, 0], id: \.self) { n in
                     VStack(alignment: .leading, spacing: 7) {
                         SectionTitle(title: "To-Dos", symbol: "checklist", count: listTotal,
-                                     more: listTotal - min(n, listTodos.count), url: "secondbrain:///items")
+                                     more: listTotal - min(n, listTodos.count), url: ListLink.today.absoluteString)
                         ReviewChip(count: data?.review ?? 0)
                         if listTotal == 0 {
                             FitPhrase.nothingDue.font(.subheadline).foregroundStyle(.secondary)
@@ -749,7 +752,7 @@ struct TodayWidgetView: View {
                 ForEach([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], id: \.self) { n in
                     VStack(alignment: .leading, spacing: 8) {
                         SectionTitle(title: "To-Dos", symbol: "checklist", count: listTotal,
-                                     more: listTotal - min(n, listTodos.count), url: "secondbrain:///items")
+                                     more: listTotal - min(n, listTodos.count), url: ListLink.today.absoluteString)
                         if listTotal == 0 {
                             FitPhrase.nothingDue.font(.subheadline).foregroundStyle(.secondary)
                         }
@@ -790,7 +793,7 @@ struct TodayWidgetView: View {
             ForEach(shownS) { e in ScheduleRow(e: e, countdownFrom: e.id == nextId ? entry.date : nil) }
             Divider().padding(.vertical, 2)
             SectionTitle(title: "To-Dos", symbol: "checklist", count: todoTotal,
-                         more: todoTotal - shownT.count, url: "secondbrain:///items")
+                         more: todoTotal - shownT.count, url: ListLink.today.absoluteString)
             if todoTotal == 0 {
                 FitPhrase.nothingDue.font(.subheadline).foregroundStyle(.secondary)
             }
@@ -873,7 +876,7 @@ struct TodosWidgetView: View {
                 Text("To-Dos").font(.headline).foregroundStyle(.tint).widgetAccentable()
                 Spacer()
                 if total - shown.count > 0, family != .systemSmall {
-                    Link(destination: URL(string: "secondbrain:///items")!) {
+                    Link(destination: ListLink.today) {
                         Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
                 }
@@ -893,7 +896,7 @@ struct TodosWidgetView: View {
                 column(shown)
             }
             if family == .systemSmall, total - shown.count > 0 {
-                Text("+\(total - shown.count) more").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1010,7 +1013,7 @@ struct FitLine: View {
 
 /// For a title that may take two lines: its ideal width is a little over half of the text's one-line
 /// width, so `ViewThatFits(in: .horizontal)` takes the first form that wraps into two lines of the column.
-private struct TwoLines: Layout {
+struct TwoLines: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let text = subviews.first else { return .zero }
         guard proposal.width == nil else { return text.sizeThatFits(proposal) }

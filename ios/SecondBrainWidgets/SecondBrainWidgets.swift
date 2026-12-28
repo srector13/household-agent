@@ -2,22 +2,6 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-@main
-struct SecondBrainWidgets: WidgetBundle {
-    var body: some Widget {
-        TodayWidget()
-        TodosWidget()
-        UpNextWidget()
-        WeekWidget()
-        QuickActionsWidget()
-        CaptureControl()
-        TypeCaptureControl()
-        AskControl()
-        CaptureLockWidget()
-        AskLockWidget()
-    }
-}
-
 /// Control Center, the Lock Screen's bottom corners and the Action button:
 /// one tap opens Second Brain already listening.
 struct CaptureControl: ControlWidget {

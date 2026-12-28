@@ -49,6 +49,7 @@ struct SecondBrainApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: CaptureRouter.requested)) { _ in
                     if let dictate = CaptureRouter.take(), app.isConnected { app.startCapture(dictate: dictate) }
                     if CaptureRouter.takeAsk(), app.isConnected { app.showAsk = true }
+                    if let link = CaptureRouter.takeLink(), app.isConnected { app.open(link: link.absoluteString) }
                 }
         }
         .commands { BrainCommands(app: app) }
@@ -57,6 +58,7 @@ struct SecondBrainApp: App {
             case .active:
                 if let dictate = CaptureRouter.take(), app.isConnected { app.startCapture(dictate: dictate) }
                 if CaptureRouter.takeAsk(), app.isConnected { app.showAsk = true }
+                if let link = CaptureRouter.takeLink(), app.isConnected { app.open(link: link.absoluteString) }
                 app.changed()
                 app.startLive()
                 Task {

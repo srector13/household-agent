@@ -83,6 +83,7 @@ enum CaptureRouter {
     static let requested = Notification.Name("SecondBrainCaptureRequested")
     @MainActor private(set) static var pending: Bool?
     @MainActor private(set) static var askPending = false
+    @MainActor private(set) static var linkPending: URL?
 
     @MainActor
     static func request(dictate: Bool) {
@@ -94,6 +95,20 @@ enum CaptureRouter {
     static func requestAsk() {
         askPending = true
         NotificationCenter.default.post(name: requested, object: nil)
+    }
+
+    /// Opens the app on a page ("Add to Groceries").
+    @MainActor
+    static func request(link: URL) {
+        linkPending = link
+        NotificationCenter.default.post(name: requested, object: nil)
+    }
+
+    /// The page asked for, cleared once read.
+    @MainActor
+    static func takeLink() -> URL? {
+        defer { linkPending = nil }
+        return linkPending
     }
 
     /// The pending capture request (nil if none), cleared once read.

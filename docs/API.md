@@ -475,7 +475,7 @@ when they apply; cold/heat read "Cold 28° Saturday" / "Hot 97° Saturday").
 | Endpoint | Does |
 |---|---|
 | `POST /api/v1/apple/{apple_id}/done {"done": true\|false}` | ticks/unticks any reminder (queues `update_item` with `completed`) |
-| `POST /api/v1/apple/{apple_id}/move {"due": "YYYY-MM-DD", "due_time": "HH:MM"\|null}` | moves any reminder (due, time, alert); the timeline moves at once → `{"ok", "status": "moved", "label"}` |
+| `POST /api/v1/apple/{apple_id}/move {"due": "YYYY-MM-DD"\|null, "due_time": "HH:MM"\|null}` (null due = no date, brain ≥ 0.32) | moves any reminder (due, time, alert); the timeline moves at once → `{"ok", "status": "moved", "label"}` |
 | `POST /api/v1/people {"name", "label", "handle", "photo": base64 JPEG\|null, "is_me": false}` | watch someone picked from Contacts: adds the allowlist entry (the Mac re-syncs, so their texts are read right away) and stores the photo (≤200 KB JPEG) → `{"person": Person}`; `409` if already watched |
 | `DELETE /api/v1/people/{key}` | stop watching (their items stay) |
 
@@ -536,6 +536,20 @@ keep-in-touch cards (`checkin_key` set: swiping right calls `/checkin` instead o
 | `POST /api/v1/lists/mine/{name}/aisle {title, aisle}` | move an item to another aisle; that item goes there from now on. 400 for an unknown aisle |
 | `GET /api/v1/lists/saved/{key}` | `{key, label, cards: [{item_id, title, url, image, site, link_title, who, person, quote, at, status, notes}]}` — picture/site/title come from the link's Open Graph tags (fetched with a short timeout, cached); `who` is who sent it; `status` want/done/loved |
 | `POST /api/v1/items/{id}/saved_status {status}` | `want` / `done` / `loved` on a saved thing; 400 otherwise |
+
+### Today, People and Lists redesign (brain ≥ 0.32)
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/move-options?apple_id=&due_time=` | the Move menu for a reminder that is not an item: `{now, due_time, options: [{key, label, sub, due, due_time}]}`, keys `later` `tonight` `tomorrow` `weekend` `nextweek`, only the ones that make sense now (on a Sunday there is no `nextweek`: it is tomorrow). Tomorrow and Next week keep the to-do's own time, from `apple_id` or `due_time`; 400 on a bad time |
+| `PUT /api/v1/people/{key}/pin {pinned: bool}` | pin to the top of People (eight at most), in the order pinned → `{ok, pinned, pins: [key]}`; 400 when full |
+| `GET /api/v1/people/{key}/timeline?before=&limit=` | older history: moments before `before` (a moment's `at`), 20 by default, 100 at most → `{timeline, more}` |
+| `GET /api/v1/lists` | adds `done_today`; each of `mine` adds `title` (the name to show) and `system` (Second Brain's own waiting list, hidden at first); smart lists add `overdue` and, for Waiting on, `people`; saved collections add `tracks_status` |
+| `GET /api/v1/lists/all` | everything open in one payload, for searching on the device: `{entries, saved, events, review}` |
+| `PUT /api/v1/lists/order {names: [name]}` | the order of your lists; shopping lists stay first as a group, unnamed ones follow A–Z → `{ok, names}` |
+| `PUT /api/v1/lists/mine/{name} {hidden?, shopping?}` | `shopping` true / false is your choice and beats the guess from the name (now whole words only); null goes back to the guess → `{ok, hidden, shopping}` |
+| `GET /api/v1/lists/mine/{name}` | `checked` also holds your own reminders ticked in the app (`apple_id` instead of `item_id`), and `today` says which were ticked today |
+| `GET /api/v1/items?tab=history&apple=1` | the Completed page: adds your own reminders ticked in the app, newest first |
 
 Ask sources can also be `kind: "profile"` (`id: "profile:<label>"`, title "About <label>").
 

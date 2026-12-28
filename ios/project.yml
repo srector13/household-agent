@@ -95,6 +95,7 @@ targets:
     sources:
       - SecondBrainWidgets
       - SecondBrain/Shared
+      - SecondBrain/WidgetShared
     dependencies:
       - package: SecondBrainKit
     settings:
@@ -119,6 +120,29 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Second Brain's widgets read your day from your brain server on your home network or tailnet.
+
+  # Test only, never shipped: draws the real widget views at their real sizes, for CI's screenshots.
+  WidgetGallery:
+    type: application
+    platform: iOS
+    sources:
+      - WidgetGallery
+      - path: SecondBrainWidgets
+        excludes: ["WidgetBundles.swift", "Info.plist"]
+      - SecondBrain/Shared
+      - SecondBrain/WidgetShared
+    dependencies:
+      - package: SecondBrainKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain.WidgetGallery
+        PRODUCT_NAME: WidgetGallery
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        SKIP_INSTALL: YES
 
   # "Second Brain" in the share sheet: photos and screenshots (read on the phone), web pages, text and
   # PDFs go to the brain like a message from you. Keeps its own connection (no App Group, so Feather can
@@ -179,6 +203,10 @@ targets:
         TEST_TARGET_NAME: SecondBrain
 
 schemes:
+  WidgetGallery:
+    build:
+      targets:
+        WidgetGallery: all
   SecondBrain:
     build:
       targets:

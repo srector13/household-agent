@@ -72,6 +72,7 @@ struct AddField: View {
     private let tint: Color
     private let id: String?
     private let autofocus: Bool
+    private let focusTaps: Int
     private let submit: () -> Void
 
     @FocusState private var focused: Bool
@@ -80,13 +81,15 @@ struct AddField: View {
     ///   - prompt: "Add to Groceries".
     ///   - tint: the list's colour; it is clamped for a glyph here.
     ///   - autofocus: put the cursor in the field as it appears ("Add Item" on the Lists home).
+    ///   - focusTaps: put it there again, on a page already open, each time this goes up.
     init(text: Binding<String>, prompt: String, tint: Color = .accentColor, id: String? = nil,
-         autofocus: Bool = false, onSubmit: @escaping () -> Void) {
+         autofocus: Bool = false, focusTaps: Int = 0, onSubmit: @escaping () -> Void) {
         self._text = text
         self.prompt = prompt
         self.tint = tint
         self.id = id
         self.autofocus = autofocus
+        self.focusTaps = focusTaps
         self.submit = onSubmit
     }
 
@@ -107,6 +110,7 @@ struct AddField: View {
                 .identifier(id)
         }
         .onAppear { if autofocus { focused = true } }
+        .onChange(of: focusTaps) { _, now in if now > 0 { focused = true } }
     }
 }
 

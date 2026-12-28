@@ -45,13 +45,26 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Settings layout: ten rows, then Routines / What It Reads / What It Makes / Advanced one level down; short labels, no long explanations | ✅ | ✅ | ➖ | ✅ short labels (its Settings is one page) |
 | A to-do with no time: due now (today or no date), or on its day at the default time, 7:00 AM (a later day) | ✅ setting (Reminders & Calendar) | ✅ | ✅ shown with its time | ✅ (setting from iPhone/iPad or the web) |
 | Bottom bar: compact tabs with a separate +; shrinks to the current tab as you scroll down, back on scroll up or a tap | ✅ | ➖ (system tab bar / sidebar) | ➖ | ➖ (side navigation) |
+| Redesigned Today: one timeline, whole titles (no "…"), faces, Move on every row with Undo | ✅ | ✅ two columns + inspector | ✅ whole phrases that fit, never cut off | ✅ |
+| Redesigned People: pinned faces (8), Needs attention with one button each, everyone else; a person as cards + day-by-day History; pin, dates, gift ideas edited in place | ✅ | ✅ split view, one column of cards | ➖ | ✅ cards in two columns when wide |
+| Redesigned Lists: tiles with overdue counts, your order, Shopping List switch, one row everywhere, ticks stay in place for two seconds | ✅ | ✅ split view | ✅ List widget | ✅ |
+| Search everything open and saved | ✅ | ✅ ⌘F | ➖ | ✅ Ctrl+F |
+| In Cart / Bought Earlier, aisles from eight items, "already on the list" with Add Anyway, commas add several | ✅ | ✅ | ➖ | ✅ |
+| Saved things with Loved / Done; Completed page with Removed and Restore | ✅ | ✅ | ➖ | ✅ |
+| List widget (pick a list; tick from the Home Screen) and Add to List control | ➖ | ✅ extra large size | ✅ small to extra large, Lock Screen | ➖ widget; "Add to Groceries" in the tray |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 
 ## Gaps
 
-- Widgets don't show People v2 / Lists v2 yet (a birthday or shopping-list widget isn't in this round).
-- Windows: Lists needs brain ≥ 0.24 (the old Lists page is gone); there is no Message button (Windows can't send iMessage).
+- Widgets: no People widget yet (birthdays, who needs a reply). The List widget's ticks need a connection.
+- People: there is no all-birthdays page and search doesn't look inside facts, on any client.
+- Windows: ticks and adds made with no signal are not queued (iPhone and iPad queue them).
+- Windows: no Pick a Date calendar, no right-click menus (the ⋯ and Move buttons do the same), no Up/Down keys in lists.
+- Windows: adding someone, changing a photo, and Message / Call are on iPhone and iPad only.
+- iPad: a person's cards stay in one column, and aisles are labels in one card rather than separate cards.
+- iPad: an event opens a sheet rather than the inspector.
+- Windows: People and Lists need brain ≥ 0.32; there is no Message button (Windows can't send iMessage).
 - Mac agent 0.12 sends Contacts birthdays/anniversaries; older agents don't, so only learned/added dates show.
 
 - Windows: Focus timer and Weekly review aren't in the first version.

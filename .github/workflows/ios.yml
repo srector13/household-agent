@@ -140,6 +140,24 @@ jobs:
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee ui-tests.log
 
+      - name: Widget pictures
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          xcodebuild build -project ios/SecondBrain.xcodeproj -scheme WidgetGallery \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath ./dd-sim \
+            -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO > widget-gallery.log 2>&1 \
+            || { grep -E "error:" widget-gallery.log | sort -u | head -30; exit 1; }
+          xcrun simctl install "$SIM_UDID" dd-sim/Build/Products/Debug-iphonesimulator/WidgetGallery.app
+          for page in today-quiet today todos list list-states next; do
+            xcrun simctl launch --terminate-running-process "$SIM_UDID" PolarReality.SecondBrain.WidgetGallery -page "$page"
+            sleep 4
+            xcrun simctl io "$SIM_UDID" screenshot "screenshots/80-widgets-$page.png"
+          done
+
       - name: iPad screenshot tests
         if: always()
         continue-on-error: true

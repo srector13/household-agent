@@ -515,7 +515,7 @@ private struct MyListBody: View {
 
     @ViewBuilder private var addRows: some View {
         AddField(text: $draft, prompt: prompt, tint: color ?? Color.accentColor, id: "list-add-field",
-                 autofocus: focusAdd, onSubmit: submit)
+                 autofocus: focusAdd, focusTaps: app.addTo == name ? app.addTaps : 0, onSubmit: submit)
             .listsBareRow()
         if let duplicate {
             ListsDuplicateLine(text: ListAdding.already(duplicate.names), stacked: typeSize.isAccessibilitySize) {
