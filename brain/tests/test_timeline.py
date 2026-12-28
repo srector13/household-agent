@@ -1,6 +1,7 @@
 """Round 2: Today as a timeline, "Show on Today", your own reminders, people from Contacts,
 routing to your lists and skipping duplicates."""
 import base64
+from datetime import date
 
 from conftest import AUTH, event, extraction, reminder
 from test_api_v1 import save
@@ -225,19 +226,22 @@ def test_ticked_reminder_sits_where_it_was_ticked(client):
 
     def check(t):
         by = {e["apple_id"]: e for e in t["entries"]}
-        for rid in ("R-late", "R-today"):   # overdue, and today with no time: at the time they were ticked
+        # overdue, today with no time, and no date at all: at the time they were ticked
+        for rid in ("R-late", "R-today", "R-milk"):
             e = by[rid]
             assert e["done"] and not e["carried"] and not e["late"] and not e["all_day"], e
             assert e["at"] <= t["now"] and e["at"][:10] == day(0), e
         assert by["R-night"]["done"] and by["R-night"]["at"][11:16] == "23:59"   # ticked ahead of its time: stays
-        assert "R-milk" not in by                                                # never had a day
         return by
 
     by = check(g(client, "/api/v1/timeline"))
     assert by["R-late"]["title"] == "Return library books" and by["R-late"]["calendar"] == "Groceries"
     assert not [e for e in g(client, f"/api/v1/timeline?day={day(-2)}")["entries"] if e["apple_id"] == "R-late"]
     w = g(client, "/api/v1/widget")
-    assert not [e for e in w["todos"] if e["apple_id"] in ("R-late", "R-today", "R-night")]
+    assert not [e for e in w["todos"] if e["apple_id"] in ("R-late", "R-today", "R-night", "R-milk")]
+    assert w["counts"]["done_today"] == 4 == client.app_state.lists.done_today(date.fromisoformat(day(0)))
+    # the one with no date is on the day it was ticked only
+    assert not [e for e in g(client, f"/api/v1/timeline?day={day(1)}")["entries"] if e["apple_id"] == "R-milk"]
 
     # the Mac applies the ticks: they leave its snapshot, and Today still has them where they were ticked
     run_mac(client)
@@ -250,12 +254,16 @@ def test_ticked_reminder_sits_where_it_was_ticked(client):
     back = next(e for e in g(client, "/api/v1/timeline")["entries"] if e["apple_id"] == "R-late")
     assert back["carried"] and back["late"] and not back["done"]
     assert "R-late" not in {r["apple_id"] for r in ext.done_records()}
+    # with no date, un-ticking takes it off Today again, and it is open in its list
+    client.post("/api/v1/apple/R-milk/done", headers=J, json={"done": False})
+    assert not [e for e in g(client, "/api/v1/timeline")["entries"] if e["apple_id"] == "R-milk"]
+    assert ext.reminder("R-milk") and "R-milk" not in ext.done_ids()
 
     # opened again in Reminders itself: the next snapshot has it open, so it isn't done here either
     snapshot(client, reminders=mine[:2])
     today = {e["apple_id"]: e for e in g(client, "/api/v1/timeline")["entries"]}
     assert today["R-today"]["carried"] and not today["R-today"]["done"]
-    assert {r["apple_id"] for r in ext.done_records()} == {"R-night", "R-milk"}
+    assert {r["apple_id"] for r in ext.done_records()} == {"R-night"}
 
     # a list switched off in "Show on Today" hides its ticked rows too
     client.post("/api/v1/sources", headers=J, json={"kind": "list", "name": "Groceries", "shown": False})

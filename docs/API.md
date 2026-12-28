@@ -435,7 +435,8 @@ Entry: `id` (`item:<item_id>` or `apple:<apple_id>`), `kind` (`event`|`reminder`
 - Reminders sit at their due time. On today, open reminders already due — an earlier day, an
   earlier time, or today with no time — are `carried` with `at` = `now` (`late` when overdue).
 - A reminder with no time on another day is an entry with `all_day: true` at 23:59 (shown last, "Anytime").
-- Completed today: Second Brain's to-dos and reminders you ticked in the app stay with `done: true`.
+- Completed today: Second Brain's to-dos and reminders you ticked in the app stay with `done: true`, at the
+  time they were ticked (brain ≥ 0.32.1: also your own reminders that have no date).
 - Only shown calendars and lists; Second Brain's own (the default calendar, the reminder and
   waiting lists, collection lists) are always shown. `banner` is the newest message waiting for review.
 - `week[].count` = items on that day (carried ones not counted).

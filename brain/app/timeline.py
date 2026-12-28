@@ -78,16 +78,16 @@ class Timeline:
 
         `ticked` is when one of your own reminders was ticked in the app (None = not known)."""
         tz = self.cfg.tz
-        if due is None:
-            return None
-        at = datetime.combine(due, due_time, tz) if due_time else None
+        at = datetime.combine(due, due_time, tz) if due and due_time else None
         if done and ticked is not None:
             # Like Second Brain's own: on the day it was ticked, at its own time if that is this day,
-            # otherwise at the time it was ticked.
+            # otherwise at the time it was ticked. One with no date gets the day it was ticked, too.
             if ticked.date() != day:
                 return None
             return {"at": at if (due == day and at is not None) else ticked, "carried": False, "late": False,
                     "all_day": False}
+        if due is None:
+            return None
         if not done and day == today and due <= today and (due < today or at is None or at < now):
             return {"at": now, "carried": True, "late": due < today or (at is not None and at < now), "all_day": False}
         if due != day:
