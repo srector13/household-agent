@@ -1,0 +1,96 @@
+name: Widget pictures
+
+# The main widgets drawn at their real sizes in a small app that is never shipped (ios/WidgetGallery),
+# with demo content: a look at every size for cut-off text. Uploaded as widget-pictures-N.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'ios/SecondBrainWidgets/**'
+      - 'ios/SecondBrain/WidgetShared/**'
+      - 'ios/WidgetGallery/**'
+      - '.github/workflows/widget-pictures.yml'
+
+jobs:
+  widgets:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        shell: bash
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          xcodebuild -version
+          sw_vers
+          xcrun simctl list runtimes | grep -i ios || true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Boot iPhone simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          preferred = ["iPhone 17 Pro", "iPhone 17", "iPhone 16 Pro", "iPhone 16", "iPhone Air"]
+          best = None
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?$", runtime)
+              if not m:
+                  continue
+              version = tuple(int(p or 0) for p in m.groups())
+              for d in devices:
+                  name = d["name"]
+                  if not name.startswith("iPhone"):
+                      continue
+                  rank = preferred.index(name) if name in preferred else len(preferred)
+                  key = (version, -rank)
+                  if best is None or key > best[0]:
+                      best = (key, d["udid"], name)
+          print(best[1] if best else "")
+          ')
+          [ -n "$UDID" ] || { echo "::error::No iPhone simulator found"; exit 1; }
+          echo "Booting $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+          xcrun simctl privacy "$UDID" grant notifications PolarReality.SecondBrain || true
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Widget pictures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pictures
+          xcodebuild build -project ios/SecondBrain.xcodeproj -scheme WidgetGallery \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath ./dd-sim \
+            -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO > widget-gallery.log 2>&1 \
+            || { grep -E "error:" widget-gallery.log | sort -u | head -40; exit 1; }
+          xcrun simctl install "$SIM_UDID" dd-sim/Build/Products/Debug-iphonesimulator/WidgetGallery.app
+          for page in today-quiet today todos list list-states next; do
+            xcrun simctl launch --terminate-running-process "$SIM_UDID" PolarReality.SecondBrain.WidgetGallery -page "$page"
+            sleep 4
+            xcrun simctl io "$SIM_UDID" screenshot "pictures/80-widgets-$page.png"
+          done
+
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: widget-pictures-${{ github.run_number }}
+          path: |
+            pictures/
+            widget-gallery.log
+          if-no-files-found: warn
+          retention-days: 30

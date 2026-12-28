@@ -137,6 +137,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: PolarReality.SecondBrain.WidgetGallery
         PRODUCT_NAME: WidgetGallery
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
