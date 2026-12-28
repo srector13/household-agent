@@ -877,7 +877,7 @@ struct TodosWidgetView: View {
                 Spacer()
                 if total - shown.count > 0, family != .systemSmall {
                     Link(destination: ListLink.today) {
-                        Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
                     }
                 }
                 // A bare 0 beside "Nothing Due Today" says nothing.
@@ -896,7 +896,7 @@ struct TodosWidgetView: View {
                 column(shown)
             }
             if family == .systemSmall, total - shown.count > 0 {
-                Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

@@ -175,7 +175,7 @@ struct ListWidgetView: View {
                 column(shown)
             }
             if family == .systemSmall, more > 0 {
-                Text("\(more) more ›").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("\(more) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -199,7 +199,7 @@ struct ListWidgetView: View {
                 Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(.secondary).padding(.top, 9)
             }
             if more > 0 {
-                Text("\(more) more ›").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("\(more) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
                     .fixedSize().padding(.top, 9)
             }
             // A bare 0 beside "Nothing to Get" says nothing.
