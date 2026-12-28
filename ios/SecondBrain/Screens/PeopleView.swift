@@ -248,7 +248,7 @@ private struct PeopleHome: View {
             if columns > 0 {
                 Section {
                     PeopleFaceGrid(people: faces, columns: columns, open: open, actions: actions)
-                        .peopleBareRow()
+                        .peopleBareRow(top: 6)   // room for the badge, which sits above the photo's corner
                 }
             } else {
                 // A name that does not fit under a face is never cut: the faces become ordinary rows.

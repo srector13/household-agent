@@ -1014,18 +1014,18 @@ private struct PersonCadenceRow: View {
     }
 
     private var name: some View {
-        Text(verbatim: "Keep in Touch").font(.body).foregroundStyle(.primary)
+        Text(verbatim: "Keep in Touch").font(.body).foregroundStyle(Color.primary)   // `.primary` alone is the menu's tint
     }
 
     private func value(_ title: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
             Text(verbatim: title)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Image(systemName: "chevron.up.chevron.down")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Color(.tertiaryLabel))
                 .accessibilityHidden(true)
         }
     }

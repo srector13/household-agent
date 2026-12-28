@@ -86,7 +86,7 @@ struct BrainRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: Space.s) {
-                HStack(alignment: .top, spacing: Space.m) {
+                HStack(alignment: leadCentred ? .center : .top, spacing: Space.m) {
                     if hasLead {
                         leadView
                             .frame(width: slot)
@@ -141,7 +141,15 @@ struct BrainRow: View {
         }
     }
 
-    /// The lead is centred on the title's first line, but never rises above the text.
+    /// A photo or a tile is centred on the whole row: beside a first line it would touch the card's edge.
+    private var leadCentred: Bool {
+        switch lead {
+        case .photo, .tile: return true
+        case .none, .ring, .glyph: return false
+        }
+    }
+
+    /// A ring or a glyph is centred on the title's first line, but never rises above the text.
     private func leadTop(_ height: CGFloat) -> CGFloat {
         min(height / 2 - (rowPadding + titleLine / 2), 0)
     }

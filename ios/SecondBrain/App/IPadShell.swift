@@ -118,6 +118,8 @@ struct SidebarActions: View {
             .controlSize(.large)
             .accessibilityIdentifier("sidebar-capture")
         }
+        .padding(.horizontal, Space.l)
+        .padding(.bottom, Space.m)
     }
 }
 
