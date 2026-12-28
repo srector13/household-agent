@@ -333,7 +333,7 @@ private struct TodayPage: View {
     static let side: CGFloat = 340
     static let inspector: CGFloat = side + Space.xl * 2
 
-    /// The page with the panel's width added back, so opening the panel changes nothing about the day.
+    /// The page's width while no panel is open, so opening the panel changes nothing about the day.
     @State private var full: CGFloat = 0
     @State private var portrait = false
 
@@ -343,10 +343,8 @@ private struct TodayPage: View {
     private var roomy: Bool { app.wide && full >= 760 }
 
     /// The day's column with the rail's own 16 pt margins; the rest is 24 pt margins and gutter.
-    /// Never wider than what the panel leaves, or the page would slide under the sidebar.
-    private var dayColumn: CGFloat {
-        min(min(full - Self.side - Space.xl * 3, 600) + Space.l * 2, width - Space.s)
-    }
+    private var dayColumn: CGFloat { min(full - Self.side - Space.xl * 3, Self.widest) + Space.l * 2 }
+    private static let widest: CGFloat = 600
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -357,7 +355,7 @@ private struct TodayPage: View {
                         .frame(height: 0)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { now in
                             width = now
-                            full = now + (inspecting ? Self.inspector : 0)
+                            if !inspecting || full == 0 { full = now }
                         }
                     page
                 }
@@ -401,8 +399,8 @@ private struct TodayPage: View {
                 content
             }
         }
-        .frame(maxWidth: roomy ? .infinity : 760)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: roomy ? .infinity : 760, alignment: roomy ? .leading : .center)
+        .frame(maxWidth: .infinity, alignment: roomy ? .leading : .center)
     }
 
     /// iPad has the room, so it keeps the date. iPhone says it in the strip and the title. Held upright,
@@ -482,7 +480,10 @@ private struct TodayPage: View {
                     content
                 }
             }
-            .frame(width: max(dayColumn, 0), alignment: .leading)
+            // Beside the panel the day takes the room it is given: a fixed width that did not fit would push
+            // the whole page under the sidebar.
+            .frame(width: inspecting ? nil : max(dayColumn, 0), alignment: .leading)
+            .frame(maxWidth: inspecting ? Self.widest + Space.l * 2 : nil, alignment: .leading)
             if !inspecting, let t {
                 VStack(alignment: .leading, spacing: 0) {
                     TodayCardStack(t: t, now: t.nowDate ?? Date())
@@ -490,7 +491,7 @@ private struct TodayPage: View {
                 }
                 .frame(width: Self.side)
             }
-            Spacer(minLength: 0)
+            if !inspecting { Spacer(minLength: 0) }
         }
         .padding(.leading, Space.s)
     }

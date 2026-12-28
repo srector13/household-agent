@@ -336,6 +336,34 @@ final class ScreenshotTests: XCTestCase {
 
     // MARK: helpers
 
+    /// iPad: a to-do opens in the panel on the right and the day beside it does not move, not even by a
+    /// point; closing the panel brings the cards back.
+    @MainActor
+    func testIPadPanelLeavesTheDayAlone() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad only")
+        let app = XCUIApplication()
+        app.launchEnvironment["TZ"] = "America/Chicago"
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments = ["-SecondBrainReset", "-SecondBrainServer", server, "-SecondBrainScreenshots"]
+        app.launch()
+        dismissAlerts(app)
+        XCTAssertTrue(app.scrollViews["timeline"].waitForExistence(timeout: 30))
+        sleep(3)
+        let tick = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tick-'")).element(boundBy: 0)
+        XCTAssertTrue(tick.waitForExistence(timeout: 15))
+        let id = tick.identifier
+        let before = app.buttons[id].firstMatch.frame.minX
+        app.descendants(matching: .any)["row-" + String(id.dropFirst("tick-".count))].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot("70-ipad-panel-open")
+        XCTAssertEqual(app.buttons[id].firstMatch.frame.minX, before, accuracy: 1, "the day moved when the panel opened")
+        app.buttons["Close"].tap()
+        sleep(2)
+        shot("71-ipad-panel-closed")
+        XCTAssertEqual(app.buttons[id].firstMatch.frame.minX, before, accuracy: 1, "the day moved when the panel closed")
+    }
+
     /// The iPad layouts (CI runs this on an iPad simulator): sidebar, inspector, portrait, split views.
     @MainActor
     func testIPadScreenshots() throws {
