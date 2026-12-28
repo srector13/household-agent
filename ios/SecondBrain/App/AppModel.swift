@@ -74,6 +74,30 @@ final class AppModel {
     var inspectEdit = false
     /// iPad: the learned-things cards in the panel on the right of Today.
     var learnedInline = false
+    /// ⌘F: People and Lists open their search field each time this goes up.
+    private(set) var findTaps = 0
+    /// ⌘D: Today opens Pick a Date each time this goes up.
+    private(set) var pickDateTaps = 0
+
+    func find() {
+        if tab != .people { tab = .lists }
+        findTaps += 1
+    }
+
+    func pickDate() {
+        tab = .home
+        pickDateTaps += 1
+    }
+
+    /// iPad: the page a split view opened by itself. If the window narrows to one column it is let go, so
+    /// you land on the list and not on a page you never picked.
+    @ObservationIgnored var autoPicked: [AppTab: Route] = [:]
+
+    /// iPad: this row's page is the one open beside the column.
+    func isOpen(_ route: Route, in t: AppTab) -> Bool {
+        wide && paths[t]?.first == route
+    }
+
     /// Regular width (iPad full screen or a wide window): sidebars, split views and the inspector.
     var wide = false
 

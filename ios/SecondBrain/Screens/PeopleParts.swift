@@ -384,6 +384,7 @@ extension View {
         listStyle(.insetGrouped)
             .listSectionSpacing(Space.xl)
             .contentMargins(.top, Space.m, for: .scrollContent)
+            .readableRows()
             .environment(\.defaultMinListRowHeight, 1)
     }
 }
@@ -514,6 +515,7 @@ struct PeoplePersonMenu: View {
 
 /// Someone in Everyone Else, under "Pinned" at large text, or in search results.
 struct PeoplePersonRow: View {
+    @Environment(AppModel.self) private var app
     let person: Person
     let open: () -> Void
 
@@ -523,6 +525,7 @@ struct PeoplePersonRow: View {
                  title: person.label,
                  meta: PeopleWords.caption(person),
                  trailing: count > 0 ? BrainRow.Trailing.count("\(count) open") : BrainRow.Trailing.chevron,
+                 selected: app.isOpen(.person(person.key), in: .people),
                  id: "person-row",
                  action: open)
             .brainListRow()
@@ -531,6 +534,7 @@ struct PeoplePersonRow: View {
 
 /// A pinned person: the photo, the number open between you, the whole name under it.
 struct PeopleFace: View {
+    @Environment(AppModel.self) private var app
     let person: Person
     let open: () -> Void
 
@@ -540,6 +544,12 @@ struct PeopleFace: View {
             VStack(spacing: Space.s) {
                 AvatarView(name: person.label, photo: person.photo, size: Size.avatarL,
                            symbol: person.group ? "person.3.fill" : nil)
+                    .overlay {
+                        // iPad: the person whose page is open.
+                        if app.isOpen(.person(person.key), in: .people) {
+                            Circle().strokeBorder(Color.accentColor, lineWidth: 3).padding(-5)
+                        }
+                    }
                     .overlay(alignment: .topTrailing) {
                         if count > 0 {
                             // 4 pt right and 2 pt up from the photo's corner, plus the 2 pt ring.

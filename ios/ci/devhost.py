@@ -90,6 +90,8 @@ def rules():
         ("ring size", [act("save_to_collection", "Ring size 6", collection="about_person")], .9),
         ("taco", [act("save_to_collection", "Taqueria El Sol on Main St", collection="places",
                        url="https://example.com/taqueria", summary="Sarah wants to try it.")], .88),
+        ("klara", [act("save_to_collection", "Klara and the Sun", collection="watch_read")], .9),
+        ("scarf", [act("save_to_collection", "Scarf", collection="gift_ideas", person="Sarah")], .9),
         ("eggs", [act("create_reminder", "Pick up eggs", due_date=day(1))], .94),
         ("milk and bread", [act("create_reminder", "Pick up milk"), act("create_reminder", "Pick up bread")], .92),
         ("dentist", [act("create_event", "Dentist", start=f"{day(2)}T15:30", location="Main St Dental")], .91),
@@ -284,6 +286,8 @@ def seed(db_path: str):
          "birthday": "1988-" + (datetime.now(TZ) + timedelta(days=9)).strftime("%m-%d")}]})
     now = datetime.now(TZ)
     msgs = [
+        (SARAH, None, False, "That green scarf is so pretty"),
+        (SARAH, None, False, "You have to read Klara and the Sun"),
         (SARAH, None, False, "Can you pack a bag for the kids?"),
         (SARAH, None, False, "Soccer practice is at Riverside Park today"),
         (SARAH, None, False, "We need milk and bread"),
@@ -336,7 +340,11 @@ def seed(db_path: str):
             {"id": "rem-4", "title": "Paper towels", "list": "Groceries", "list_color": "#FF9500"},
             {"id": "rem-5", "title": "Coffee beans", "list": "Groceries", "list_color": "#FF9500"},
             {"id": "rem-6", "title": "Bananas", "list": "Groceries", "list_color": "#FF9500"},
-            {"id": "rem-7", "title": "Mow the lawn", "list": "Household", "due": day(2), "list_color": "#0A7AFF"}],
+            {"id": "rem-7", "title": "Mow the lawn", "list": "Household", "due": day(2), "list_color": "#0A7AFF"},
+            {"id": "rem-8", "title": "Chicken thighs", "list": "Groceries", "list_color": "#FF9500"},
+            {"id": "rem-9", "title": "Yogurt", "list": "Groceries", "list_color": "#FF9500"},
+            {"id": "rem-10", "title": "Spinach", "list": "Groceries", "list_color": "#FF9500"},
+            {"id": "rem-11", "title": "Tortillas", "list": "Groceries", "list_color": "#FF9500"}],
         "calendars": CATALOG})
     # weather: which titles are outdoors (what the background job would work out), then home → a forecast
     con = sqlite3.connect(db_path)
@@ -371,6 +379,26 @@ def seed(db_path: str):
     con.close()
     seed_learned_last(c, db_path, now)
     return c
+
+
+def seed_choices(c: httpx.Client):
+    """What you would have done yourself: two pins, a book you loved, a gift you gave, groceries in the cart."""
+    for p in c.get("/api/v1/people").json()["people"]:
+        if p["label"] in ("Sarah", "Family group"):
+            c.put(f"/api/v1/people/{p['key']}/pin", json={"pinned": True}).raise_for_status()
+    for waiting in c.get("/api/v1/review").json()["items"]:   # a gift always asks who it's for first
+        if "green scarf" in waiting["event"]["text"]:
+            c.post("/api/v1/review/approve", json={"event_id": waiting["event"]["id"]}).raise_for_status()
+            run_mac(c)
+    for key, title, status in (("watch_read", "Klara and the Sun", "loved"), ("gift_ideas", "Scarf", "done")):
+        for card in c.get(f"/api/v1/lists/saved/{key}").json()["cards"]:
+            if card["title"] == title:
+                c.post(f"/api/v1/items/{card['item_id']}/saved_status", json={"status": status}).raise_for_status()
+                if key == "gift_ideas":   # ticked on their page: "Given"
+                    c.post(f"/api/items/{card['item_id']}/done", json={"done": True}).raise_for_status()
+    for apple in ("rem-4", "rem-6"):
+        c.post("/api/v1/apple/" + apple + "/done", json={"done": True})
+    run_mac(c)
 
 
 def main():
@@ -409,6 +437,10 @@ push: {{quiet_start: "", quiet_end: ""}}
         server.kill()
         sys.exit("brain did not start")
     c = seed(str(db))
+    try:
+        seed_choices(c)
+    except (httpx.HTTPError, KeyError) as e:
+        print(f"devhost: extra demo data skipped ({e!r})", flush=True)
     print(f"devhost ready on {BASE} (data in {tmp})", flush=True)
     try:
         while server.poll() is None:

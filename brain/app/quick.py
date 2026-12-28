@@ -52,6 +52,12 @@ class Quick:
         opts.append(self._opt("nextweek", "Next week", mon, morning))
         return opts
 
+    def move_options(self, now: datetime | None = None, item: dict | None = None) -> list[dict[str, Any]]:
+        """The Move menu: the same presets, but a Sunday's "Next week" (tomorrow again) is left out."""
+        opts = self.snooze_options(now, item)
+        tomorrow = next(o["due"] for o in opts if o["key"] == "tomorrow")
+        return [o for o in opts if o["key"] != "nextweek" or o["due"] != tomorrow]
+
     def _opt(self, key: str, label: str, day: date, at: time) -> dict[str, Any]:
         today = self.daily.today()
         when = "Today" if day == today else "Tomorrow" if day == today + timedelta(days=1) else day.strftime("%a %b %-d")

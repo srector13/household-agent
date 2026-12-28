@@ -186,6 +186,14 @@ private struct PeopleHome: View {
         .onChange(of: searching) { _, now in
             if !now { query = "" }
         }
+        .onChange(of: app.findTaps) { _, _ in if app.tab == .people { searching = true } }
+        .picksFirst(firstPage, in: .people)
+    }
+
+    /// iPad opens on the first pin, else whoever needs you, else the first row.
+    private var firstPage: Route? {
+        let key = pinned.first?.key ?? list.attention?.first?.key ?? list.people.first?.key
+        return key.map { Route.person($0) }
     }
 
     // MARK: Who goes where

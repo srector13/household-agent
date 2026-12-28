@@ -45,6 +45,22 @@ extension View {
     }
 }
 
+extension View {
+    /// iPad: a list's cards stay at most 640 pt wide and centred, however wide the pane is.
+    func readableRows() -> some View { modifier(ReadableRows()) }
+}
+
+private struct ReadableRows: ViewModifier {
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let spare = (width - Size.column) / 2
+        content
+            .contentMargins(.horizontal, spare > Space.xl ? spare : nil, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
 // MARK: - List card
 
 /// Rows edge to edge on one surface, with a hairline between them where the rows ask for one. Each

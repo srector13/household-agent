@@ -672,11 +672,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         when it has one: pass `apple_id` (looked up in the Mac's snapshot) or `due_time` ("HH:MM")."""
         own = due_time or ((external.reminder(apple_id) or {}).get("due_time") if apple_id else None)
         try:
-            opts = quick.snooze_options(item={"state": {"due_time": own}} if own else None)
+            opts = quick.move_options(item={"state": {"due_time": own}} if own else None)
         except ValueError:
             if due_time:
                 raise HTTPException(400, "due_time must be HH:MM") from None
-            own, opts = None, quick.snooze_options()
+            own, opts = None, quick.move_options()
         return {"now": datetime.now(cfg.tz).isoformat(), "due_time": own, "options": opts}
 
     @r.get("/widget")

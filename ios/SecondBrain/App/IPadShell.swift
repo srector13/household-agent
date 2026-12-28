@@ -34,21 +34,21 @@ struct SidebarShortcuts: View {
             if !groups.isEmpty {
                 header("Saved Lists")
                 ForEach(groups.prefix(5)) { g in
-                    row {
-                        Image(systemName: "bookmark.fill").foregroundStyle(.blue).frame(width: 22)
+                    row(selected: app.tab == .lists && app.isOpen(.list("saved:" + g.key), in: .lists)) {
+                        Image(systemName: ListStyle.symbol(g.key)).symbolVariant(.fill).foregroundStyle(.tint).frame(width: 22)
                         Text(g.label ?? g.key).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Text("\(g.people.flatMap(\.items).count)").foregroundStyle(.secondary).monospacedDigit()
                     } action: {
                         app.tab = .lists
-                        app.navigate(.list("col:" + g.key), in: .lists)
+                        app.navigate(.list("saved:" + g.key), in: .lists)
                     }
                 }
             }
             if !people.isEmpty {
                 header("People")
                 ForEach(people.prefix(6)) { p in
-                    row {
+                    row(selected: app.tab == .people && app.isOpen(.person(p.key), in: .people)) {
                         AvatarView(name: p.label, photo: p.photo, size: 22)
                         Text(p.label).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer()
@@ -64,16 +64,16 @@ struct SidebarShortcuts: View {
 
     private func header(_ t: String) -> some View {
         Text(t).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-            .textCase(.uppercase)
             .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
     }
 
-    private func row<Label: View>(@ViewBuilder _ label: () -> Label, action: @escaping () -> Void) -> some View {
+    private func row<Label: View>(selected: Bool, @ViewBuilder _ label: () -> Label, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             // A long name ("Things to remember") wraps, and its row grows with it.
             HStack(spacing: 10) { label() }
                 .font(.subheadline)
                 .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 34)
+                .background(selected ? Tone.selection : Color.clear, in: .rect(cornerRadius: Radius.inner, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -83,7 +83,10 @@ struct SidebarShortcuts: View {
         guard let api = app.api else { return }
         async let ppl = try? api.people()
         async let cols = try? api.items(tab: "collections")
-        people = (await ppl ?? []).filter { !$0.mentioned && !$0.group }
+        // The people you pinned, in your order; the ones you text most while nobody is pinned.
+        let all = await ppl ?? []
+        let pinned = all.filter { $0.isPinned }.sorted { ($0.pinOrder ?? Int.max) < ($1.pinOrder ?? Int.max) }
+        people = pinned.isEmpty ? all.filter { !$0.mentioned && !$0.group } : pinned
         groups = (await cols)?.groups ?? []
     }
 }
@@ -139,8 +142,16 @@ struct SplitTab<Primary: View, Placeholder: View>: View {
                     .withRoutes()
                     .navigationSplitViewColumnWidth(min: 300, ideal: 350, max: 420)
             } detail: {
-                NavigationStack(path: app.path(tab)) {
-                    placeholder.withRoutes()
+                // The page you picked is the root here, so it has no back button; what it opens stacks on it.
+                NavigationStack(path: deeper) {
+                    Group {
+                        if let first = app.paths[tab]?.first {
+                            RoutePage(route: first).id(first)
+                        } else {
+                            placeholder
+                        }
+                    }
+                    .withRoutes()
                 }
             }
             .navigationSplitViewStyle(.balanced)
@@ -149,6 +160,51 @@ struct SplitTab<Primary: View, Placeholder: View>: View {
                 primary.withRoutes()
             }
         }
+    }
+
+    /// Everything after the page the detail column starts with.
+    private var deeper: Binding<[Route]> {
+        Binding(get: { Array((app.paths[tab] ?? []).dropFirst()) },
+                set: { rest in
+                    if let first = app.paths[tab]?.first {
+                        app.paths[tab] = [first] + rest
+                    } else {
+                        app.paths[tab] = rest
+                    }
+                })
+    }
+}
+
+extension View {
+    /// iPad: a split view never opens on an empty pane. `route` is shown when nothing is picked.
+    func picksFirst(_ route: Route?, in tab: AppTab) -> some View {
+        modifier(PicksFirst(route: route, tab: tab))
+    }
+}
+
+private struct PicksFirst: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let route: Route?
+    let tab: AppTab
+
+    func body(content: Content) -> some View {
+        content.onChange(of: wanted, initial: true) { _, route in
+            guard let route else { return }
+            app.autoPicked[tab] = route
+            app.paths[tab] = [route]
+        }
+    }
+
+    private var wanted: Route? {
+        app.wide && (app.paths[tab] ?? []).isEmpty ? route : nil
+    }
+}
+
+/// Lists on iPad when there is no list at all to open.
+struct ListsPlaceholder: View {
+    var body: some View {
+        StateBlock(symbol: "list.bullet", title: "No Lists Yet")
+            .background(Tone.page.ignoresSafeArea())
     }
 }
 
@@ -187,10 +243,12 @@ struct BrainCommands: Commands {
             Button("Previous Day") { app.shiftDay(-1) }.keyboardShortcut("[")
             Button("Next Day") { app.shiftDay(1) }.keyboardShortcut("]")
             Button("Jump to Today") { app.timelineDay = nil; app.tab = .home }.keyboardShortcut("t")
+            Button("Pick a Date…") { app.pickDate() }.keyboardShortcut("d")
+            Button("Search People or Lists") { app.find() }.keyboardShortcut("f")
             Divider()
             Button("Plan Today") { app.tab = .home; app.planSheet = .plan }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-            Button("Wrap Up") { app.tab = .home; app.planSheet = .wrapup }
+            Button("Wrap Up Today") { app.tab = .home; app.planSheet = .wrapup }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
         }
         CommandMenu("Item") {

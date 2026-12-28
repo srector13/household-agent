@@ -616,7 +616,10 @@ pub fn move_options(now: NaiveDateTime) -> Vec<MoveOption> {
     if ahead(5) > today + chrono::Duration::days(1) {
         v.push(mk("weekend", "This weekend", ahead(5), "08:00"));
     }
-    v.push(mk("nextweek", "Next week", ahead(0), "08:00"));
+    // on a Sunday next week is tomorrow: one row for the day, not two
+    if ahead(0) > today + chrono::Duration::days(1) {
+        v.push(mk("nextweek", "Next week", ahead(0), "08:00"));
+    }
     v
 }
 

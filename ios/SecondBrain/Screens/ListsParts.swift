@@ -135,6 +135,7 @@ struct ListsPage<Rows: View>: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(Space.m)
         .contentMargins(.top, Space.m, for: .scrollContent)
+        .readableRows()
         .environment(\.defaultMinListRowHeight, 1)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

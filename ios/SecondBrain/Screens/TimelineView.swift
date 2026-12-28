@@ -111,11 +111,14 @@ struct TimelineHome: View {
                     if app.learnedInline {
                         LearnedInspector()
                     } else if let e = app.inspect {
-                        EntryInspector(e: e)
+                        TodoPanel(TodoRef(e), onTick: { todo, on in record(todo, on) },
+                                  close: { withAnimation(.snappy) { app.inspect = nil } })
                     }
                 }
-                .inspectorColumnWidth(min: 340, ideal: 390, max: 460)
+                // The side column's place exactly, so the day beside it never moves.
+                .inspectorColumnWidth(TodayPage.inspector)
             }
+            .onChange(of: app.pickDateTaps) { _, _ in pickingDate = true }
             // Leaving the day or the page lets held rows go where the brain has them.
             .onChange(of: key) { _, _ in letGo(animated: false) }
             .onDisappear { letGo(animated: false) }
@@ -140,6 +143,22 @@ struct TimelineHome: View {
                 }
                 .accessibilityLabel("Today")
                 .accessibilityIdentifier("back-to-today")
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        // iPad: the cards make way for the panel, so what waits for review is here meanwhile.
+        if app.wide, app.inspect != nil || app.learnedInline, let waiting = app.info?.reviewCount, waiting > 0 {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    app.openReview()
+                } label: {
+                    HStack(spacing: Space.xs) {
+                        Image(systemName: "tray")
+                        CountBadge(waiting, kind: .orange)
+                    }
+                }
+                .accessibilityLabel("To Review, \(waiting)")
+                .accessibilityIdentifier("today-review")
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
@@ -310,8 +329,21 @@ private struct TodayPage: View {
 
     private static let top = "today-top"
 
-    /// iPad (or any wide window) with the inspector closed: the cards and to-dos get their own column.
-    private var twoColumns: Bool { width >= 760 && app.inspect == nil && !app.learnedInline }
+    /// The side column, and the panel that takes its place: the column and a 24 pt margin on each side.
+    static let side: CGFloat = 340
+    static let inspector: CGFloat = side + Space.xl * 2
+
+    /// The page with the panel's width added back, so opening the panel changes nothing about the day.
+    @State private var full: CGFloat = 0
+    @State private var portrait = false
+
+    private var inspecting: Bool { app.wide && (app.inspect != nil || app.learnedInline) }
+
+    /// iPad (or any wide window): the day in its own column, the cards or the panel beside it.
+    private var roomy: Bool { app.wide && full >= 760 }
+
+    /// The day's column with the rail's own 16 pt margins; the rest is 24 pt margins and gutter.
+    private var dayColumn: CGFloat { min(full - Self.side - Space.xl * 3, 600) + Space.l * 2 }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -322,7 +354,13 @@ private struct TodayPage: View {
             // The title band to the first content: 12 pt, as on People and Lists.
             .contentMargins(.top, Space.m, for: .scrollContent)
             .background(Tone.page)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { now in
+                width = now
+                full = now + (inspecting ? Self.inspector : 0)
+            }
+            .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { tall in
+                if !inspecting { portrait = tall }
+            }
             .swipeRail()
             .accessibilityIdentifier("timeline")
             // The Today icon in the bar, tapped again: back to the top, and back to today.
@@ -347,21 +385,35 @@ private struct TodayPage: View {
                     .padding(.horizontal, Space.l)
                     .padding(.bottom, Space.m)
             }
-            if app.wide { dateLine }
-            strip
-            content
+            if roomy {
+                columns
+            } else {
+                if app.wide { dateLine }
+                strip
+                content
+            }
         }
-        .frame(maxWidth: twoColumns ? .infinity : 760)
+        .frame(maxWidth: roomy ? .infinity : 760)
         .frame(maxWidth: .infinity)
     }
 
-    /// iPad has the room, so it keeps the date. iPhone says it in the strip and the title.
+    /// iPad has the room, so it keeps the date. iPhone says it in the strip and the title. Held upright,
+    /// the tabs take the title's place, so the page says "Today" itself.
     private var dateLine: some View {
-        Text(verbatim: BrainDate.longDay(BrainDate.day(selected) ?? Date()))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 10)
+        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            if portrait {
+                Text(verbatim: TodayWords.title(day: day, now: t?.nowDate ?? Date(), pageWidth: width))
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            Text(verbatim: BrainDate.longDay(BrainDate.day(selected) ?? Date()))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.bottom, Space.m)
     }
 
     private var strip: some View {
@@ -387,11 +439,7 @@ private struct TodayPage: View {
 
     @ViewBuilder private var content: some View {
         if let t {
-            if twoColumns {
-                columns(t)
-            } else {
-                single(t)
-            }
+            single(t)
         } else if failed {
             // The header and the strip stay; the one state block sits under them.
             StateBlock.unreachable(retry: retry)
@@ -412,23 +460,31 @@ private struct TodayPage: View {
         }
     }
 
-    /// iPad at full width, as before: the rail on the left, the cards and the side column on the right.
-    private func columns(_ t: Timeline) -> some View {
-        let now = t.nowDate ?? Date()
-        let loose = t.entries.filter { anytime($0, on: t.date) }
-        let timed = t.entries.filter { !anytime($0, on: t.date) }
-        return HStack(alignment: .top, spacing: 16) {
-            rail(t, entries: timed, now: now)
-                .padding(.top, Space.m)
-                .frame(maxWidth: .infinity)
-            VStack(alignment: .leading, spacing: Space.m) {
-                TodayCardStack(t: t, now: now)
-                SideColumn(anytime: loose, isToday: t.date == t.today)
+    /// iPad at full width: the day on the left, which never moves; on the right the cards and the week's
+    /// weather, or nothing while the panel is open there.
+    private var columns: some View {
+        HStack(alignment: .top, spacing: Space.s) {
+            VStack(alignment: .leading, spacing: 0) {
+                dateLine
+                strip
+                if let t {
+                    rail(t, entries: t.entries, now: t.nowDate ?? Date())
+                        .padding(.top, Space.m)
+                } else {
+                    content
+                }
             }
-            .frame(width: min(360, width * 0.36))
-            .padding(.top, 14)
-            .padding(.trailing, 20)
+            .frame(width: max(dayColumn, 0), alignment: .leading)
+            if !inspecting, let t {
+                VStack(alignment: .leading, spacing: 0) {
+                    TodayCardStack(t: t, now: t.nowDate ?? Date())
+                    SideColumn()
+                }
+                .frame(width: Self.side)
+            }
+            Spacer(minLength: 0)
         }
+        .padding(.leading, Space.s)
     }
 
     private func rail(_ t: Timeline, entries: [TimelineEntry], now: Date) -> some View {
@@ -436,11 +492,6 @@ private struct TodayPage: View {
                   sheet: $sheet, tick: tick, record: record)
             .id(settled)
             .transition(.opacity)
-    }
-
-    /// Untimed things for the day; in two columns they sit in their own "Anytime" card.
-    private func anytime(_ e: TimelineEntry, on date: String) -> Bool {
-        !e.isEvent && !e.late && !e.carried && e.dueTime == nil && e.allDay && e.due == date
     }
 }
 

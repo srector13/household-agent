@@ -77,6 +77,15 @@ private struct ListsHomeBody: View {
             if let home { ListsKnown.remember(home) }
         }
         .task(id: state.fresh && state.offlineSince == nil) { await sendQueued() }
+        .onChange(of: app.findTaps) { _, _ in if app.tab == .lists { searching = true } }
+        .picksFirst(firstPage, in: .lists)
+    }
+
+    /// iPad opens on the first shopping list, else on Today.
+    private var firstPage: Route? {
+        guard let home = state.value else { return nil }
+        if let shop = home.mine.first(where: { $0.shopping && !$0.hidden }) { return .list("mine:" + shop.name) }
+        return .list("smart:today")
     }
 
     /// Something is typed: the results take the home's place.
@@ -191,6 +200,7 @@ private struct ListsHomeContent: View {
                 ForEach(collections) { collection in
                     BrainRow(lead: .tile(symbol: ListStyle.symbol(collection.key), fill: .solid(Color.accentColor)),
                              title: collection.label, trailing: .count("\(collection.count)"),
+                             selected: app.isOpen(.list("saved:" + collection.key), in: .lists),
                              id: "saved-" + collection.key) {
                         app.navigate(.list("saved:" + collection.key), in: .lists)
                     }
@@ -204,7 +214,8 @@ private struct ListsHomeContent: View {
     private var completed: some View {
         ListCard {
             BrainRow(lead: .tile(symbol: "checkmark", fill: .solid(Color(uiColor: .systemGray))),
-                     title: "Completed", trailing: completedTrailing, id: "lists-completed") {
+                     title: "Completed", trailing: completedTrailing,
+                     selected: app.isOpen(.list("done"), in: .lists), id: "lists-completed") {
                 app.navigate(.list("done"), in: .lists)
             }
         }
@@ -227,7 +238,8 @@ private struct ListsHomeListRow: View {
     var body: some View {
         BrainRow(lead: .tile(symbol: list.shopping ? "cart.fill" : "list.bullet",
                              fill: .solid(Color(hex: list.color) ?? Color.blue)),
-                 title: list.displayName, trailing: trailing, id: "mylist-" + list.name) {
+                 title: list.displayName, trailing: trailing,
+                 selected: app.isOpen(.list("mine:" + list.name), in: .lists), id: "mylist-" + list.name) {
             app.navigate(.list("mine:" + list.name), in: .lists)
         }
         .contextMenu {
@@ -343,6 +355,8 @@ private struct ListsTile: View {
             }
             .padding(Space.m)
             .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity, alignment: .topLeading)
+            .background(app.isOpen(.list("smart:" + list.key), in: .lists) ? Tone.selection : Color.clear,
+                        in: .rect(cornerRadius: Radius.card, style: .continuous))
             .background(Tone.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
             .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         }

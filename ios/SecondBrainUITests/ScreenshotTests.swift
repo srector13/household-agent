@@ -49,7 +49,7 @@ final class ScreenshotTests: XCTestCase {
         }
 
         // 2c. Which calendars and lists show on Today.
-        if tap(app.buttons["sources-button"]) {
+        if tap(app.buttons["calendar-button"]), tap(app.buttons["sources-button"]) {
             sleep(2)
             shot("29-sources")
             if !tap(app.buttons["sources-done"]) { app.swipeDown() }
@@ -83,23 +83,35 @@ final class ScreenshotTests: XCTestCase {
             }
         }
 
-        // 3. Focus mode: tap a reminder's title → Focus on This.
-        let ticks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tick-'"))
-        if ticks.firstMatch.waitForExistence(timeout: 5) {
-            let title = String(ticks.firstMatch.identifier.dropFirst(5))
-            if tap(app.staticTexts[title].firstMatch) {
+        // 3. A to-do's sheet: tap its row. Edit, Move and Focus are all in there.
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row-'"))
+        if rows.firstMatch.waitForExistence(timeout: 5) {
+            let id = rows.firstMatch.identifier
+            let row = app.descendants(matching: .any)[id].firstMatch
+            row.tap()
+            sleep(2)
+            shot("31-todo-sheet")
+            if tap(app.buttons["detail-edit"]) {
+                sleep(2)
+                shot("37-edit-item")
+                if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
                 sleep(1)
-                shot("31-reminder-actions")
-                if tap(app.buttons["Edit…"]) {
-                    sleep(2)
-                    shot("37-edit-item")
-                    if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
-                    sleep(1)
-                    _ = tap(app.staticTexts[title].firstMatch)
-                    sleep(1)
-                }
-                if tap(app.buttons["Focus on This"]) {
-                    XCTAssertTrue(app.staticTexts["focus-title"].waitForExistence(timeout: 15))
+            }
+            if tap(app.buttons["sheet-move"]) {
+                sleep(1)
+                shot("31b-move")
+                closeSheet(app)
+            }
+        }
+        // Focus needs one of Second Brain's own.
+        let own = app.descendants(matching: .any)["row-Pack a bag for the kids"].firstMatch
+        if own.waitForExistence(timeout: 3) {
+            own.tap()
+            sleep(2)
+            let focus = app.descendants(matching: .any)["action-Focus on This"].firstMatch
+            if focus.waitForExistence(timeout: 3) {
+                focus.tap()
+                if app.staticTexts["focus-title"].waitForExistence(timeout: 15) {
                     sleep(1)
                     shot("04-focus")
                     if tap(app.buttons["focus-start"]) { sleep(2); shot("05-focus-timer") }
@@ -108,9 +120,9 @@ final class ScreenshotTests: XCTestCase {
                     else if app.buttons["Back to my day"].exists { app.buttons["Back to my day"].tap() }
                     else if app.buttons["Close"].exists { app.buttons["Close"].tap() }
                     sleep(1)
-                } else if app.buttons["Cancel"].exists {
-                    app.buttons["Cancel"].tap()
                 }
+            } else {
+                closeSheet(app)
             }
         }
 
@@ -162,11 +174,36 @@ final class ScreenshotTests: XCTestCase {
                 sleep(1)
             }
             app.swipeUp()
+            sleep(1)
             shot("10-person-scrolled")
             app.swipeUp()
-            app.swipeUp()
+            sleep(1)
             shot("10b-person-timeline")
+            app.swipeUp()
+            sleep(1)
+            shot("10c-person-history")
+            for _ in 0..<4 { app.swipeDown() }
+            if reach(app, app.descendants(matching: .any)["about-edit"].firstMatch) {
+                app.descendants(matching: .any)["about-edit"].firstMatch.tap()
+                sleep(2)
+                shot("54-edit-details")
+                if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+                sleep(1)
+            }
             back(app)
+            sleep(1)
+        }
+        if tap(app.buttons["Gifts"].firstMatch) {
+            sleep(2)
+            shot("55-gifts")
+            closeSheet(app)
+        }
+        if tap(app.buttons["people-search"]) {
+            sleep(1)
+            app.typeText("ni")
+            sleep(1)
+            shot("56-people-search")
+            _ = tap(app.buttons["Cancel"].firstMatch)
             sleep(1)
         }
         // (The Contacts picker for "add person" runs in another process the test can't close, so it isn't shot.)
@@ -178,8 +215,8 @@ final class ScreenshotTests: XCTestCase {
         if tap(app.buttons["tile-upcoming"]) {
             sleep(2)
             shot("12-list-upcoming")
-            let cell = app.staticTexts["Do our taxes"].firstMatch
-            if cell.waitForExistence(timeout: 3) {
+            let cell = app.descendants(matching: .any)["line-Do our taxes"].firstMatch
+            if reach(app, cell) {
                 cell.swipeRight()
                 sleep(1)
                 shot("12b-list-swipe")
@@ -188,16 +225,33 @@ final class ScreenshotTests: XCTestCase {
             back(app)
             sleep(1)
         }
-        if tap(app.buttons["mylist-Groceries"]) {
+        for (id, name) in [("mylist-Household", "12c-household"), ("mylist-Groceries", "13b-groceries"),
+                           ("saved-watch_read", "13-saved"), ("saved-places", "13c-saved-places"),
+                           ("lists-completed", "57-completed")] {
+            let row = app.descendants(matching: .any)[id].firstMatch
+            guard reach(app, row) else { continue }
+            row.tap()
             sleep(2)
-            shot("13b-groceries")
+            shot(name)
+            if id == "saved-places" {
+                let place = app.descendants(matching: .any)["saved-row"].firstMatch
+                if place.exists { place.tap(); sleep(2); shot("13d-saved-sheet"); closeSheet(app) }
+            }
             back(app)
             sleep(1)
         }
-        if tap(app.buttons["saved-places"]) {
-            sleep(3)
-            shot("13-saved-cards")
-            back(app)
+        for _ in 0..<2 { app.swipeDown() }
+        if tap(app.buttons["lists-edit"]) {
+            sleep(2)
+            shot("58-edit-lists")
+            closeSheet(app)
+        }
+        if tap(app.buttons["lists-search"]) {
+            sleep(1)
+            app.typeText("ta")
+            sleep(2)
+            shot("59-lists-search")
+            _ = tap(app.buttons["Cancel"].firstMatch)
             sleep(1)
         }
 
@@ -264,6 +318,12 @@ final class ScreenshotTests: XCTestCase {
         tab(app, "People")
         sleep(2)
         shot("24b-people-dark")
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sarah'")).firstMatch) {
+            sleep(2)
+            shot("24c-person-dark")
+            back(app)
+            sleep(1)
+        }
         tab(app, "Lists")
         sleep(2)
         shot("25-lists-dark")
@@ -294,7 +354,7 @@ final class ScreenshotTests: XCTestCase {
         let ticks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tick-'"))
         if ticks.count > 0 {
             let title = String(ticks.element(boundBy: 0).identifier.dropFirst("tick-".count))
-            let label = app.scrollViews["timeline"].staticTexts[title]
+            let label = app.descendants(matching: .any)["row-" + title].firstMatch
             if label.exists { label.tap(); sleep(2); shot("61-ipad-inspector") }
             if app.buttons["Close"].exists { app.buttons["Close"].tap(); sleep(1) }
         }
@@ -318,7 +378,10 @@ final class ScreenshotTests: XCTestCase {
                 let faces = app.buttons.matching(NSPredicate(format: "label CONTAINS ' open'"))
                 if faces.count > 0 { faces.element(boundBy: 0).tap(); sleep(2); shot("64-ipad-person") }
             }
-            if name == "Lists", tap(app.buttons["mylist-Groceries"]) { sleep(2); shot("66-ipad-list") }
+            if name == "Lists" {
+                let row = app.descendants(matching: .any)["mylist-Household"].firstMatch
+                if row.waitForExistence(timeout: 5) { row.tap(); sleep(2); shot("66-ipad-list") }
+            }
         }
 
         // Hold ⌘: the menu bar's Item and Go menus.
@@ -345,6 +408,23 @@ final class ScreenshotTests: XCTestCase {
         guard e.waitForExistence(timeout: 6) else { return false }
         e.tap()
         return true
+    }
+
+    /// Closes the sheet in front, whichever button it has; a drag down when it has none.
+    @MainActor
+    private func closeSheet(_ app: XCUIApplication) {
+        for name in ["sheet-close", "Close", "Cancel"] where app.buttons[name].firstMatch.exists {
+            app.buttons[name].firstMatch.tap()
+            sleep(1)
+            return
+        }
+        if doneButton(app).exists {
+            doneButton(app).tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        }
+        sleep(1)
     }
 
     /// A sheet's Done, in its navigation bar (a list tile can be called "Done" too).

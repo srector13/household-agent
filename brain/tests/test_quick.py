@@ -39,9 +39,13 @@ def test_move_options_without_an_item(client):
     from test_timeline import snapshot
     q = client.app_state.quick
     o = client.get("/api/v1/move-options", headers=J).json()
-    assert o["options"] == q.snooze_options() and o["due_time"] is None and o["now"]
+    assert o["options"] == q.move_options() and o["due_time"] is None and o["now"]
     keys = [x["key"] for x in o["options"]]
-    assert "tomorrow" in keys and keys[-1] == "nextweek"
+    assert "tomorrow" in keys
+    # on a Sunday next week is tomorrow: one row for the day, not two
+    tz = client.app_state.cfg.tz
+    assert [x["key"] for x in q.move_options(datetime(2026, 11, 22, 9, 0, tzinfo=tz))][-2:] == ["tomorrow", "weekend"]
+    assert [x["key"] for x in q.move_options(datetime(2026, 11, 23, 9, 0, tzinfo=tz))][-1] == "nextweek"
     assert {"key", "label", "sub", "due", "due_time"} <= set(o["options"][0])
     morning = client.app_state.cfg.daily.morning_time
     assert next(x for x in o["options"] if x["key"] == "tomorrow")["due_time"] == morning
@@ -49,14 +53,15 @@ def test_move_options_without_an_item(client):
     # a to-do with a time of its own keeps it tomorrow and next week
     o = client.get("/api/v1/move-options?due_time=06:15", headers=J).json()
     by = {x["key"]: x for x in o["options"]}
-    assert o["due_time"] == "06:15" and by["tomorrow"]["due_time"] == "06:15" and by["nextweek"]["due_time"] == "06:15"
+    assert o["due_time"] == "06:15" and by["tomorrow"]["due_time"] == "06:15" and all(
+        x["due_time"] == "06:15" for k, x in by.items() if k == "nextweek")
     # looked up for you when you name the reminder
     snapshot(client)
     o = client.get("/api/v1/move-options?apple_id=R-reg", headers=J).json()
     assert o["due_time"] == "13:00" and {x["key"]: x for x in o["options"]}["tomorrow"]["due_time"] == "13:00"
     o = client.get("/api/v1/move-options?apple_id=R-late", headers=J).json()     # no time of its own
-    assert o["due_time"] is None and o["options"] == q.snooze_options()
-    assert client.get("/api/v1/move-options?apple_id=nope", headers=J).json()["options"] == q.snooze_options()
+    assert o["due_time"] is None and o["options"] == q.move_options()
+    assert client.get("/api/v1/move-options?apple_id=nope", headers=J).json()["options"] == q.move_options()
     assert client.get("/api/v1/move-options?due_time=soon", headers=J).status_code == 400
 
 

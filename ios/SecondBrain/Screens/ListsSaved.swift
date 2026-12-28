@@ -212,7 +212,7 @@ enum SavedWords {
     /// "(S) Sarah · example.com"; a gift idea says who it is for: "For (S) Sarah".
     static func meta(_ card: SavedCard, gift: Bool, site: Bool = true) -> [MetaPart] {
         var parts: [MetaPart] = []
-        if gift, let name = card.personRef?.label ?? card.person, !name.isEmpty {
+        if gift, let name = card.personRef?.label ?? card.person, !name.isEmpty, name != "Me" {
             parts.append(MetaPart("For", person: name, photo: card.personRef?.photo))
         } else if let name = card.whoRef?.label ?? card.who, !name.isEmpty {
             parts.append(MetaPart.who(name, photo: card.whoRef?.photo))

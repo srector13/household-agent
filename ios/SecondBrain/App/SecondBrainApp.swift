@@ -119,7 +119,10 @@ struct MainTabs: View {
     private func sizeChanged(_ w: Bool) {
         app.wide = w
         if !w && app.tab == .review { app.tab = .home; app.showReview = true }
-        if !w { app.inspect = nil }
+        if !w {
+            app.inspect = nil
+            for (t, route) in app.autoPicked where app.paths[t] == [route] { app.paths[t] = [] }
+        }
     }
 
     /// iPhone (and a narrow iPad window): the four screens with our own bottom bar — the tabs in a compact
@@ -162,7 +165,7 @@ struct MainTabs: View {
             SplitTab(tab: .people) { PeopleView() } placeholder: { PeoplePlaceholder() }
         case .lists:
             SplitTab(tab: .lists) { ListsView() } placeholder: {
-                ContentUnavailableView("Pick a list", systemImage: "square.grid.2x2")
+                ListsPlaceholder()
             }
         case .more:
             NavigationStack(path: app.path(.more)) { SettingsView().withRoutes() }
@@ -184,7 +187,7 @@ struct MainTabs: View {
             }
             Tab("Lists", systemImage: "square.grid.2x2", value: AppTab.lists) {
                 SplitTab(tab: .lists) { ListsView() } placeholder: {
-                    ContentUnavailableView("Pick a list", systemImage: "square.grid.2x2")
+                    ListsPlaceholder()
                 }
             }
             // iPad sidebar only. On iPhone, review lives in Settings (and the card on Today) — a fifth tab
@@ -400,25 +403,31 @@ struct FocusID: Identifiable {
     let id: String
 }
 
+/// The screen a route stands for.
+struct RoutePage: View {
+    let route: Route
+
+    var body: some View {
+        switch route {
+        case .event(let id): EventView(eventId: id)
+        case .person(let key): PersonView(key: key)
+        case .today: PlanHubView()
+        case .weekly: WeeklyView()
+        case .activity(let status): ActivityView(initialStatus: status)
+        case .status: StatusView()
+        case .settings: SettingsView()
+        case .server: ServerView()
+        case .list(let key): ListDetailView(key: key)
+        case .hub(let name): SettingsHubView(hub: name)
+        }
+    }
+}
+
 extension View {
     /// Every tab can push every screen.
     func withRoutes() -> some View {
         navigationDestination(for: Route.self) { route in
-            Group {
-            switch route {
-            case .event(let id): EventView(eventId: id)
-            case .person(let key): PersonView(key: key)
-            case .today: PlanHubView()
-            case .weekly: WeeklyView()
-            case .activity(let status): ActivityView(initialStatus: status)
-            case .status: StatusView()
-            case .settings: SettingsView()
-            case .server: ServerView()
-            case .list(let key): ListDetailView(key: key)
-            case .hub(let name): SettingsHubView(hub: name)
-            }
-            }
-            .underPhoneBar()
+            RoutePage(route: route).underPhoneBar()
         }
         .underPhoneBar()
     }
