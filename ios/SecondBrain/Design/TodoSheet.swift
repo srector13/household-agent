@@ -300,7 +300,7 @@ struct TodoDetails: View {
     private var header: some View {
         HStack(alignment: .top, spacing: Space.m) {
             if !todo.readOnly, !shown.saved {
-                CheckRing(done: isDone, color: shown.ringColor(done: isDone), surface: Tone.page, id: "sheet-ring") {
+                CheckRing(done: isDone, color: shown.ringColor(done: isDone), surface: Tone.ground, id: "sheet-ring") {
                     Task { await tick() }
                 }
                 // Centred on the title's first line.
@@ -308,7 +308,7 @@ struct TodoDetails: View {
             }
             VStack(alignment: .leading, spacing: Space.hair) {
                 FitTitle(shown.title, sparkle: shown.fromMessage)
-                    .font(.title3.weight(.semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 MetaLine(shown.meta())

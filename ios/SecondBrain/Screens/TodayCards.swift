@@ -33,6 +33,9 @@ struct TodayCardStack: View {
     /// Room above the first card and at the sides, only taken when there is a card.
     var top: CGFloat = 0
     var side: CGFloat = 0
+    /// iPhone: the first card whole, the others waiting behind it until a tap fans them out.
+    var stacks = false
+    @State private var fanned = false
 
     private var isToday: Bool { t.date == t.today }
 
@@ -64,9 +67,30 @@ struct TodayCardStack: View {
     var body: some View {
         let cards = self.cards
         if !cards.isEmpty {
-            VStack(alignment: .leading, spacing: Space.m) {
-                ForEach(cards) { card in
-                    view(card)
+            let stacked = stacks && cards.count > 1 && !fanned
+            VStack(alignment: .leading, spacing: Space.s) {
+                if stacked, let first = cards.first {
+                    view(first, focus: true)
+                        .padding(.bottom, CGFloat(cards.count - 1) * Space.s)
+                        .background(alignment: .bottom) { edges(cards.count - 1) }
+                } else {
+                    VStack(alignment: .leading, spacing: Space.m) {
+                        ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                            view(card, focus: stacks && index == 0)
+                        }
+                    }
+                }
+                if stacks && cards.count > 1 {
+                    Button(stacked ? Self.more(Array(cards.dropFirst())) : "Show Less") {
+                        withAnimation(.snappy) { fanned.toggle() }
+                    }
+                    .buttonStyle(.plain)
+                    .font(Typo.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: Size.button)
+                    .contentShape(.rect)
+                    .accessibilityIdentifier("cards-more")
                 }
             }
             .padding(.horizontal, side)
@@ -74,18 +98,49 @@ struct TodayCardStack: View {
         }
     }
 
+    /// The cards behind the first, as edges: each a little narrower and 8 pt lower than the one in front.
+    private func edges(_ count: Int) -> some View {
+        ZStack(alignment: .bottom) {
+            ForEach((1...max(count, 1)).reversed(), id: \.self) { depth in
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .fill(Tone.surface)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Tone.edge, lineWidth: 1)
+                    }
+                    .frame(height: 40)
+                    .padding(.horizontal, CGFloat(depth) * Space.m)
+                    .padding(.bottom, CGFloat(count - depth) * Space.s)
+                    .opacity(1 - 0.25 * Double(depth))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// "2 more for you: the weather, Wrap Up Today".
+    static func more(_ cards: [TodayCard]) -> String {
+        let names: [String] = cards.map { card in
+            switch card {
+            case .review: return "to review"
+            case .weather: return "the weather"
+            case .plan(let kind, _): return kind == .plan ? "Plan Today" : "Wrap Up Today"
+            case .learned: return "what it learned"
+            }
+        }
+        return "\(cards.count) more for you: " + names.joined(separator: ", ")
+    }
+
     @ViewBuilder
-    private func view(_ card: TodayCard) -> some View {
+    private func view(_ card: TodayCard, focus: Bool) -> some View {
         switch card {
         case .review(let banner):
-            ReviewBannerCard(banner: banner) { app.openReview() }
+            ReviewBannerCard(banner: banner, focus: focus) { app.openReview() }
         case .weather(let suggestion, let index, let total):
-            WeatherSuggestionCard(s: suggestion, index: index, total: total)
+            WeatherSuggestionCard(s: suggestion, index: index, total: total, focus: focus)
         case .plan(let kind, let left):
-            PlanCard(kind: kind, count: left)
+            PlanCard(kind: kind, count: left, focus: focus)
                 .transition(.opacity.combined(with: .move(edge: .top)))
         case .learned(let count):
-            TodayLearnedCard(count: count)
+            TodayLearnedCard(count: count, focus: focus)
                 .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
@@ -106,6 +161,7 @@ struct TodayCardStack: View {
 /// ```
 struct ReviewBannerCard: View {
     let banner: ReviewBanner
+    var focus = false
     var open: () -> Void
 
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
@@ -113,18 +169,13 @@ struct ReviewBannerCard: View {
     var body: some View {
         let slot = Size.scaled(Size.lead, by: scale)
         Button(action: open) {
-            HStack(alignment: .center, spacing: Space.s) {
-                HStack(alignment: .center, spacing: Space.m) {
-                    AvatarView(name: banner.entry.event.sender, photo: banner.entry.event.photo, size: slot)
-                    words
-                }
-                if banner.count > 1 { CountBadge(banner.count, kind: .orange) }
-                Chevron()
+            HStack(alignment: .top, spacing: Space.m) {
+                AvatarView(name: banner.entry.event.sender, photo: banner.entry.event.photo, size: slot)
+                words
             }
-            .padding(.horizontal, Space.l)
-            .padding(.vertical, Space.m)
-            .frame(maxWidth: .infinity, minHeight: slot + 2 * Space.m, alignment: .leading)
-            .cardSurface(outline: Tone.orange)
+            .padding(Space.l)
+            .frame(maxWidth: .infinity, minHeight: slot + 2 * Space.l, alignment: .leading)
+            .cardSurface(outline: Tone.orange, focus: focus)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -134,12 +185,19 @@ struct ReviewBannerCard: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: Space.hair) {
+            HStack(alignment: .center, spacing: Space.s) {
+                Text(verbatim: "To review")
+                    .microType()
+                    .foregroundStyle(Tone.ink(Tone.orange))
+                Spacer(minLength: Space.s)
+                if banner.count > 1 { CountBadge(banner.count, kind: .orange) }
+            }
             FitTitle(titleForms, lines: 2)
-                .font(.subheadline.weight(.semibold))
+                .font(Typo.bodyStrong)
                 .foregroundStyle(.primary)
             if !secondForms.isEmpty {
                 FitTitle(secondForms, lines: 2)
-                    .font(.footnote)
+                    .font(Typo.callout)
                     .foregroundStyle(.secondary)
             }
         }
@@ -202,14 +260,17 @@ struct ReviewBannerCard: View {
 struct TodayLearnedCard: View {
     @Environment(AppModel.self) private var app
     let count: Int
+    var focus = false
 
     var body: some View {
         let title: String = "\(count) learned \(count == 1 ? "thing" : "things") to review"
-        BannerCard(lead: .glyph("brain.head.profile"),
-                   title: title,
-                   trailing: .close(label: "Hide for Now", action: { withAnimation { app.dismissLearned() } }),
-                   id: "learned-card",
-                   action: { app.openLearned() })
+        var card = BannerCard(lead: .glyph("brain.head.profile"),
+                              title: title,
+                              trailing: .close(label: "Hide for Now", action: { withAnimation { app.dismissLearned() } }),
+                              id: "learned-card",
+                              action: { app.openLearned() })
+        card.focus = focus
+        return card
     }
 }
 

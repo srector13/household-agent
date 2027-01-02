@@ -362,7 +362,6 @@ struct ListsSavedSheet: View {
                 .padding(.horizontal, Space.l)
                 .padding(.vertical, Space.m)
             }
-            .background(Tone.page)
             .navigationTitle(label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -397,7 +396,7 @@ struct ListsSavedSheet: View {
         if let at = BrainDate.parse(card.at) { meta.append(MetaPart(DayWords.day(at))) }
         return VStack(alignment: .leading, spacing: Space.xs) {
             Text(verbatim: title)
-                .font(.title3.weight(.semibold))
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

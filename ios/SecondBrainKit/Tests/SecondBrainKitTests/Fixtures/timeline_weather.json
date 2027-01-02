@@ -1,34 +1,34 @@
 {
-  "date": "2026-12-29",
-  "today": "2026-12-27",
-  "now": "2026-12-27T17:12:04.934663-06:00",
+  "date": "2027-01-03",
+  "today": "2027-01-01",
+  "now": "2027-01-01T20:19:48.390949-06:00",
   "week": [
     {
-      "date": "2026-12-27",
-      "count": 0
-    },
-    {
-      "date": "2026-12-28",
-      "count": 0
-    },
-    {
-      "date": "2026-12-29",
+      "date": "2027-01-03",
       "count": 4
     },
     {
-      "date": "2026-12-30",
+      "date": "2027-01-04",
       "count": 0
     },
     {
-      "date": "2026-12-31",
+      "date": "2027-01-05",
       "count": 0
     },
     {
-      "date": "2027-01-01",
+      "date": "2027-01-06",
       "count": 0
     },
     {
-      "date": "2027-01-02",
+      "date": "2027-01-07",
+      "count": 0
+    },
+    {
+      "date": "2027-01-08",
+      "count": 0
+    },
+    {
+      "date": "2027-01-09",
       "count": 0
     }
   ],
@@ -39,9 +39,9 @@
       "id": "apple:E-dentist",
       "kind": "event",
       "title": "Dentist",
-      "at": "2026-12-29T09:00:00-06:00",
-      "start": "2026-12-29T09:00:00-06:00",
-      "end": "2026-12-29T10:00:00-06:00",
+      "at": "2027-01-03T09:00:00-06:00",
+      "start": "2027-01-03T09:00:00-06:00",
+      "end": "2027-01-03T10:00:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -69,9 +69,9 @@
       "id": "apple:E-soccer",
       "kind": "event",
       "title": "Soccer practice",
-      "at": "2026-12-29T17:00:00-06:00",
-      "start": "2026-12-29T17:00:00-06:00",
-      "end": "2026-12-29T18:30:00-06:00",
+      "at": "2027-01-03T17:00:00-06:00",
+      "start": "2027-01-03T17:00:00-06:00",
+      "end": "2027-01-03T18:30:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -99,10 +99,10 @@
       "id": "apple:R-mail",
       "kind": "reminder",
       "title": "Mail the card",
-      "at": "2026-12-29T23:59:00-06:00",
+      "at": "2027-01-03T23:59:00-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-29",
+      "due": "2027-01-03",
       "due_time": null,
       "all_day": true,
       "done": false,
@@ -129,10 +129,10 @@
       "id": "apple:R-mow",
       "kind": "reminder",
       "title": "Mow the lawn",
-      "at": "2026-12-29T23:59:00-06:00",
+      "at": "2027-01-03T23:59:00-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-29",
+      "due": "2027-01-03",
       "due_time": null,
       "all_day": true,
       "done": false,
@@ -158,16 +158,17 @@
   ],
   "weather_suggestions": [
     {
-      "id": "wx_9304003d6e31",
+      "id": "wx_3b154420b746",
       "item_id": null,
       "apple_id": "R-mow",
       "title": "Mow the lawn",
-      "due": "2026-12-29",
+      "due": "2027-01-03",
       "due_time": null,
-      "reason": "Rain 80% Tuesday",
-      "suggest_due": "2026-12-28",
+      "reason": "Rain 80% Sunday",
+      "suggest_due": "2027-01-02",
       "suggest_reason": "Tomorrow — dry, 61°"
     }
   ],
+  "weather": null,
   "banner": null
 }

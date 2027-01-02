@@ -7,15 +7,18 @@ struct PeopleView: View {
     @Environment(AppModel.self) private var app
     @State private var picked: PickedContact?
     @State private var searching = false
+    /// True while no 48 pt "People" is on screen: scrolled away, or a state with no hero.
+    @State private var heroGone = true
 
     var body: some View {
         PeopleLoader(saveAs: "people.v2", { api in try await api.peopleHome() }) { state in
-            PeopleStage(state: state, searching: $searching, addSomeone: addSomeone)
+            PeopleStage(state: state, searching: $searching, heroGone: $heroGone, addSomeone: addSomeone)
         }
         .navigationTitle("People")
-        // The same title row as Today: the name and its round buttons share one line.
-        .toolbarTitleDisplayMode(.inlineLarge)
+        // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) { HeroBarTitle(title: "People", shown: heroGone) }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     searching = true
@@ -49,6 +52,7 @@ struct PeopleView: View {
 private struct PeopleStage: View {
     let state: PeopleLoad<PeopleList>
     @Binding var searching: Bool
+    @Binding var heroGone: Bool
     let addSomeone: () -> Void
 
     var body: some View {
@@ -56,13 +60,14 @@ private struct PeopleStage: View {
             if list.people.isEmpty {
                 StateBlock(symbol: "person.2", title: "No One Yet",
                            actions: [CapsuleAction("Add Someone", prominent: true, id: "people-empty-add", run: addSomeone)])
-                    .background(Tone.page.ignoresSafeArea())
+                    .ambientGround(.warm)
             } else {
-                PeopleHome(list: list, offlineSince: state.offlineSince, retry: state.retry, searching: $searching)
+                PeopleHome(list: list, offlineSince: state.offlineSince, retry: state.retry, searching: $searching,
+                           heroGone: $heroGone)
             }
         } else if state.failed {
             StateBlock.unreachable(retry: state.retry)
-                .background(Tone.page.ignoresSafeArea())
+                .ambientGround(.warm)
         } else {
             PeopleLoadingList()
         }
@@ -97,6 +102,7 @@ private struct PeopleLoadingList: View {
             }
         }
         .peopleListStyle()
+        .ambientList(.warm)
         .redacted(reason: .placeholder)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -135,6 +141,7 @@ private struct PeopleHome: View {
     let offlineSince: Date?
     let retry: () -> Void
     @Binding var searching: Bool
+    @Binding var heroGone: Bool
 
     @State private var query = ""
     @State private var width: CGFloat = 0
@@ -174,15 +181,17 @@ private struct PeopleHome: View {
             if searching {
                 searchSections
             } else {
+                heroSection
                 pinnedSection
                 attentionSection
                 everyoneSection
             }
         }
         .peopleListStyle()
-        // The page's own colour: beside a sidebar the system would tint the list like one.
-        .scrollContentBackground(.hidden)
-        .background(Tone.page.ignoresSafeArea())
+        .ambientList(.warm)
+        .heroGone($heroGone)
+        .onChange(of: searching, initial: true) { _, now in heroGone = now }
+        .onDisappear { heroGone = true }
         .accessibilityIdentifier("people-grid")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: list, initial: true) { _, now in PeopleMemo.remember(now) }
@@ -264,23 +273,40 @@ private struct PeopleHome: View {
         }
     }
 
+    /// "2 need you" in small capitals, and the tab's name at 48 pt.
+    private var heroSection: some View {
+        let waiting = list.attention?.count ?? 0
+        return Section {
+            HeroHeader(label: waiting > 0 ? "\(waiting) \(waiting == 1 ? "needs" : "need") you" : nil, title: "People")
+                .padding(.horizontal, Space.l)
+                .peopleBareRow()
+        }
+        .listSectionSpacing(Space.m)
+    }
+
+    /// The first thing you owe somebody is the tab's one bright panel; the rest follow on one card.
     @ViewBuilder private var attentionSection: some View {
         let all = list.attention ?? []
-        if !all.isEmpty {
-            let shown = allAttention || all.count <= 3 ? all : Array(all.prefix(3))
+        if let first = all.first {
+            Section {
+                attentionRow(first, focus: true)
+            }
+            .listSectionSpacing(all.count > 1 ? Space.s : Space.xxl)
+        }
+        if all.count > 1 {
+            let rest = Array(all.dropFirst())
+            let shown = allAttention || rest.count <= 3 ? rest : Array(rest.prefix(3))
             Section {
                 ForEach(shown) { item in
                     attentionRow(item)
                 }
-                if all.count > 3 {
+                if rest.count > 3 {
                     FoldRow(allAttention ? "Show Less" : "Show All \(all.count)", isOpen: allAttention,
                             id: "attention-all") {
                         withAnimation { allAttention.toggle() }
                     }
                     .brainListRow()
                 }
-            } header: {
-                SectionHeader("Needs Attention", count: all.count, spaced: false).peopleHeaderRow()
             }
         }
     }
@@ -340,9 +366,9 @@ private struct PeopleHome: View {
             .contextMenu { PeoplePersonMenu(person: person, actions: actions) }
     }
 
-    private func attentionRow(_ item: PeopleAttention) -> some View {
+    private func attentionRow(_ item: PeopleAttention, focus: Bool = false) -> some View {
         let person = list.people.first { $0.key == item.key }
-        return PeopleAttentionRow(item: item, person: person, showGifts: {
+        return PeopleAttentionRow(item: item, person: person, focus: focus, showGifts: {
             gifts = PeopleGiftsTarget(key: item.key, label: item.label, photo: item.photo ?? person?.photo)
         })
     }
@@ -426,10 +452,10 @@ private struct PersonStage: View {
             StateBlock(symbol: "person.2", title: "No Longer Here",
                        actions: [CapsuleAction("Back to People", prominent: true, id: "person-gone-back",
                                                run: { PeopleRoutes.close(key, app: app) })])
-                .background(Tone.page.ignoresSafeArea())
+                .ambientGround(.warm)
         } else if state.failed {
             StateBlock.unreachable(retry: state.retry)
-                .background(Tone.page.ignoresSafeArea())
+                .ambientGround(.warm)
         } else {
             PersonLoadingList(person: PeopleMemo.people[key])
         }
@@ -453,7 +479,7 @@ struct RemovePersonSheet: View {
                 HStack(spacing: 12) {
                     AvatarView(name: p.label, photo: p.photo, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Remove \(p.label)?").font(.title3.bold())
+                        Text("Remove \(p.label)?").font(.title2.bold())
                         Text(subtitle(p, open: open)).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }

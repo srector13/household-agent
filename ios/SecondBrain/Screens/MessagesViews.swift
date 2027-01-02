@@ -62,7 +62,7 @@ private struct RetryFailedRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.clockwise.circle.fill")
-                .font(.title3).foregroundStyle(.orange)
+                .font(.title2).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
                 Text(count == 1 ? "1 message couldn't be read" : "\(count) messages couldn't be read")
                     .font(.subheadline.weight(.semibold))
@@ -133,7 +133,7 @@ private struct EventDetailList: View {
                     Label(m.statusLabel, systemImage: Symbols.status(m.status).0)
                         .labelStyle(.iconOnly)
                         .foregroundStyle(Symbols.status(m.status).1)
-                        .font(.title3)
+                        .font(.title2)
                         .accessibilityLabel(m.statusLabel)
                 }
                 if let s = m.subject { Text(s).font(.headline) }

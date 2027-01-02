@@ -693,6 +693,11 @@ final class DecodingTests: XCTestCase {
         let t = try BrainAPI.decoder.decode(Timeline.self, from: Data(json.utf8))
         XCTAssertEqual(t.today, "2026-11-28")
         XCTAssertNil(t.banner)
+        XCTAssertNil(t.weather)   // brain < 0.33, or another day
+        let warm = ##"{"date":"2026-11-28","weather":{"temp":61,"high":63,"low":48,"rain_pct":5,"code":1,"summary":"Mostly clear"}}"##
+        let w = try BrainAPI.decoder.decode(Timeline.self, from: Data(warm.utf8)).weather
+        XCTAssertEqual(w?.temp, 61)
+        XCTAssertEqual(w?.summary, "Mostly clear")
         XCTAssertEqual(t.entries.first?.kind, "reminder")
         XCTAssertFalse(t.entries.first?.done ?? true)
     }

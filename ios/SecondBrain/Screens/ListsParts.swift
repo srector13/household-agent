@@ -112,21 +112,31 @@ struct ListsLoader<T: Codable, Content: View>: View {
 /// that row has scrolled away the bar shows the name inline, whole or not at all.
 struct ListsPage<Rows: View>: View {
     private let title: String
+    private let label: String?
+    private let symbol: String?
+    private let color: Color?
     private let rows: Rows
 
     @State private var scrolledPast = false
-    @State private var titleHeight: CGFloat = 41
+    @State private var titleHeight: CGFloat = 57
 
-    /// - Parameter rows: the `Section`s under the name.
-    init(_ title: String, @ViewBuilder rows: () -> Rows) {
+    /// - Parameters:
+    ///   - label: the line in small capitals above the name ("5 to get · 2 in cart").
+    ///   - symbol: the list's glyph, on a tile in its colour above the name.
+    ///   - color: the list's colour: its tile and the light behind the page.
+    ///   - rows: the `Section`s under the name.
+    init(_ title: String, label: String? = nil, symbol: String? = nil, color: Color? = nil, @ViewBuilder rows: () -> Rows) {
         self.title = title
+        self.label = label
+        self.symbol = symbol
+        self.color = color
         self.rows = rows()
     }
 
     var body: some View {
         List {
             Section {
-                ListsPageTitle(title)
+                ListsPageTitle(title, label: label, symbol: symbol, color: color)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
                     .listsBareRow()
             }
@@ -134,7 +144,8 @@ struct ListsPage<Rows: View>: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(Space.m)
-        .contentMargins(.top, Space.m, for: .scrollContent)
+        .contentMargins(.top, Space.s, for: .scrollContent)
+        .ambientList(color.map { AmbientKind.tint($0) } ?? AmbientKind.day)
         .readableRows()
         .environment(\.defaultMinListRowHeight, 1)
         .navigationTitle(title)
@@ -155,19 +166,34 @@ struct ListsPage<Rows: View>: View {
 /// The page's name as its first row: it wraps, where a navigation large title would be cut.
 struct ListsPageTitle: View {
     private let title: String
+    private let label: String?
+    private let symbol: String?
+    private let color: Color?
 
-    init(_ title: String) {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    init(_ title: String, label: String? = nil, symbol: String? = nil, color: Color? = nil) {
         self.title = title
+        self.label = label
+        self.symbol = symbol
+        self.color = color
     }
 
     var body: some View {
-        Text(verbatim: title)
-            .font(.largeTitle.bold())
-            .foregroundStyle(.primary)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: Space.s) {
+            if let symbol {
+                let side = Size.scaled(Size.control, by: scale)
+                Image(systemName: symbol)
+                    .font(.system(size: side * 0.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: side, height: side)
+                    .background(color ?? Color.accentColor, in: .rect(cornerRadius: Radius.chip + Space.xs, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            HeroHeader(label: label, title: title)
+        }
+        .padding(.bottom, Space.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

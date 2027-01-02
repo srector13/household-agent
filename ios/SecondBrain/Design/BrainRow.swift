@@ -33,6 +33,8 @@ struct BrainRow: View {
         case heart(on: Bool, toggle: () -> Void)
     }
 
+    private let leadSlot: CGFloat
+    private let leadGap: CGFloat
     private let lead: Lead
     private let title: String
     private let short: String?
@@ -62,11 +64,15 @@ struct BrainRow: View {
     ///   - titleLines: 3, or 2 beside a button, when nil.
     ///   - surface: what the row sits on, for the inside of the ring: `Tone.page` on Today's rail.
     ///   - inset: from the container's edge to the lead slot.
+    ///   - leadSlot: the slot's width, 40 pt everywhere but on Today's rail (32).
+    ///   - leadGap: from the slot to the words, 16 pt everywhere but on Today's rail (8).
     ///   - id: the accessibility identifier of the row (its text; the ring has its own).
     init(lead: Lead = .none, title: String, short: String? = nil, meta: [MetaPart] = [], trailing: Trailing = .none,
          sparkle: Bool = false, strong: Bool = false, struck: Bool = false, selected: Bool = false,
-         titleLines: Int? = nil, surface: Color = Tone.surface, inset: CGFloat = Space.l, id: String? = nil,
-         action: (() -> Void)? = nil) {
+         titleLines: Int? = nil, surface: Color = Tone.surface, inset: CGFloat = Space.l, leadSlot: CGFloat = Size.lead,
+         leadGap: CGFloat = Space.m, id: String? = nil, action: (() -> Void)? = nil) {
+        self.leadSlot = leadSlot
+        self.leadGap = leadGap
         self.lead = lead
         self.title = title
         self.short = short
@@ -86,7 +92,7 @@ struct BrainRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: Space.s) {
-                HStack(alignment: leadCentred ? .center : .top, spacing: Space.m) {
+                HStack(alignment: leadCentred ? .center : .top, spacing: leadGap) {
                     if hasLead {
                         leadView
                             .frame(width: slot)
@@ -115,7 +121,7 @@ struct BrainRow: View {
 
     // MARK: Geometry
 
-    private var slot: CGFloat { Size.scaled(Size.lead, by: scale) }
+    private var slot: CGFloat { Size.scaled(leadSlot, by: scale) }
 
     private var hasLead: Bool {
         if case .none = lead { return false }
@@ -123,7 +129,7 @@ struct BrainRow: View {
     }
 
     /// Where titles and meta lines start, from the container's edge.
-    private var textEdge: CGFloat { hasLead ? inset + slot + Space.m : inset }
+    private var textEdge: CGFloat { hasLead ? inset + slot + leadGap : inset }
 
     private var leadHeight: CGFloat {
         switch lead {
@@ -154,8 +160,8 @@ struct BrainRow: View {
         min(height / 2 - (rowPadding + titleLine / 2), 0)
     }
 
-    /// With a 22 pt title and a 20 pt meta line this makes the two-line row 56 pt.
-    private var rowPadding: CGFloat { 6 }
+    /// With a 22 pt title and a 20 pt meta line this makes the two-line row 64 pt.
+    private var rowPadding: CGFloat { 10 }
 
     private var restacks: Bool { typeSize.isAccessibilitySize }
 

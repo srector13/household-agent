@@ -333,10 +333,10 @@ enum TodayWords {
     /// How tall an event's card is at least: 60 pt up to an hour, 8 pt more for each further half
     /// hour, 100 pt at most. Its text can always make it taller.
     static func eventHeight(_ entry: TimelineEntry) -> CGFloat {
-        guard let start = entry.startDate, let end = entry.endDate, end > start else { return 60 }
+        guard let start = entry.startDate, let end = entry.endDate, end > start else { return 64 }
         let minutes = end.timeIntervalSince(start) / 60
         let extraHalfHours = max(0, ((minutes - 60) / 30).rounded(.up))
-        return min(60 + 8 * CGFloat(extraHalfHours), 100)
+        return min(64 + 8 * CGFloat(extraHalfHours), 104)
     }
 
     /// The glyph for an event's weather heads-up, a sentence from the brain ("70% rain at 11 PM").
@@ -353,14 +353,14 @@ enum TodayWords {
         guard let day, let date = BrainDate.day(day) else { return "Today" }
         let titles = BrainDate.dayTitles(date, now: now)
         guard pageWidth > 0 else { return titles.first ?? "Today" }
-        // Page margin, title, 8 pt, three 44 pt circles 12 pt apart, page margin.
-        let room = pageWidth - Space.l - Space.s - (3 * Size.hit + 2 * Space.m) - Space.l
+        // The title has the line to itself, between the page margins.
+        let room = pageWidth - 2 * Space.l
         for title in titles where titleWidth(title) <= room { return title }
         return titles.last ?? "Today"
     }
 
     private static func titleWidth(_ text: String) -> CGFloat {
-        let font = UIFont.systemFont(ofSize: 34, weight: .bold)
+        let font = UIFont.systemFont(ofSize: 48, weight: .bold)
         let size = (text as NSString).size(withAttributes: [NSAttributedString.Key.font: font])
         return size.width.rounded(.up)
     }

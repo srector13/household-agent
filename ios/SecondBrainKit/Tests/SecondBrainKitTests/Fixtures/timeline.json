@@ -1,15 +1,15 @@
 {
-  "date": "2026-12-27",
-  "today": "2026-12-27",
-  "now": "2026-12-27T17:12:11.075978-06:00",
+  "date": "2027-01-01",
+  "today": "2027-01-01",
+  "now": "2027-01-01T20:19:49.361017-06:00",
   "week": [
     {
       "date": "2026-12-27",
-      "count": 2
+      "count": 0
     },
     {
       "date": "2026-12-28",
-      "count": 5
+      "count": 0
     },
     {
       "date": "2026-12-29",
@@ -17,19 +17,19 @@
     },
     {
       "date": "2026-12-30",
-      "count": 0
+      "count": 1
     },
     {
       "date": "2026-12-31",
-      "count": 0
+      "count": 2
     },
     {
       "date": "2027-01-01",
-      "count": 0
+      "count": 2
     },
     {
       "date": "2027-01-02",
-      "count": 0
+      "count": 5
     }
   ],
   "added_today": 3,
@@ -39,9 +39,9 @@
       "id": "apple:E-early",
       "kind": "event",
       "title": "Early swim",
-      "at": "2026-12-27T00:00:00-06:00",
-      "start": "2026-12-27T00:00:00-06:00",
-      "end": "2026-12-27T00:01:00-06:00",
+      "at": "2027-01-01T00:00:00-06:00",
+      "start": "2027-01-01T00:00:00-06:00",
+      "end": "2027-01-01T00:01:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -69,10 +69,10 @@
       "id": "apple:R-late",
       "kind": "reminder",
       "title": "Return library books",
-      "at": "2026-12-27T17:12:11.075978-06:00",
+      "at": "2027-01-01T20:19:49.361017-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-25",
+      "due": "2026-12-30",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -96,13 +96,13 @@
       "also_on": null
     },
     {
-      "id": "item:itm_001a2b9c69d16672f845e",
+      "id": "item:itm_001a2d43232be0b75aa7c",
       "kind": "reminder",
       "title": "Return the package",
-      "at": "2026-12-27T17:12:11.075978-06:00",
+      "at": "2027-01-01T20:19:49.361017-06:00",
       "start": null,
       "end": null,
-      "due": "2026-12-26",
+      "due": "2026-12-31",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -110,7 +110,7 @@
       "carried": true,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2b9c69d16672f845e",
+      "item_id": "itm_001a2d43232be0b75aa7c",
       "apple_id": "A1",
       "color": "#0A7AFF",
       "calendar": "Household",
@@ -122,7 +122,7 @@
         "photo": "/avatars/3ef3ee7232dc6a96.jpg?v=abc"
       },
       "origin_event_id": "imessage:1",
-      "source_at": "2026-12-27T17:12:11.024178-06:00",
+      "source_at": "2027-01-01T20:19:49.305877-06:00",
       "short_title": null,
       "tiny_title": "Return pkg",
       "weather": null,
@@ -133,9 +133,9 @@
       "id": "apple:E-late",
       "kind": "event",
       "title": "Call with Dad",
-      "at": "2026-12-27T23:58:00-06:00",
-      "start": "2026-12-27T23:58:00-06:00",
-      "end": "2026-12-27T23:59:00-06:00",
+      "at": "2027-01-01T23:58:00-06:00",
+      "start": "2027-01-01T23:58:00-06:00",
+      "end": "2027-01-01T23:59:00-06:00",
       "due": null,
       "due_time": null,
       "all_day": false,
@@ -161,6 +161,7 @@
     }
   ],
   "weather_suggestions": [],
+  "weather": null,
   "banner": {
     "count": 1,
     "entry": {
@@ -172,7 +173,7 @@
         "from_me": false,
         "text": "maybe get the plumber to look at the sink",
         "subject": null,
-        "received_at": "2026-12-27T17:12:11.068422-06:00",
+        "received_at": "2027-01-01T20:19:49.352098-06:00",
         "status": "needs_review",
         "status_label": "Needs review",
         "reason": "confidence 0.50 < 0.75",
@@ -187,10 +188,10 @@
       },
       "proposals": [
         {
-          "command_id": "cmd_001a2b9c69d41276d5cba15fd",
+          "command_id": "cmd_001a2d43232eeabba3bfbc143",
           "op": "create_reminder",
           "title": "Call the plumber about the sink",
-          "due": "2026-12-28",
+          "due": "2027-01-02",
           "due_time": null,
           "start": null,
           "all_day": false,

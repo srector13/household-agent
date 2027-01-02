@@ -15,7 +15,7 @@ struct SectionHeader: View {
 
     /// - Parameters:
     ///   - titleColor: `Tone.red` for "Overdue", the only coloured header; the count stays grey.
-    ///   - spaced: 24 pt above and 8 pt below. Pass false in a system `List`, which spaces its own headers.
+    ///   - spaced: 32 pt above and 8 pt below. Pass false in a system `List`, which spaces its own headers.
     ///   - actionID: the accessibility identifier of the text button.
     init(_ title: String, count: Int? = nil, titleColor: Color = .primary, actionTitle: String? = nil,
          spaced: Bool = true, actionID: String? = nil, action: (() -> Void)? = nil) {
@@ -35,7 +35,7 @@ struct SectionHeader: View {
         }
         .textCase(nil)
         .padding(.horizontal, Space.l)
-        .padding(.top, spaced ? Space.xl : 0)
+        .padding(.top, spaced ? Space.xxl : 0)
         .padding(.bottom, spaced ? Space.s : 0)
     }
 
@@ -65,7 +65,7 @@ struct SectionHeader: View {
 
     private var name: some View {
         Text(verbatim: title)
-            .font(.title3.weight(.semibold))
+            .font(.title2.weight(.semibold))
             .foregroundStyle(titleColor)
             .multilineTextAlignment(.leading)
     }

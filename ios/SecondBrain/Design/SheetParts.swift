@@ -16,7 +16,7 @@ struct GlassClose: View {
             Image(systemName: "xmark")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.primary)
-                .frame(width: Size.hit, height: Size.hit)
+                .frame(width: Size.control, height: Size.control)
                 .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(.plain)
@@ -143,15 +143,30 @@ extension View {
                 .padding(.top, Space.m)
                 .padding(.bottom, Space.s)
                 .frame(maxWidth: .infinity)
-                .background(Tone.page)
+                .background(.thinMaterial)
         }
     }
 
-    /// What every one of our sheets has: the grabber and an opaque ground in the page colour, so no
-    /// colour from the screen behind runs under the words.
+    /// What every one of our sheets has: the grabber and sheet glass, the thickest layer, so the screen
+    /// behind is a soft colour under it and never words. Solid with Reduce Transparency.
     func sheetGround() -> some View {
-        presentationDragIndicator(.visible)
-            .presentationBackground(Tone.page)
+        scrollContentBackground(.hidden)
+            .presentationDragIndicator(.visible)
+            .presentationBackground { SheetGlass() }
+    }
+}
+
+/// Sheet glass: thick material with a wash of the page colour over it.
+private struct SheetGlass: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if reduceTransparency || contrast == .increased {
+            Tone.page
+        } else {
+            Rectangle().fill(.thickMaterial).overlay(Tone.page.opacity(0.55))
+        }
     }
 }
 

@@ -53,7 +53,7 @@ struct PlanTodaySheet: View {
                                 Text(c.entry.title).font(.subheadline).lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text(c.suggestLabel.components(separatedBy: " · ").first ?? "")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
                         } decide: { c, today in
                             today ? await schedule(c, at: c.suggestDate) : leave(c)
@@ -321,7 +321,7 @@ struct WrapUpSheet: View {
                             HStack {
                                 Text(e.title).font(.subheadline).lineLimit(1)
                                 Spacer()
-                                if e.late { Text("late").font(.caption).foregroundStyle(.red) }
+                                if e.late { Text("late").font(.footnote).foregroundStyle(.red) }
                             }
                         } decide: { e, done in
                             let ok = await act(e, done ? .done : .tomorrow)
@@ -426,18 +426,21 @@ struct PlanCard: View {
     @Environment(AppModel.self) private var app
     let kind: PlanKind
     let count: Int
+    var focus = false
 
     var body: some View {
         let planning = kind == .plan
         let symbol: String = planning ? "sun.max.fill" : "moon.stars.fill"
         let title: String = planning ? "Plan Today" : "Wrap Up Today"
         let left: String? = planning ? nil : "\(count) \(count == 1 ? "thing" : "things") left"
-        BannerCard(lead: .glyph(symbol),
-                   title: title,
-                   detail: left,
-                   trailing: .close(label: "Not Now", action: { withAnimation { app.markPlanned(kind) } }),
-                   id: "plan-card",
-                   action: { app.planSheet = kind })
+        var card = BannerCard(lead: .glyph(symbol),
+                              title: title,
+                              detail: left,
+                              trailing: .close(label: "Not Now", action: { withAnimation { app.markPlanned(kind) } }),
+                              id: "plan-card",
+                              action: { app.planSheet = kind })
+        card.focus = focus
+        return card
     }
 }
 

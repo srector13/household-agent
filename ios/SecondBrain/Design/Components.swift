@@ -397,7 +397,7 @@ struct Pill: View {
     var color: Color = .secondary
     var body: some View {
         Text(text)
-            .font(.caption.weight(.semibold))
+            .font(.footnote.weight(.semibold))
             .padding(.horizontal, 8).padding(.vertical, 3)
             .foregroundStyle(color)
             .background(color.opacity(0.14), in: .capsule)

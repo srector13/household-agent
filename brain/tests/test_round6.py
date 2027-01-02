@@ -260,6 +260,9 @@ def test_weather_suggestion_and_heads_up(client, llm):
     assert g(client, f"/api/v1/timeline?day={day(1)}")["weather_suggestions"] == []
     ww = g(client, "/api/v1/widget")["weather"]     # the widget header's "☀︎ 31°"
     assert ww and ww["temp"] is not None and ww["high"] is not None and "rain_pct" in ww
+    # Today's title line has the same (0.33+); another day has none
+    assert g(client, "/api/v1/timeline")["weather"] == ww
+    assert g(client, f"/api/v1/timeline?day={day(1)}")["weather"] is None
     save("weather", w)
     save("timeline_weather", t)
     # accept moves your reminder (through the Mac)

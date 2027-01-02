@@ -29,16 +29,16 @@ struct WeatherDayCell: View {
     var body: some View {
         let wet = d.rainPct >= 50
         VStack(spacing: 4) {
-            Text(weekday).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(weekday).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
             let symbol = WeatherSymbol.name(d.code, rain: d.rainPct)
             let palette = WeatherSymbol.palette(symbol)
             Image(systemName: symbol)
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(palette.0, palette.1)
-                .font(.title3)
+                .font(.title2)
             Text(d.high.map { "\($0)°" } ?? "–").font(.subheadline.weight(.semibold))
             Text(wet ? "\(d.rainPct)%" : (d.low.map { "\($0)°" } ?? ""))
-                .font(.caption).foregroundStyle(wet ? .primary : .secondary)
+                .font(.footnote).foregroundStyle(wet ? .primary : .secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)

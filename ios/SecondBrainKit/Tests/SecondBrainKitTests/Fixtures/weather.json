@@ -5,48 +5,8 @@
     "lon": -95.68,
     "label": "Home"
   },
-  "updated_at": "2026-12-27T23:12:04.926681+00:00",
+  "updated_at": "2027-01-02T02:19:48.381517+00:00",
   "days": [
-    {
-      "date": "2026-12-27",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
-    {
-      "date": "2026-12-28",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
-    {
-      "date": "2026-12-29",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 80,
-      "code": 63,
-      "summary": "Rain"
-    },
-    {
-      "date": "2026-12-30",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
-    {
-      "date": "2026-12-31",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
     {
       "date": "2027-01-01",
       "high": 61,
@@ -62,18 +22,58 @@
       "rain_pct": 5,
       "code": 1,
       "summary": "Mostly clear"
+    },
+    {
+      "date": "2027-01-03",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 80,
+      "code": 63,
+      "summary": "Rain"
+    },
+    {
+      "date": "2027-01-04",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
+    },
+    {
+      "date": "2027-01-05",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
+    },
+    {
+      "date": "2027-01-06",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
+    },
+    {
+      "date": "2027-01-07",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
     }
   ],
   "suggestions": [
     {
-      "id": "wx_9304003d6e31",
+      "id": "wx_3b154420b746",
       "item_id": null,
       "apple_id": "R-mow",
       "title": "Mow the lawn",
-      "due": "2026-12-29",
+      "due": "2027-01-03",
       "due_time": null,
-      "reason": "Rain 80% Tuesday",
-      "suggest_due": "2026-12-28",
+      "reason": "Rain 80% Sunday",
+      "suggest_due": "2027-01-02",
       "suggest_reason": "Tomorrow — dry, 61°"
     }
   ]

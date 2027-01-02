@@ -1457,15 +1457,18 @@ public struct Timeline: Codable, Hashable, Sendable {
     public var entries: [TimelineEntry]
     /// Outdoor reminders on rainy / freezing / very hot days, with a better day (today: the next 7 days').
     public var weatherSuggestions: [WeatherSuggestion]
+    /// Today's weather right now, for the line under the title and the light behind it (brain ≥ 0.33;
+    /// nil on another day, or with no forecast).
+    public var weather: WidgetWeather?
 
     enum CodingKeys: String, CodingKey {
         case date, today, now, week, addedToday = "added_today", banner, allDay = "all_day", entries
-        case weatherSuggestions = "weather_suggestions"
+        case weatherSuggestions = "weather_suggestions", weather
     }
 
     public init(date: String, today: String, now: String, week: [WeekDay] = [], addedToday: Int = 0,
                 banner: ReviewBanner? = nil, allDay: [TimelineEntry] = [], entries: [TimelineEntry] = [],
-                weatherSuggestions: [WeatherSuggestion] = []) {
+                weatherSuggestions: [WeatherSuggestion] = [], weather: WidgetWeather? = nil) {
         self.date = date
         self.today = today
         self.now = now
@@ -1475,10 +1478,12 @@ public struct Timeline: Codable, Hashable, Sendable {
         self.allDay = allDay
         self.entries = entries
         self.weatherSuggestions = weatherSuggestions
+        self.weather = weather
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        weather = try? c.decodeIfPresent(WidgetWeather.self, forKey: .weather)
         date = try c.decode(String.self, forKey: .date)
         today = try c.lenient(.today, date)
         now = try c.lenient(.now, "")

@@ -26,22 +26,28 @@ extension View {
         containerValue(\.cardRule, CardRule(inset: inset, isLabel: isLabel))
     }
 
-    /// The surface of every card: opaque, radius 24, no shadow, no glass. `outline` is for the one card
-    /// that asks for a decision (review, orange).
-    func cardSurface(outline: Color? = nil) -> some View {
-        background(Tone.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
+    /// The surface of every card: content glass, radius 24, a lit edge. `outline` is for the one card
+    /// that asks for a decision (review, orange). `focus` is the one bright, lifted panel of a screen.
+    func cardSurface(outline: Color? = nil, focus: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+        return background(focus ? Tone.focus : Tone.surface, in: shape)
             .overlay {
                 if let outline {
-                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                        .strokeBorder(outline.opacity(0.8), lineWidth: 1.5)
+                    shape.strokeBorder(outline.opacity(0.8), lineWidth: 1.5)
+                } else {
+                    shape.strokeBorder(Tone.edge, lineWidth: 1)
                 }
             }
+            .shadow(color: Color.black.opacity(focus ? 0.10 : 0), radius: focus ? 20 : 0, y: focus ? 8 : 0)
     }
+
+    /// The one bright panel of a screen: what is next, who needs you, what is due.
+    func focusSurface(outline: Color? = nil) -> some View { cardSurface(outline: outline, focus: true) }
 
     /// A shared row as a row of a system `List` (which the swipe actions need): the row keeps its own
     /// insets, and the list's separator follows the row's text edge.
-    func brainListRow() -> some View {
-        listRowInsets(EdgeInsets()).listRowBackground(Tone.surface)
+    func brainListRow(focus: Bool = false) -> some View {
+        listRowInsets(EdgeInsets()).listRowBackground(focus ? Tone.focus : Tone.surface)
     }
 }
 
@@ -88,6 +94,9 @@ struct ListCard<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Tone.surface)
         .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Tone.edge, lineWidth: 1)
+        }
     }
 }
 
@@ -120,6 +129,8 @@ struct BannerCard: View {
     private let actions: [CapsuleAction]
     private let id: String?
     private let action: (() -> Void)?
+    /// The top card of Today's stack is the screen's bright panel.
+    var focus = false
 
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
@@ -157,7 +168,7 @@ struct BannerCard: View {
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(outline: outline)
+        .cardSurface(outline: outline, focus: focus)
     }
 
     @ViewBuilder private var head: some View {
@@ -178,12 +189,12 @@ struct BannerCard: View {
                 leadView
                 VStack(alignment: .leading, spacing: Space.hair) {
                     title
-                        .font(.subheadline.weight(.semibold))
+                        .font(Typo.bodyStrong)
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail, !detail.isEmpty {
                         Text(verbatim: detail)
-                            .font(.footnote)
+                            .font(Typo.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -216,7 +227,7 @@ struct BannerCard: View {
             Image(systemName: symbol)
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(primary, secondary ?? primary)
-                .font(.title3)
+                .font(.title2)
                 .frame(width: slot)
                 .accessibilityHidden(true)
         case .photo(let name, let photo):

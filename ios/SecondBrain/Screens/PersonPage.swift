@@ -143,6 +143,10 @@ struct PersonDetailList: View {
     @State private var sheet: BrainSheet?
     @State private var ticks = PersonTicks()
     @State private var headerGone = false
+    @State private var backdrop: UIImage?
+    @State private var light: Color?
+    @State private var scroll = ScrollTrack()
+    @State private var heroBottom: CGFloat = 0
     @State private var asking = false
     @State private var showingGifts = false
     @State private var editing: PersonEditField?
@@ -167,18 +171,46 @@ struct PersonDetailList: View {
                 }
                 .listSectionSpacing(Space.m)
             }
-            PersonHeaderSection(d: d, ask: { asking = true })
+            PersonHeaderSection(d: d, ask: { asking = true }, onPhoto: backdrop != nil)
+                // Where the hero ends on screen while the page is at rest: the photo behind it ends there too.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bottom in
+                    if abs(scroll.y) < 1 { heroBottom = bottom }
+                }
             openSections
             moreSections
         }
         .peopleListStyle()
         .accessibilityIdentifier("person-page")
-        // Once the 64 pt header has gone under the bar, the bar carries the photo and the name.
+        // Once the hero has gone under the bar, the bar carries the photo and the name.
         .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top > 76
+            geometry.contentOffset.y + geometry.contentInsets.top > 140
         } action: { _, gone in
             headerGone = gone
         }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, y in
+            scroll.y = y
+        }
+        .scrollContentBackground(.hidden)
+        .background(alignment: .top) {
+            if let backdrop, heroBottom > 0 {
+                HeroBackdrop(image: backdrop, height: heroBottom + Space.l, scroll: scroll)
+            }
+        }
+        .ambientGround(.tint(light ?? Tone.slate))
+        .task(id: d.person.photo) { await loadBackdrop() }
+    }
+
+    /// The person's photo, for the blur behind the hero and the colour of the light.
+    private func loadBackdrop() async {
+        guard let photo = d.person.photo, let api = app.api, let image = await ImageCache.shared.image(photo, api: api) else {
+            backdrop = nil
+            light = nil
+            return
+        }
+        backdrop = image
+        light = image.ambientColor
     }
 
     @ViewBuilder private var openSections: some View {
@@ -374,6 +406,7 @@ struct PersonLoadingList: View {
             }
         }
         .peopleListStyle()
+        .ambientList(.tint(Tone.slate))
         .allowsHitTesting(false)
     }
 
@@ -390,46 +423,23 @@ struct PersonLoadingList: View {
 
 // MARK: - Header and actions
 
-/// The photo, the name beside it, and one caption: "Wife · Talked 21 min ago". The name wraps and
-/// never shrinks; at the largest text sizes the photo goes above it.
+/// A person's hero: the round photo, one caption in small capitals ("Wife · Talked 21 min ago") and the
+/// name at 48 pt. The name wraps and never shrinks. On their own blurred photo the words are white.
 struct PersonHeader: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     let name: String
     let photo: String?
     let symbol: String?
     let caption: [MetaPart]
+    /// True when the words sit on the person's photo.
+    var onPhoto = false
 
     var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: Space.m) {
-                    picture
-                    words
-                }
-            } else {
-                HStack(alignment: .center, spacing: Space.l) {
-                    picture
-                    words
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var picture: some View {
-        AvatarView(name: name, photo: photo, size: Size.avatarL, symbol: symbol)
-    }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: Space.hair) {
-            Text(verbatim: name)
-                .font(.title.bold())
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if !caption.isEmpty { MetaLine(caption) }
+        VStack(alignment: .leading, spacing: Space.m) {
+            AvatarView(name: name, photo: photo, size: Size.avatarHero, symbol: symbol)
+                .overlay { Circle().strokeBorder(Color.white.opacity(onPhoto ? 0.85 : 0), lineWidth: 2) }
+            HeroHeader(label: caption.map(\.spoken).filter { !$0.isEmpty }.joined(separator: " · "), title: name,
+                       tint: onPhoto ? Color.white : nil)
+                .shadow(color: Color.black.opacity(onPhoto ? 0.28 : 0), radius: 8, y: 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -456,14 +466,19 @@ private struct PersonHeaderSection: View {
     let d: PersonDetail
     let ask: () -> Void
 
+    /// True when the page has the person's photo behind its top.
+    var onPhoto = false
+
     var body: some View {
         let person = d.person
         Section {
-            PersonHeader(name: person.label, photo: person.photo, symbol: person.group ? "person.3.fill" : nil,
-                         caption: PeopleWords.headerCaption(d))
-                .peopleBareRow()
-            PersonActionRow(actions: actions)
-                .peopleBareRow(top: Space.l)
+            VStack(alignment: .leading, spacing: Space.xl) {
+                PersonHeader(name: person.label, photo: person.photo, symbol: person.group ? "person.3.fill" : nil,
+                             caption: PeopleWords.headerCaption(d), onPhoto: onPhoto)
+                PersonActionRow(actions: actions, onPhoto: onPhoto)
+            }
+            .padding(.bottom, Space.s)
+            .peopleBareRow()
         }
     }
 
@@ -492,79 +507,62 @@ private struct PersonHeaderSection: View {
     }
 }
 
-/// Up to four 48 pt circles, each centred in one of four equal columns (the faces' grid) with its word
-/// under it. When the words do not fit their columns it becomes a 2 x 2 grid, each word beside its circle.
+/// One filled button with its word (Message, or whatever comes first), then round glass buttons for the
+/// rest. At the largest text sizes every button has its word and they stack.
 private struct PersonActionRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     let actions: [PersonAction]
+    var onPhoto = false
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            columns
-            pairs
-        }
-    }
-
-    private var columns: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(actions) { action in
-                VStack(spacing: 0) {
-                    ruler
-                    PersonActionButton(action: action, beside: false)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.s) {
+                ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                    PersonActionButton(action: action, style: index == 0 ? .filled : .worded)
                 }
-                .frame(maxWidth: .infinity)
             }
-            ForEach(0..<max(0, 4 - actions.count), id: \.self) { _ in
-                ruler.frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    /// Every word at once, unseen: it makes each column ask for the width of the widest word, so the
-    /// row only counts as fitting when all four columns can hold it.
-    private var ruler: some View {
-        ZStack {
-            ForEach(actions) { action in
-                Text(verbatim: action.word).font(.footnote).fixedSize()
-            }
-        }
-        .frame(height: 0)
-        .hidden()
-        .accessibilityHidden(true)
-    }
-
-    private var pairs: some View {
-        let cells = [GridItem(.flexible(), spacing: Space.s, alignment: .leading),
-                     GridItem(.flexible(), spacing: Space.s, alignment: .leading)]
-        return LazyVGrid(columns: cells, alignment: .leading, spacing: Space.m) {
-            ForEach(actions) { action in
-                PersonActionButton(action: action, beside: true)
+        } else {
+            HStack(alignment: .center, spacing: Space.s) {
+                ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                    PersonActionButton(action: action, style: index == 0 ? .filled : .round)
+                }
             }
         }
     }
 }
 
 private struct PersonActionButton: View {
-    let action: PersonAction
-    /// The word beside the circle (the 2 x 2 layout) and not under it.
-    let beside: Bool
+    enum Style {
+        /// The page's one accent-filled control, as wide as the row allows.
+        case filled
+        /// A 48 pt glass circle with the symbol alone.
+        case round
+        /// A glass capsule with the symbol and its word.
+        case worded
+    }
 
-    private static let side: CGFloat = 48
+    let action: PersonAction
+    let style: Style
 
     var body: some View {
         Button(action: action.run) {
-            if beside {
-                HStack(alignment: .center, spacing: Space.s) {
-                    circle
-                    word.fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(.rect)
-            } else {
-                VStack(spacing: Space.xs) {
-                    circle
-                    word.fixedSize()
-                }
-                .contentShape(.rect)
+            switch style {
+            case .filled:
+                label
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, minHeight: Size.control)
+                    .background(Color.accentColor, in: .capsule)
+            case .round:
+                glyph
+                    .frame(width: Size.control, height: Size.control)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            case .worded:
+                label
+                    .foregroundStyle(Color.primary)
+                    .padding(.horizontal, Space.l)
+                    .frame(maxWidth: .infinity, minHeight: Size.control, alignment: .leading)
+                    .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
         .buttonStyle(.plain)
@@ -572,26 +570,30 @@ private struct PersonActionButton: View {
         .identifier(action.id)
     }
 
-    private var word: some View {
-        Text(verbatim: action.word)
-            .font(.footnote)
-            .foregroundStyle(.primary)
-            .multilineTextAlignment(.leading)
+    private var label: some View {
+        HStack(alignment: .center, spacing: Space.s) {
+            if style == .filled, action.symbol == nil {
+                Image(systemName: "sparkle").font(Typo.bodyStrong)
+            } else {
+                glyph
+            }
+            Text(verbatim: action.word)
+                .font(Typo.bodyStrong)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, Space.xs)
     }
 
-    private var circle: some View {
-        ZStack {
-            Circle().fill(action.prominent ? Color.accentColor : Tone.fill)
-            if let symbol = action.symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(action.prominent ? Color.white : Color.primary)
-            } else {
-                LogoMark(size: 26)
-            }
+    @ViewBuilder private var glyph: some View {
+        if let symbol = action.symbol {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(style == .filled ? Color.white : Color.primary)
+                .accessibilityHidden(true)
+        } else {
+            LogoMark(size: 26).accessibilityHidden(true)
         }
-        .frame(width: Self.side, height: Self.side)
-        .accessibilityHidden(true)
     }
 }
 

@@ -27,10 +27,17 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments = ["-SecondBrainReset", "-SecondBrainServer", server, "-SecondBrainScreenshots"]
         app.launch()
         dismissAlerts(app)
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 30), "Today didn't load")
-        _ = app.scrollViews["timeline"].waitForExistence(timeout: 20)
+        XCTAssertTrue(app.scrollViews["timeline"].waitForExistence(timeout: 40), "Today didn't load")
+        XCTAssertTrue(app.staticTexts["hero-title"].waitForExistence(timeout: 10), "Today has no hero title")
         sleep(2)
         shot("02-today")
+        // The cards under the hero are one stack; a tap on its caption fans them out and back.
+        if tap(app.buttons["cards-more"]) {
+            sleep(1)
+            shot("02b-today-cards-open")
+            tap(app.buttons["cards-more"])
+            sleep(1)
+        }
         app.swipeUp()
         sleep(1)
         shot("03-today-scrolled")   // the bar is down to the Today icon here
@@ -312,7 +319,7 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-SecondBrainServer", server, "-SecondBrainScreenshots", "-SecondBrainDark"]
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.scrollViews["timeline"].waitForExistence(timeout: 40))
         sleep(3)
         shot("24-today-dark")
         tab(app, "People")

@@ -241,7 +241,7 @@ struct PersonPickerRow: View {
                 HStack(spacing: 6) {
                     if let person { AvatarView(name: person, size: 22) }
                     Text(person ?? "None").foregroundStyle(person == nil ? .secondary : .primary)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
             }
             .accessibilityIdentifier("person-picker")
@@ -374,7 +374,7 @@ struct EditablePhoto<Content: View>: View {
             content()
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "camera.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                         .padding(6).background(Color.accentColor, in: .circle)
                         .overlay(Circle().stroke(Color(.systemGroupedBackground), lineWidth: 2))
                 }
@@ -413,7 +413,7 @@ struct ProfileCard: View {
                 AvatarView(name: me?.name ?? "Me", photo: me?.photo, size: 60, symbol: me?.name == nil ? "person.fill" : nil)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(me?.name ?? "Add your name").font(.title3.weight(.semibold))
+                Text(me?.name ?? "Add your name").font(.title2.weight(.semibold))
                     .foregroundStyle(me?.name == nil ? .secondary : .primary)
                 Text("Your second brain").font(.subheadline).foregroundStyle(.secondary)
             }

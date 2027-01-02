@@ -7,15 +7,17 @@ import SwiftUI
 struct ListsView: View {
     @State private var searching = false
     @State private var query = ""
+    @State private var heroGone = false
 
     var body: some View {
         ListsLoader(saveAs: "lists.home", { api in try await api.listsHome() }) { state in
-            ListsHomeBody(state: state, searching: $searching, query: $query)
+            ListsHomeBody(state: state, searching: $searching, query: $query, heroGone: $heroGone)
         }
         .navigationTitle("Lists")
-        // The same title row as Today and People: a big title that stays in the bar.
-        .toolbarTitleDisplayMode(.inlineLarge)
+        // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) { HeroBarTitle(title: "Lists", shown: heroGone || searching) }
             if !searching {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -39,6 +41,7 @@ private struct ListsHomeBody: View {
     let state: ListsLoadState<ListsHome>
     @Binding var searching: Bool
     @Binding var query: String
+    @Binding var heroGone: Bool
 
     @State private var editing = false
     @State private var sheet: BrainSheet?
@@ -51,14 +54,19 @@ private struct ListsHomeBody: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: 0).id(Self.top)
-                    if searching { searchRows }
+                    if searching {
+                        searchRows
+                    } else {
+                        hero
+                    }
                     if !isSearching { home }
                 }
                 .padding(.horizontal, Space.l)
-                .padding(.top, Space.m)
+                .padding(.top, Space.s)
                 .padding(.bottom, Space.l)
             }
-            .background(Tone.page)
+            .ambientGround(.day)
+            .heroGone($heroGone)
             .accessibilityIdentifier("lists-tiles")
             // The tab's icon, tapped again at the home: back to the top.
             .onChange(of: app.barTopTaps) { _, _ in
@@ -91,6 +99,13 @@ private struct ListsHomeBody: View {
     /// Something is typed: the results take the home's place.
     private var isSearching: Bool {
         searching && !query.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// "6 due today" in small capitals, and the tab's name at 48 pt.
+    private var hero: some View {
+        let due = state.value?.smart.first { $0.key == "today" }?.count ?? 0
+        return HeroHeader(label: due > 0 ? "\(due) due today" : nil, title: "Lists")
+            .padding(.bottom, Space.l)
     }
 
     // MARK: Search
@@ -282,26 +297,29 @@ private struct ListsHomeListRow: View {
 
 // MARK: - Tiles
 
-/// The four smart lists, two to a row; one to a row at the largest text sizes. Both tiles of a row
-/// take the taller one's height.
+/// The smart lists: the first (Today) as the tab's one bright panel, the others three to a row under
+/// it; one to a row at the largest text sizes. The tiles of a row take the tallest one's height.
 private struct ListsTiles: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     let smart: [ListsHome.SmartList]
 
     var body: some View {
-        VStack(spacing: Space.m) {
+        VStack(spacing: Space.s) {
+            if let first = smart.first {
+                ListsTile(list: first, focus: true)
+            }
             if typeSize.isAccessibilitySize {
-                ForEach(smart) { list in
+                ForEach(smart.dropFirst()) { list in
                     ListsTile(list: list)
                 }
             } else {
-                ForEach(pairs.indices, id: \.self) { index in
-                    HStack(alignment: .top, spacing: Space.m) {
-                        ForEach(pairs[index]) { list in
+                ForEach(rows.indices, id: \.self) { index in
+                    HStack(alignment: .top, spacing: Space.s) {
+                        ForEach(rows[index]) { list in
                             ListsTile(list: list)
                         }
-                        if pairs[index].count == 1 {
+                        ForEach(0..<(3 - rows[index].count), id: \.self) { _ in
                             Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                         }
                     }
@@ -311,12 +329,13 @@ private struct ListsTiles: View {
         }
     }
 
-    private var pairs: [[ListsHome.SmartList]] {
+    private var rows: [[ListsHome.SmartList]] {
+        let rest = Array(smart.dropFirst())
         var out: [[ListsHome.SmartList]] = []
         var index = 0
-        while index < smart.count {
-            out.append(Array(smart[index..<min(index + 2, smart.count)]))
-            index += 2
+        while index < rest.count {
+            out.append(Array(rest[index..<min(index + 3, rest.count)]))
+            index += 3
         }
         return out
     }
@@ -328,6 +347,8 @@ private struct ListsTile: View {
     @Environment(AppModel.self) private var app
 
     let list: ListsHome.SmartList
+    /// The wide tile at the top: the tab's one bright panel, with its count at 48 pt.
+    var focus = false
 
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
@@ -335,38 +356,51 @@ private struct ListsTile: View {
         Button {
             app.navigate(.list("smart:" + list.key), in: .lists)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: Space.s) {
-                    circle
-                    Spacer(minLength: 0)
-                    count
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: Space.s) {
-                        name
-                        Spacer(minLength: 0)
-                        status
-                    }
-                    VStack(alignment: .leading, spacing: Space.hair) {
-                        name
-                        status
-                    }
-                }
-            }
-            .padding(Space.m)
-            .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity, alignment: .topLeading)
-            .background(app.isOpen(.list("smart:" + list.key), in: .lists) ? Tone.selection : Color.clear,
-                        in: .rect(cornerRadius: Radius.card, style: .continuous))
-            .background(Tone.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
-            .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
+            face
+                .padding(Space.l)
+                .frame(maxWidth: .infinity, minHeight: focus ? Size.focus : 112, maxHeight: .infinity, alignment: .topLeading)
+                .background(app.isOpen(.list("smart:" + list.key), in: .lists) ? Tone.selection : Color.clear,
+                            in: .rect(cornerRadius: Radius.card, style: .continuous))
+                .cardSurface(focus: focus)
+                .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: spoken))
         .accessibilityIdentifier("tile-" + list.key)
     }
 
+    @ViewBuilder private var face: some View {
+        if focus {
+            HStack(alignment: .center, spacing: Space.m) {
+                circle
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: ListsTile.title(list))
+                        .font(Typo.headline)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    status
+                }
+                Spacer(minLength: Space.s)
+                count
+            }
+            .frame(maxHeight: .infinity, alignment: .center)
+        } else {
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack(alignment: .top, spacing: Space.s) {
+                    circle
+                    Spacer(minLength: 0)
+                    count
+                }
+                Spacer(minLength: 0)
+                name
+                status
+            }
+        }
+    }
+
     private var circle: some View {
-        let side = Size.scaled(Size.tile, by: scale)
+        let side = Size.scaled(focus ? Size.control : Size.tile, by: scale)
         return Image(systemName: symbol)
             .font(.system(size: side * 0.5, weight: .semibold))
             .foregroundStyle(.white)
@@ -377,13 +411,15 @@ private struct ListsTile: View {
 
     @ViewBuilder private var count: some View {
         if list.count > 0 {
-            Text(verbatim: "\(list.count)")
-                .font(.title.bold().monospacedDigit())
-                .foregroundStyle(.primary)
+            if focus {
+                Text(verbatim: "\(list.count)").displayType().monospacedDigit().foregroundStyle(.primary).fixedSize()
+            } else {
+                Text(verbatim: "\(list.count)").titleType().monospacedDigit().foregroundStyle(.primary).fixedSize()
+            }
         } else {
             // No bold "0".
             Image(systemName: "checkmark")
-                .font(.title3)
+                .font(.title2)
                 .foregroundStyle(.tertiary)
                 .frame(minHeight: 34)
         }

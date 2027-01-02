@@ -266,7 +266,7 @@ struct AisleList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.m) {
                 FitTitle(todo.title)
-                    .font(.title3.weight(.semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, Space.l)

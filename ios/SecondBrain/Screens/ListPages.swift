@@ -408,7 +408,7 @@ private struct MyListBody: View {
     @State private var flash: String?
 
     var body: some View {
-        ListsPage(title) {
+        ListsPage(title, label: heroLabel, symbol: shopping ? "cart.fill" : "list.bullet", color: color ?? Color.blue) {
             if let since = state.offlineSince {
                 Section { ListsOfflineRow(since: since, waiting: queued.count, retry: state.reload) }
             }
@@ -459,6 +459,19 @@ private struct MyListBody: View {
     }
 
     private var title: String { detail?.displayName ?? known?.displayName ?? name }
+
+    /// "5 to get · 2 in cart" on a shopping list, "12 open" on any other; nothing while it is empty.
+    private var heroLabel: String? {
+        guard detail != nil else { return nil }
+        let left = open.count
+        if shopping {
+            var parts: [String] = []
+            if left > 0 { parts.append("\(left) to get") }
+            if !recent.isEmpty { parts.append("\(recent.count) in cart") }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+        return left > 0 ? "\(left) open" : nil
+    }
 
     private var color: Color? { Color(hex: detail?.color ?? known?.color) }
 

@@ -163,7 +163,7 @@ private struct DeckStamp: View {
 
     var body: some View {
         if amount > 0 {
-            Text(text).font(.title3.weight(.heavy)).foregroundStyle(color)
+            Text(text).font(.title2.weight(.heavy)).foregroundStyle(color)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).stroke(color, lineWidth: 3))
                 .rotationEffect(.degrees(tilt))

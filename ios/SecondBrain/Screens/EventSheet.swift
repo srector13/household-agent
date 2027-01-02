@@ -74,7 +74,7 @@ struct EventSheet: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.hair) {
                 FitTitle(event.title, sparkle: event.fromMessage)
-                    .font(.title3.weight(.semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 let when = event.when()

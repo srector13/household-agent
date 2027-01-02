@@ -102,7 +102,7 @@ struct SidebarActions: View {
                     LogoMark(size: 22)
                     Text("Ask your brain")
                     Spacer()
-                    Text("⌘K").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("⌘K").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
             }

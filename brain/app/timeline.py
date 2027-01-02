@@ -282,7 +282,9 @@ class Timeline:
             suggestions = every if day == today else [s for s in every if s["due"][:10] == day.isoformat()]
         return {"date": day.isoformat(), "today": today.isoformat(), "now": now.isoformat(), "week": week,
                 "added_today": added, "all_day": got["all_day"], "entries": got["entries"],
-                "weather_suggestions": suggestions}
+                "weather_suggestions": suggestions,
+                # the line under Today's title and the light behind it (0.33+); null on another day
+                "weather": self._today_weather(now, today) if day == today else None}
 
     # ---- widget ------------------------------------------------------------------------------------
     def _undated(self, people: dict) -> list[dict[str, Any]]:

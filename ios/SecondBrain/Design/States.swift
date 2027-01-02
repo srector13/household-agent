@@ -32,7 +32,7 @@ struct StateBlock: View {
                         .accessibilityHidden(true)
                 }
                 Text(verbatim: title)
-                    .font(.title3.weight(.semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

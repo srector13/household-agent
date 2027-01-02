@@ -3,20 +3,23 @@ import UIKit
 
 // The numbers and colours Today, People and Lists are built from.
 
-/// One spacing scale. Nothing on the three tabs uses a number that is not here.
+/// One spacing scale, on an 8 pt grid with a 4 pt half-step. Nothing in the app uses a number that is
+/// not here.
 enum Space {
-    /// Title to meta.
+    /// Title to meta: it makes the 22 pt line of a body title the grid's 24.
     static let hair: CGFloat = 2
     /// Sparkle after a title, photo to name, dot to chip text, glyph to label.
     static let xs: CGFloat = 4
     /// Between buttons, between chips, header to its card, text to trailing.
     static let s: CGFloat = 8
     /// Lead to text, between sibling cards and tiles, title band to first content.
-    static let m: CGFloat = 12
+    static let m: CGFloat = 16
     /// Page margin, card padding left and right.
     static let l: CGFloat = 16
-    /// Above a section header; iPad margins and gutters.
+    /// iPad margins and gutters; under a hero.
     static let xl: CGFloat = 24
+    /// Above a section header.
+    static let xxl: CGFloat = 32
 }
 
 /// One set of corner sizes, so every card, block and chip matches — and sits well beside the system's own
@@ -25,42 +28,52 @@ enum Radius {
     /// Cards, tiles, deck cards.
     static let card: CGFloat = 24
     /// Blocks inside a card or row: timeline events, text boxes, selection on the bare page.
-    static let inner: CGFloat = 14
+    static let inner: CGFloat = 16
     /// Icon tiles, small pictures, a chip that has had to wrap.
-    static let chip: CGFloat = 10
+    static let chip: CGFloat = 8
+    /// Sheets.
+    static let sheet: CGFloat = 32
 }
 
 enum Size {
     /// The smallest hit area of any control.
     static let hit: CGFloat = 44
     /// The slot every row's lead sits in, whatever the lead is.
-    static let lead: CGFloat = 36
+    static let lead: CGFloat = 40
     static let check: CGFloat = 24
-    static let tile: CGFloat = 30
+    static let tile: CGFloat = 32
+    /// A round glass button of our own (the system's bar buttons keep Apple's size).
+    static let control: CGFloat = 48
     /// A photo beside a name in a meta line.
     static let avatarS: CGFloat = 20
     /// A photo leading a row.
-    static let avatarM: CGFloat = 36
+    static let avatarM: CGFloat = 40
     /// Faces; a person's header on iPhone.
     static let avatarL: CGFloat = 64
     /// A person's header on iPad.
     static let avatarXL: CGFloat = 80
+    /// The round photo in a person's hero.
+    static let avatarHero: CGFloat = 96
     /// A one-line row with a ring or no lead.
-    static let row: CGFloat = 44
+    static let row: CGFloat = 48
     /// A one-line row with a photo or a tile.
-    static let rowTall: CGFloat = 52
-    static let labelRow: CGFloat = 36
+    static let rowTall: CGFloat = 56
+    /// A row with a second line.
+    static let rowDouble: CGFloat = 64
+    static let labelRow: CGFloat = 40
     /// A capsule button in a row or card.
-    static let button: CGFloat = 34
-    static let buttonMinWidth: CGFloat = 60
+    static let button: CGFloat = 32
+    static let buttonMinWidth: CGFloat = 64
     /// The pair at the foot of a sheet or a deck.
-    static let buttonLarge: CGFloat = 50
-    static let field: CGFloat = 44
-    static let badge: CGFloat = 20
-    static let chipDot: CGFloat = 7
-    static let stateGlyph: CGFloat = 28
+    static let buttonLarge: CGFloat = 48
+    static let field: CGFloat = 48
+    static let badge: CGFloat = 24
+    static let chipDot: CGFloat = 8
+    static let stateGlyph: CGFloat = 32
     /// The ✕ on a card.
-    static let close: CGFloat = 28
+    static let close: CGFloat = 32
+    /// A focus panel: what is next, who needs you.
+    static let focus: CGFloat = 96
     /// The widest reading column on iPad.
     static let column: CGFloat = 640
     /// Rings, tiles, photos and the lead slot grow with text, but only this far.
@@ -78,7 +91,18 @@ enum Tone {
     // MARK: Grounds
 
     static let page = Color(uiColor: .systemGroupedBackground)
-    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    /// Content glass: every card, list and row. Frosted white over the light, so text stays black on
+    /// near-white; solid with Reduce Transparency or Increase Contrast.
+    static let surface = glass(light: 0.62, dark: 0.09, solid: .secondarySystemGroupedBackground)
+    /// Focus glass: the one bright panel of a screen.
+    static let focus = glass(light: 0.90, dark: 0.16, solid: .secondarySystemGroupedBackground)
+    /// The lit edge of a glass surface.
+    static let edge = glass(light: 0.70, dark: 0.10, solid: .clear)
+    /// Behind something that sits straight on the light: the inside of a ring on Today's rail, the ring
+    /// round a badge.
+    static let ground = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0, alpha: 0.55) : UIColor(white: 1, alpha: 0.72)
+    })
     /// Neutral buttons, neutral tiles, fields, quote boxes.
     static let fill = Color(uiColor: .tertiarySystemFill)
     static let hairline = Color(uiColor: .separator)
@@ -149,6 +173,15 @@ enum Tone {
                 out = start.mixed(toward: dark ? 1 : 0, by: min(step, 1))
             }
             return UIColor(red: out.r, green: out.g, blue: out.b, alpha: a)
+        })
+    }
+
+    private static func glass(light: CGFloat, dark: CGFloat, solid: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in
+            if UIAccessibility.isReduceTransparencyEnabled || traits.accessibilityContrast == .high {
+                return solid.resolvedColor(with: traits)
+            }
+            return UIColor(white: 1, alpha: traits.userInterfaceStyle == .dark ? dark : light)
         })
     }
 

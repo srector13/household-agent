@@ -165,7 +165,7 @@ private struct StatusList: View {
                     ForEach(s.commands) { c in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.title ?? c.op.replacingOccurrences(of: "_", with: " ")).font(.subheadline.weight(.medium))
-                            Text("\(c.status) · \(c.sender ?? "") · \(BrainDate.ago(c.createdAt))").font(.caption).foregroundStyle(.secondary)
+                            Text("\(c.status) · \(c.sender ?? "") · \(BrainDate.ago(c.createdAt))").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -176,7 +176,7 @@ private struct StatusList: View {
                     ForEach(s.alerts) { a in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(a.message).font(.subheadline)
-                            Text("\(a.kind) · \(BrainDate.ago(a.createdAt))").font(.caption).foregroundStyle(.secondary)
+                            Text("\(a.kind) · \(BrainDate.ago(a.createdAt))").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -204,7 +204,7 @@ private struct StatusList: View {
             Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(ok ? .green : .orange)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             }
         }
     }
@@ -227,12 +227,12 @@ private struct FunnelView: View {
             ForEach(steps, id: \.0) { step in
                 let n = funnel[step.0] ?? 0
                 HStack {
-                    Text(step.1).font(.caption).frame(width: 120, alignment: .leading)
+                    Text(step.1).font(.footnote).frame(width: 120, alignment: .leading)
                     GeometryReader { g in
                         Capsule().fill(step.2.gradient).frame(width: max(4, g.size.width * Double(n) / Double(top)))
                     }
                     .frame(height: 10)
-                    Text("\(n)").font(.caption.monospacedDigit()).frame(width: 30, alignment: .trailing)
+                    Text("\(n)").font(.footnote.monospacedDigit()).frame(width: 30, alignment: .trailing)
                 }
             }
         }
@@ -347,7 +347,7 @@ struct ServerView: View {
                 LabeledContent("Address", value: app.config?.baseURL.absoluteString ?? "—")
                 LabeledContent("Password", value: app.config?.password == nil ? "None" : "Saved")
                 if let e = app.connectionError {
-                    Label(e, systemImage: "wifi.exclamationmark").foregroundStyle(.red).font(.caption)
+                    Label(e, systemImage: "wifi.exclamationmark").foregroundStyle(.red).font(.footnote)
                 } else if let i = app.info {
                     Label("Connected · brain \(i.version)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 }

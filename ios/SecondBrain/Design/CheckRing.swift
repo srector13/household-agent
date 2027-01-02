@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The one tick ring. Open: a 2 pt ring filled with the colour of whatever it sits on, so Today's spine
-/// never shows through it. Done: filled in its own colour with a white checkmark.
+/// The one tick ring. Open: a 2 pt ring with a soft fill, so Today's spine barely shows through it. Done: filled in its own colour with a white checkmark.
 struct CheckRing: View {
     private let done: Bool
     private let tone: Color

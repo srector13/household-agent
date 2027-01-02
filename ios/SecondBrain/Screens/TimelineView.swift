@@ -42,6 +42,7 @@ struct TimelineHome: View {
     @State private var loading = 0
     @State private var pending = 0
     @State private var width: CGFloat = 0
+    @State private var heroGone = false
 
     /// Ticks made on this visit, and the day as it was when the first was made (see `TodayHold`).
     @State private var hold = TodayHold()
@@ -76,7 +77,7 @@ struct TimelineHome: View {
     var body: some View {
         TodayPage(t: shown, failed: failed && shown == nil, week: stripWeek, selected: selectedDay,
                   today: todayString, offlineSince: shown == nil ? nil : offlineSince, hold: hold,
-                  settled: settled, day: dayBinding, sheet: $sheet, width: $width,
+                  settled: settled, day: dayBinding, sheet: $sheet, width: $width, heroGone: $heroGone,
                   retry: { Task { await load(key) } },
                   tick: { todo, on in tick(todo, on) },
                   record: { todo, on in record(todo, on) })
@@ -93,9 +94,15 @@ struct TimelineHome: View {
                 await load(key)
             }
             .navigationTitle(title)
-            // A big title that stays in the bar: no large-title collapse to oscillate at the top of the list.
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar { bar }
+            // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HeroBarTitle(title: title, caption: shown.flatMap { TodayNext.of($0, now: $0.nowDate ?? Date())?.caption },
+                                 shown: heroGone)
+                }
+                bar
+            }
             .sheet(isPresented: $showSources) {
                 SourcesSheet()
                     .presentationDetents([.large])
@@ -323,6 +330,7 @@ private struct TodayPage: View {
     @Binding var day: String?
     @Binding var sheet: BrainSheet?
     @Binding var width: CGFloat
+    @Binding var heroGone: Bool
     var retry: () -> Void
     var tick: (TodoRef, Bool) -> Void
     var record: (TodoRef, Bool) -> Void
@@ -361,9 +369,9 @@ private struct TodayPage: View {
                 }
             }
             .scrollIndicators(.hidden)
-            // The title band to the first content: 12 pt, as on People and Lists.
-            .contentMargins(.top, Space.m, for: .scrollContent)
-            .background(Tone.page)
+            .contentMargins(.top, Space.s, for: .scrollContent)
+            .ambientGround(light)
+            .heroGone($heroGone)
             .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { tall in
                 if !inspecting { portrait = tall }
             }
@@ -394,8 +402,14 @@ private struct TodayPage: View {
             if roomy {
                 columns
             } else {
-                if app.wide { dateLine }
+                hero
+                if let t {
+                    TodayNextPanel(t: t, sheet: $sheet)
+                        .padding(.horizontal, Space.l)
+                        .padding(.top, Space.l)
+                }
                 strip
+                    .padding(.top, Space.l)
                 content
             }
         }
@@ -403,23 +417,17 @@ private struct TodayPage: View {
         .frame(maxWidth: .infinity, alignment: roomy ? .leading : .center)
     }
 
-    /// iPad has the room, so it keeps the date. iPhone says it in the strip and the title. Held upright,
-    /// the tabs take the title's place, so the page says "Today" itself.
-    private var dateLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            if portrait {
-                Text(verbatim: TodayWords.title(day: day, now: t?.nowDate ?? Date(), pageWidth: width))
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-            }
-            Text(verbatim: BrainDate.longDay(BrainDate.day(selected) ?? Date()))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, Space.l)
-        .padding(.bottom, Space.m)
+    /// The date, the day's name at 48 pt, and today's weather in one line.
+    private var hero: some View {
+        TodayHero(title: TodayWords.title(day: day, now: t?.nowDate ?? Date(), pageWidth: width), selected: selected,
+                  weather: t?.weather)
+            .padding(.horizontal, Space.l)
+    }
+
+    /// Today's light follows the hour and the weather; another day has the day's own plain light.
+    private var light: AmbientKind {
+        guard let t, t.date == t.today else { return day == nil ? .time() : .neutral }
+        return .time(t.nowDate ?? Date(), wet: AmbientKind.isWet(t.weather))
     }
 
     private var strip: some View {
@@ -456,11 +464,11 @@ private struct TodayPage: View {
         }
     }
 
-    /// iPhone, and a narrow window on iPad: the cards, 12 pt apart, then the rail 12 pt under them.
+    /// iPhone, and a narrow window on iPad: the cards as one stack, then the rail 16 pt under them.
     private func single(_ t: Timeline) -> some View {
         let now = t.nowDate ?? Date()
         return VStack(alignment: .leading, spacing: 0) {
-            TodayCardStack(t: t, now: now, top: Space.m, side: Space.l)
+            TodayCardStack(t: t, now: now, top: Space.s, side: Space.l, stacks: true)
             rail(t, entries: t.entries, now: now)
                 .padding(.top, Space.m)
         }
@@ -471,8 +479,9 @@ private struct TodayPage: View {
     private var columns: some View {
         HStack(alignment: .top, spacing: Space.s) {
             VStack(alignment: .leading, spacing: 0) {
-                dateLine
+                hero
                 strip
+                    .padding(.top, Space.l)
                 if let t {
                     rail(t, entries: t.entries, now: t.nowDate ?? Date())
                         .padding(.top, Space.m)
@@ -485,7 +494,8 @@ private struct TodayPage: View {
             .frame(width: inspecting ? nil : max(dayColumn, 0), alignment: .leading)
             .frame(maxWidth: inspecting ? Self.widest + Space.l * 2 : nil, alignment: .leading)
             if !inspecting, let t {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    TodayNextPanel(t: t, sheet: $sheet)
                     TodayCardStack(t: t, now: t.nowDate ?? Date())
                     SideColumn()
                 }
@@ -667,7 +677,7 @@ struct ReviewSheet: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(e.proposals.first.map { edits[$0.id]?.title?.nonEmpty ?? $0.title } ?? e.event.text)
                                         .font(.subheadline).lineLimit(1)
-                                    Text(e.event.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(e.event.text).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
                         } decide: { e, add in
@@ -736,7 +746,7 @@ private struct ReviewCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(e.event.sender ?? "Message").font(.subheadline.weight(.semibold))
                     if let t = BrainDate.parse(e.event.receivedAt) {
-                        Text(BrainDate.niceDay(t) + ", " + BrainDate.time(t)).font(.caption).foregroundStyle(.secondary)
+                        Text(BrainDate.niceDay(t) + ", " + BrainDate.time(t)).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -746,7 +756,7 @@ private struct ReviewCard: View {
                     .accessibilityIdentifier("review-edit")
             }
             Text("“\(e.event.text)”")
-                .font(.callout).foregroundStyle(.secondary).lineLimit(3)
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
             if !e.proposals.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(e.proposals.prefix(3)) { p in
@@ -755,7 +765,7 @@ private struct ReviewCard: View {
                                 .foregroundStyle(p.op == "create_event" ? Color.green : p.isSaved ? Color.orange : Color.secondary)
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(edits[p.id]?.title?.nonEmpty ?? p.title).font(.title3.weight(.semibold)).lineLimit(2)
+                                Text(edits[p.id]?.title?.nonEmpty ?? p.title).font(.title2.weight(.semibold)).lineLimit(2)
                                 if let d = describe(p) { Text(d).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
@@ -767,7 +777,7 @@ private struct ReviewCard: View {
             }
             Spacer(minLength: 0)
             if let why = reasons {
-                Label(why, systemImage: "questionmark.circle").font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                Label(why, systemImage: "questionmark.circle").font(.footnote).foregroundStyle(.secondary).lineLimit(3)
             }
         }
         .padding(20)
@@ -845,7 +855,7 @@ private struct ProposalCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: p.op == "create_event" ? "calendar" : p.isGiftIdea ? "gift" : p.isSaved ? "bookmark" : "circle")
-                    .font(.title3)
+                    .font(.title2)
                     .foregroundStyle(p.op == "create_event" ? Color.green : p.isSaved ? Color.orange : Color.secondary)
                     .frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
@@ -894,7 +904,7 @@ private struct ProposalCard: View {
                         HStack(spacing: 6) {
                             AvatarView(name: who, size: 22)
                             Text(who).fontWeight(changedWho ? .semibold : .regular)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
                         }
                         .foregroundStyle(changedWho ? Color.accentColor : .primary)
                     }

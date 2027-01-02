@@ -67,7 +67,7 @@ struct LearnedDeck: View {
                             ProposalIcon(p: p, size: 26)
                             Text(p.text).font(.subheadline).lineLimit(2)
                             Spacer(minLength: 4)
-                            Text(ProposalCard.night(p.at)).font(.caption).foregroundStyle(.secondary)
+                            Text(ProposalCard.night(p.at)).font(.footnote).foregroundStyle(.secondary)
                         }
                     } decide: { p, keep in
                         await decide(p, keep: keep)
@@ -121,7 +121,7 @@ private struct ProposalCard: View {
             }
             Spacer(minLength: 0)
             Label("Learned overnight by your own model", systemImage: "brain.head.profile")
-                .font(.caption.weight(.semibold)).foregroundStyle(.teal)
+                .font(.footnote.weight(.semibold)).foregroundStyle(.teal)
         }
         .padding(20)
     }

@@ -58,7 +58,7 @@ struct FocusView: View {
                             Image(systemName: "shoeprints.fill").foregroundStyle(.green)
                                 .frame(width: 34, height: 34).background(Color.green.opacity(0.15), in: .rect(cornerRadius: Radius.chip, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("START HERE").font(.caption.weight(.bold)).foregroundStyle(.green)
+                                Text("START HERE").font(.footnote.weight(.bold)).foregroundStyle(.green)
                                 Text(step).font(.body)
                             }
                         }
@@ -108,7 +108,7 @@ struct FocusView: View {
                     Text("Nice work. Done, or keep going?").font(.subheadline.weight(.semibold)).foregroundStyle(.green)
                 }
                 Button { Task { await finish() } } label: {
-                    Label("Done", systemImage: "checkmark").font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    Label("Done", systemImage: "checkmark").font(.title2.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.green)
@@ -144,7 +144,7 @@ struct FocusView: View {
                 Spacer()
                 if let n = d.next {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Next up · \(n.why)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("Next up · \(n.why)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         Text(n.title).font(.headline)
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -152,13 +152,13 @@ struct FocusView: View {
                     Button {
                         Task { await switchTo(n.itemId) }
                     } label: {
-                        Text("Focus on it").font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 8)
+                        Text("Focus on it").font(.title2.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
                     .buttonStyle(.glassProminent).tint(.green)
                     Button("Take a break") { close() }.padding(.vertical, 6)
                 } else {
                     Button { close() } label: {
-                        Text("Back to my day").font(.title3.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 8)
+                        Text("Back to my day").font(.title2.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
                     .buttonStyle(.glassProminent).tint(.green)
                 }
@@ -283,7 +283,7 @@ private struct TimerBlock: View {
                     VStack(spacing: 2) {
                         Text(clock(left)).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
                         Text(timer == nil ? "MINUTES" : left <= 0 ? "TIME'S UP" : "FOCUS")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 160, height: 160)

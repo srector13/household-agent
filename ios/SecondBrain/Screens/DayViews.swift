@@ -75,7 +75,7 @@ private struct WeeklyDeck: View {
 
     private func card(_ c: WeeklyCard) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(c.why.uppercased()).font(.caption.weight(.bold)).foregroundStyle(c.rank == 0 ? Color.red : Color.secondary)
+            Text(c.why.uppercased()).font(.footnote.weight(.bold)).foregroundStyle(c.rank == 0 ? Color.red : Color.secondary)
             Text((c.category == "promise" ? "🤝 " : c.category == "waiting" ? "⏳ " : "") + c.title)
                 .font(.system(size: 28, weight: .bold, design: .rounded))
             if let p = c.person {
@@ -98,7 +98,7 @@ private struct WeeklyDeck: View {
     }
 
     private func stamp(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.title3.weight(.heavy)).foregroundStyle(color)
+        Text(text).font(.title2.weight(.heavy)).foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).stroke(color, lineWidth: 3))
             .rotationEffect(.degrees(text == "KEEP" ? 10 : -10))
@@ -117,7 +117,7 @@ private struct WeeklyDeck: View {
             .background(prominent ? color : Color(uiColor: .secondarySystemGroupedBackground), in: .circle)
             .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
             .accessibilityLabel(label)
-            Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(label).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }
     }
 

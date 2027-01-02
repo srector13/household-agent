@@ -61,21 +61,36 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Loader({ try await $0.settings() }) { s in SettingsRoot(store: SettingsStore(s, app: app)) }
+        Loader({ try await $0.settings() }) { s in SettingsRoot(store: SettingsStore(s, app: app), heroGone: $heroGone) }
             .navigationTitle("Settings")
+            // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .principal) { HeroBarTitle(title: "Settings", shown: heroGone) } }
+            .ambientGround(.neutral)
     }
+
+    /// True while no 48 pt "Settings" is on screen: scrolled away, or still loading.
+    @State private var heroGone = true
 }
 
 private struct SettingsRoot: View {
     @Environment(AppModel.self) private var app
     @AppStorage("appearance") private var appearance = "system"
     @State var store: SettingsStore
+    @Binding var heroGone: Bool
 
     var body: some View {
         List {
-            Section { ProfileCard() }
+            Section {
+                HeroHeader(title: "Settings")
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            .listSectionSpacing(Space.m)
 
             // What's waiting for a yes or no — the same swipe cards as on Today. Only shown when there's something.
+            // It is the page's one bright panel.
             let review = app.info?.reviewCount ?? 0, learned = app.info?.learned?.count ?? 0
             if review + learned > 0 {
                 Section {
@@ -86,8 +101,23 @@ private struct SettingsRoot: View {
                         waiting("What I Learned", "brain.head.profile", .teal, learned, id: "settings-learned") { app.openLearned() }
                     }
                 }
+                .listRowBackground(Tone.focus)
             }
 
+            Section { ProfileCard() }
+                .listRowBackground(Tone.surface)
+
+            rest
+                .listRowBackground(Tone.surface)
+        }
+        .listStyle(.insetGrouped)
+        .ambientList(.neutral)
+        .heroGone($heroGone)
+        .onAppear { heroGone = false }
+        .onDisappear { heroGone = true }
+    }
+
+    @ViewBuilder private var rest: some View {
             Section {
                 page("Notifications", "bell.badge.fill", .red) { NotificationsPage(store: store) }
                 hub("Routines", "sun.horizon.fill", .orange, "routines")
@@ -105,10 +135,10 @@ private struct SettingsRoot: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("appearance")
-                NavigationLink { AppIconPage().underPhoneBar() } label: {
+                NavigationLink { AppIconPage().underPhoneBar().ambientList(.neutral) } label: {
                     Label { Text("App Icon") } icon: { LogoMark(size: 29) }
                 }
-                NavigationLink { WidgetSetupView().underPhoneBar() } label: {
+                NavigationLink { WidgetSetupView().underPhoneBar().ambientList(.neutral) } label: {
                     Label { Text("Widgets & Share") } icon: { IconTile(symbol: "square.and.arrow.up.fill", color: .blue, size: 29) }
                 }
             }
@@ -120,8 +150,6 @@ private struct SettingsRoot: View {
             } footer: {
                 Text(versions)
             }
-        }
-        .listStyle(.insetGrouped)
     }
 
     private var versions: String {
@@ -150,7 +178,7 @@ private struct SettingsRoot: View {
 /// A settings row that opens a page: tile icon, title, chevron.
 private func page<V: View>(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder _ dest: @escaping () -> V) -> some View {
     NavigationLink {
-        dest().navigationTitle(title).navigationBarTitleDisplayMode(.inline).underPhoneBar()
+        dest().navigationTitle(title).navigationBarTitleDisplayMode(.inline).underPhoneBar().ambientList(.neutral)
     } label: {
         Label { Text(title) } icon: { IconTile(symbol: symbol, color: color, size: 29) }
     }
@@ -175,6 +203,7 @@ struct SettingsHubView: View {
         Loader({ try await $0.settings() }) { s in HubHost(store: SettingsStore(s, app: app), hub: hub) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .ambientList(.neutral)
     }
 
     private var title: String {
@@ -321,7 +350,7 @@ struct ToggleField: View {
         Toggle(isOn: Binding(get: { store.bool(path) }, set: { store.set(path, .bool($0)) })) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                if let help { Text(help).font(.caption).foregroundStyle(.secondary) }
+                if let help { Text(help).font(.footnote).foregroundStyle(.secondary) }
             }
         }
     }
@@ -349,7 +378,7 @@ private struct TextFieldRow: View {
                     .onSubmit(commit)
                     .onChange(of: focused) { _, f in if !f { commit() } }
             }
-            if let help { Text(help).font(.caption).foregroundStyle(.secondary) }
+            if let help { Text(help).font(.footnote).foregroundStyle(.secondary) }
         }
         .onAppear { text = shown }
         // Changed somewhere else (a picker, another device): show it, unless you're typing here.
@@ -386,7 +415,7 @@ struct NumberField: View {
                     .focused($focused)
                     .onChange(of: focused) { _, f in if !f { commit() } }
             }
-            if let help { Text(help).font(.caption).foregroundStyle(.secondary) }
+            if let help { Text(help).font(.footnote).foregroundStyle(.secondary) }
         }
         .onAppear { text = store[path].display == "—" ? "" : store[path].display }
     }
@@ -434,7 +463,7 @@ private struct SecretField: View {
                         text = ""
                     }
             }
-            if let help { Text(help).font(.caption).foregroundStyle(.secondary) }
+            if let help { Text(help).font(.footnote).foregroundStyle(.secondary) }
         }
         .swipeActions {
             if !store[path].isNull { Button("Clear", role: .destructive) { store.set(path, .null) } }
@@ -502,7 +531,7 @@ private struct PeoplePage: View {
                                     if e["is_me"]?.bool == true { Pill(text: "Me", color: .blue) }
                                     if e["enabled"]?.bool == false { Pill(text: "Paused") }
                                 }
-                                Text(e["handle"]?.string ?? (e["chat_id"]?.string != nil ? "Group chat" : "")).font(.caption).foregroundStyle(.secondary)
+                                Text(e["handle"]?.string ?? (e["chat_id"]?.string != nil ? "Group chat" : "")).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -719,7 +748,7 @@ private struct CollectionsPage: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c["label"]?.string ?? c["key"]?.string ?? "?").foregroundStyle(.primary)
                                 Text((c["list"]?.string ?? "") + (c["group_by_person"]?.bool == true ? " · By Person" : ""))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
@@ -818,7 +847,7 @@ private struct ModelPage: View {
             } else if unsupported {
                 Section {
                     Text("Update the brain to pick a model from a list.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.secondary)
                     ToggleField(store: store, path: "llm.disable_thinking", label: "Skip Thinking")
                 }
             }
@@ -915,7 +944,7 @@ private struct ConnectorPage: View {
                     }
                     if let s = status {
                         Section {
-                            Text(s.funnelCommand).font(.caption.monospaced()).textSelection(.enabled)
+                            Text(s.funnelCommand).font(.footnote.monospaced()).textSelection(.enabled)
                             copyButton("Copy Command", s.funnelCommand)
                         } header: {
                             Text("Make It Reachable")
@@ -951,7 +980,7 @@ private struct ConnectorPage: View {
     private var address: some View {
         Section {
             if let url = status?.url {
-                Text(url).font(.caption.monospaced()).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                Text(url).font(.footnote.monospaced()).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                 copyButton("Copy Address", url)
                     .accessibilityIdentifier("connector-copy")
             } else if status?.needsHttps == true {

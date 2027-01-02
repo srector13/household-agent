@@ -70,7 +70,7 @@ struct ReminderRow: View {
                 Task { if !(await TodoWork.setDone(TodoRef(item), on, app: app)) { done = nil } }
             } label: {
                 Image(systemName: isDone ? "largecircle.fill.circle" : "circle")
-                    .font(.title3)
+                    .font(.title2)
                     .foregroundStyle(isDone ? Color.accentColor : Color.secondary.opacity(0.6))
             }
             .buttonStyle(.borderless)
@@ -144,7 +144,7 @@ struct StepsChecklist: View {
                 Button { Task { await run { try await $0.steps(item.id, toggle: i) } } } label: {
                     HStack(spacing: 12) {
                         Image(systemName: done.contains(i) ? "checkmark.circle.fill" : "circle")
-                            .font(.title3).foregroundStyle(done.contains(i) ? Color.accentColor : Color.secondary.opacity(0.6))
+                            .font(.title2).foregroundStyle(done.contains(i) ? Color.accentColor : Color.secondary.opacity(0.6))
                         Text(s).strikethrough(done.contains(i)).foregroundStyle(done.contains(i) ? .secondary : .primary)
                         Spacer(minLength: 0)
                     }
@@ -158,7 +158,7 @@ struct StepsChecklist: View {
             }
             Button { Task { await magic() } } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "wand.and.stars").font(.title3).foregroundStyle(.tint)
+                    Image(systemName: "wand.and.stars").font(.title2).foregroundStyle(.tint)
                         .symbolEffect(.pulse, isActive: thinking)
                     Text(steps.isEmpty ? "Break It Down" : "Break It Down Again")
                         .foregroundStyle(.tint)
@@ -168,7 +168,7 @@ struct StepsChecklist: View {
             .disabled(thinking)
             .accessibilityIdentifier("break-it-down")
             HStack(spacing: 12) {
-                Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.tint)
+                Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(.tint)
                 TextField("Add a Step", text: $newStep)
                     .focused($adding)
                     .submitLabel(.done)

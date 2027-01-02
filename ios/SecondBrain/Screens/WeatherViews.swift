@@ -19,6 +19,7 @@ struct WeatherSuggestionCard: View {
     /// Where this suggestion stands among those waiting: "1 of 3". Shown when there is more than one.
     var index: Int = 1
     var total: Int = 1
+    var focus = false
     @State private var busy = false
 
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
@@ -31,7 +32,7 @@ struct WeatherSuggestionCard: View {
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
+        .cardSurface(focus: focus)
     }
 
     private var head: some View {
@@ -42,16 +43,16 @@ struct WeatherSuggestionCard: View {
                 Image(systemName: symbol)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(palette.0, palette.1)
-                    .font(.title3)
+                    .font(.title2)
                     .frame(width: slot)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Space.hair) {
                     Text(prompt)
-                        .font(.subheadline)
+                        .font(Typo.body)
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(verbatim: detail)
-                        .font(.footnote)
+                        .font(Typo.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -61,7 +62,7 @@ struct WeatherSuggestionCard: View {
             .frame(minHeight: slot)
             if total > 1 {
                 Text(verbatim: "\(index) of \(total)")
-                    .font(.caption)
+                    .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .fixedSize()

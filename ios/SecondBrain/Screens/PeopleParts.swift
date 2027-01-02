@@ -378,12 +378,12 @@ extension View {
             .alignmentGuide(.listRowSeparatorTrailing) { d in d.width - Space.l }
     }
 
-    /// What every People list has: grouped cards 24 pt apart, the first content 12 pt under the title
-    /// row, and rows as short as their own design (a 36 pt label row).
+    /// What every People list has: grouped cards 32 pt apart, the first content 8 pt under the bar,
+    /// and rows as short as their own design (a 40 pt label row).
     func peopleListStyle() -> some View {
         listStyle(.insetGrouped)
-            .listSectionSpacing(Space.xl)
-            .contentMargins(.top, Space.m, for: .scrollContent)
+            .listSectionSpacing(Space.xxl)
+            .contentMargins(.top, Space.s, for: .scrollContent)
             .readableRows()
             .environment(\.defaultMinListRowHeight, 1)
     }
@@ -553,7 +553,7 @@ struct PeopleFace: View {
                     .overlay(alignment: .topTrailing) {
                         if count > 0 {
                             // 4 pt right and 2 pt up from the photo's corner, plus the 2 pt ring.
-                            CountBadge(count, kind: .neutral, ring: Tone.page).offset(x: 6, y: -4)
+                            CountBadge(count, kind: .neutral, ring: Tone.ground).offset(x: 6, y: -4)
                         }
                     }
                 Text(verbatim: person.label)
@@ -631,6 +631,8 @@ struct PeopleAttentionRow: View {
 
     let item: PeopleAttention
     let person: Person?
+    /// The first row of the tab: on focus glass, with the one filled button.
+    var focus = false
     let showGifts: () -> Void
 
     var body: some View {
@@ -641,9 +643,10 @@ struct PeopleAttentionRow: View {
                  short: words.short,
                  meta: words.meta,
                  trailing: trailing(words),
+                 strong: focus,
                  id: "attention-row",
                  action: { app.navigate(.person(item.key), in: .people) })
-            .brainListRow()
+            .brainListRow(focus: focus)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 if item.nudgeId != nil {
                     SwipeAction(dismissLabel, symbol: "xmark") { Task { await nudge(.dismiss) } }
@@ -661,7 +664,7 @@ struct PeopleAttentionRow: View {
 
     private func trailing(_ words: PeopleAttentionWords) -> BrainRow.Trailing {
         guard let verb = words.verb else { return .chevron }
-        return .button(verb.word, id: "attention-" + item.kind, label: words.spoken(verb, name: item.label),
+        return .button(verb.word, prominent: focus, id: "attention-" + item.kind, label: words.spoken(verb, name: item.label),
                        action: { act(verb, words: words) })
     }
 

@@ -14,9 +14,9 @@ import SwiftUI
 
 /// The rail's guides, grown with the text size. Worked out once and handed to every row.
 struct TodayRailMetrics: Equatable {
-    /// From the page's edge to the lead slot: 62 pt at the default size.
+    /// From the page's edge to the lead slot: 72 pt at the default size.
     var gutter: CGFloat
-    /// The slot rings and capsules sit in, the shared row's: 36 pt.
+    /// The slot rings and capsules sit in: 32 pt, narrower than a card row's so titles keep their room.
     var slot: CGFloat
     /// The height of a title's line (`.body`).
     var titleLine: CGFloat
@@ -30,7 +30,11 @@ struct TodayRailMetrics: Equatable {
     /// The line everything hangs on.
     var lineX: CGFloat { gutter + slot / 2 }
     /// Where every title and meta line starts.
-    var textEdge: CGFloat { gutter + slot + Space.m }
+    var textEdge: CGFloat { gutter + slot + Self.gap }
+    /// From the slot to the words.
+    static let gap: CGFloat = Space.s
+    /// The slot at the default text size.
+    static let slotBase: CGFloat = 32
 }
 
 // MARK: - The rail
@@ -56,7 +60,7 @@ struct TodayRail: View {
 
     @State private var openFolds: Set<TodayFold> = []
 
-    @ScaledMetric(relativeTo: .caption) private var gutterText: CGFloat = 52
+    @ScaledMetric(relativeTo: .footnote) private var gutterText: CGFloat = 62
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @ScaledMetric(relativeTo: .body) private var titleLine: CGFloat = 22
     @ScaledMetric(relativeTo: .footnote) private var chipLine: CGFloat = 26
@@ -67,7 +71,7 @@ struct TodayRail: View {
     private var metrics: TodayRailMetrics {
         let restacks = typeSize.isAccessibilitySize
         return TodayRailMetrics(gutter: restacks ? 7 : 10 + gutterText,
-                                slot: Size.scaled(Size.lead, by: scale),
+                                slot: Size.scaled(TodayRailMetrics.slotBase, by: scale),
                                 titleLine: titleLine, chipLine: chipLine, labelLine: labelLine,
                                 restacks: restacks)
     }
@@ -158,7 +162,7 @@ struct TodayRail: View {
         var markY: CGFloat?
         if case .todo(_, let gutter) = item.row {
             // A ring is level with its title's first line, not with the middle of its row.
-            var y = 6 + metrics.titleLine / 2
+            var y = 10 + metrics.titleLine / 2
             if metrics.restacks, gutter.text != nil { y += metrics.labelLine + Space.xs }
             markY = y
         }
@@ -302,7 +306,7 @@ struct TodayRailLine<Content: View>: View {
         if let text = gutter.text {
             // One line that is never cut: wider than the gutter, it runs on into the page margin.
             Text(verbatim: text)
-                .font(.caption.weight(.medium))
+                .font(.footnote.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(primary && gutter.isTime ? Color.primary : Color.secondary)
                 .lineLimit(1)
@@ -336,7 +340,7 @@ struct TodayAllDayRow: View {
                     chip(entry)
                 }
             }
-            .padding(.leading, metrics.slot)
+            .padding(.leading, metrics.slot + TodayRailMetrics.gap)
             .padding(.trailing, Space.l)
             .padding(.vertical, 1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,7 +377,7 @@ struct TodayBehindRow: View {
 
     var body: some View {
         TodayRailLine(gutter: gutter, primary: false, metrics: metrics) {
-            HStack(alignment: .center, spacing: Space.m) {
+            HStack(alignment: .center, spacing: TodayRailMetrics.gap) {
                 mark.frame(width: metrics.slot)
                 Button(action: open) {
                     FitTitle(e.title, short: e.shortTitle)
@@ -395,12 +399,12 @@ struct TodayBehindRow: View {
             let tint = Color(hex: e.color) ?? Color(uiColor: .systemGray)
             // The calendar's colour mixed into the page, opaque, so the line does not show through.
             Capsule()
-                .fill(Tone.page)
+                .fill(Tone.ground)
                 .overlay { Capsule().fill(tint.opacity(0.45)) }
-                .frame(width: 10, height: 22)
+                .frame(width: 8, height: 24)
                 .accessibilityHidden(true)
         } else {
-            CheckRing(done: done, color: ring, surface: Tone.page, id: "tick-" + e.title, action: toggle)
+            CheckRing(done: done, color: ring, surface: Tone.ground, id: "tick-" + e.title, action: toggle)
         }
     }
 }
@@ -426,7 +430,7 @@ struct TodayNowRow: View {
                 .fill(Tone.red)
                 .frame(height: 2)
         }
-        .frame(minHeight: 30)
+        .frame(minHeight: 32)
         .padding(.trailing, Space.l)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Now, " + BrainDate.time(now)))
@@ -435,7 +439,7 @@ struct TodayNowRow: View {
 
     private func pill(_ time: String) -> some View {
         Text(verbatim: time)
-            .font(.caption.weight(.bold))
+            .font(.footnote.weight(.bold))
             .monospacedDigit()
             .foregroundStyle(Tone.onRed)
             .lineLimit(1)
@@ -448,7 +452,7 @@ struct TodayNowRow: View {
     private var dot: some View {
         ZStack {
             // The page colour under the halo, so the line stops at it.
-            Circle().fill(Tone.page).frame(width: 20, height: 20)
+            Circle().fill(Tone.ground).frame(width: 20, height: 20)
             Circle().fill(Tone.red.opacity(0.2)).frame(width: 20, height: 20)
             Circle().fill(Tone.red).frame(width: 12, height: 12)
         }
@@ -472,13 +476,14 @@ struct TodayTodoRow: View {
     let open: () -> Void
 
     var body: some View {
-        // The gutter's time or word is level with the title's first line (6 pt down, as the row pads).
-        TodayRailLine(gutter: gutter, primary: true, metrics: metrics, labelTop: 6, labelHeight: metrics.titleLine) {
+        // The gutter's time or word is level with the title's first line (10 pt down, as the row pads).
+        TodayRailLine(gutter: gutter, primary: true, metrics: metrics, labelTop: 10, labelHeight: metrics.titleLine) {
             BrainRow(lead: .ring(done: todo.done, color: todo.ringColor(done: todo.done), id: "tick-" + e.title,
                                  toggle: toggle),
                      title: e.title, short: e.shortTitle, meta: TodayWords.meta(e, done: todo.done, now: now),
-                     sparkle: e.originEventId != nil, struck: struck, selected: selected, surface: Tone.page,
-                     inset: 0, id: "row-" + e.title, action: open)
+                     sparkle: e.originEventId != nil, struck: struck, selected: selected, surface: Tone.ground,
+                     inset: 0, leadSlot: TodayRailMetrics.slotBase, leadGap: TodayRailMetrics.gap, id: "row-" + e.title,
+                     action: open)
         }
     }
 }
@@ -515,7 +520,7 @@ struct TodayEventRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text(verbatim: TodayWords.eventSpoken(e)))
             .accessibilityIdentifier("event-" + e.title)
-            .padding(.vertical, 3)
+            .padding(.vertical, Space.xs)
             .padding(.trailing, Space.l)
         }
     }
@@ -533,7 +538,7 @@ struct TodayEventRow: View {
                 TodayNote(symbol: TodayWords.weatherSymbol(weather), text: weather, medium: true)
             }
         }
-        .padding(.horizontal, Space.m)
+        .padding(.horizontal, TodayRailMetrics.gap)
         .padding(.vertical, Space.s)
         .frame(maxWidth: .infinity, minHeight: TodayWords.eventHeight(e), alignment: .leading)
         .background(Tone.wash(tint), in: .rect(cornerRadius: Radius.inner, style: .continuous))
@@ -616,7 +621,7 @@ struct TodayFoldLine: View {
 /// Three rows in the shape of the day, while a day loads. The strip above stays as it is.
 struct TodayRailPlaceholder: View {
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .caption) private var gutterText: CGFloat = 52
+    @ScaledMetric(relativeTo: .footnote) private var gutterText: CGFloat = 62
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @ScaledMetric(relativeTo: .body) private var titleLine: CGFloat = 22
 
@@ -629,14 +634,15 @@ struct TodayRailPlaceholder: View {
     var body: some View {
         let restacks = typeSize.isAccessibilitySize
         let gutter: CGFloat = restacks ? 7 : 10 + gutterText
-        let slot = Size.scaled(Size.lead, by: scale)
+        let slot = Size.scaled(TodayRailMetrics.slotBase, by: scale)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(Self.shapes.enumerated()), id: \.offset) { index, shape in
                 BrainRow(lead: .ring(done: false, color: .secondary, toggle: {}), title: shape.0,
-                         meta: [MetaPart(shape.1)], surface: Tone.page, inset: 0)
+                         meta: [MetaPart(shape.1)], surface: Tone.ground, inset: 0,
+                         leadSlot: TodayRailMetrics.slotBase, leadGap: TodayRailMetrics.gap)
                     .padding(.leading, gutter)
                     .background(alignment: .topLeading) {
-                        TodaySpine(above: index > 0, below: index < Self.shapes.count - 1, markY: 6 + titleLine / 2,
+                        TodaySpine(above: index > 0, below: index < Self.shapes.count - 1, markY: 10 + titleLine / 2,
                                    x: gutter + slot / 2, color: Tone.hairline)
                     }
             }
