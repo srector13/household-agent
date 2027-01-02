@@ -5,6 +5,7 @@ import SwiftUI
 // Search is a round button beside the title; its field opens under the title when asked for.
 
 struct ListsView: View {
+    @Environment(AppModel.self) private var app
     @State private var searching = false
     @State private var query = ""
     @State private var heroGone = false
@@ -16,8 +17,11 @@ struct ListsView: View {
         .navigationTitle("Lists")
         // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
         .toolbarTitleDisplayMode(.inline)
+        .toolbar(removing: app.wide ? .title : nil)
         .toolbar {
-            ToolbarItem(placement: .principal) { HeroBarTitle(title: "Lists", shown: heroGone || searching) }
+            if !app.wide {
+                ToolbarItem(placement: .principal) { HeroBarTitle(title: "Lists", shown: heroGone || searching) }
+            }
             if !searching {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

@@ -96,10 +96,15 @@ struct TimelineHome: View {
             .navigationTitle(title)
             // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
             .toolbarTitleDisplayMode(.inline)
+            // iPad: the sidebar or the tabs along the top already say where you are, and the tabs sit
+            // where a title would; the bar carries none.
+            .toolbar(removing: app.wide ? .title : nil)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    HeroBarTitle(title: title, caption: shown.flatMap { TodayNext.of($0, now: $0.nowDate ?? Date())?.caption },
-                                 shown: heroGone)
+                if !app.wide {
+                    ToolbarItem(placement: .principal) {
+                        HeroBarTitle(title: title, caption: shown.flatMap { TodayNext.of($0, now: $0.nowDate ?? Date())?.caption },
+                                     shown: heroGone)
+                    }
                 }
                 bar
             }

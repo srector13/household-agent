@@ -17,8 +17,11 @@ struct PeopleView: View {
         .navigationTitle("People")
         // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
         .toolbarTitleDisplayMode(.inline)
+        .toolbar(removing: app.wide ? .title : nil)
         .toolbar {
-            ToolbarItem(placement: .principal) { HeroBarTitle(title: "People", shown: heroGone) }
+            if !app.wide {
+                ToolbarItem(placement: .principal) { HeroBarTitle(title: "People", shown: heroGone) }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     searching = true

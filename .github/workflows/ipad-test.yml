@@ -50,6 +50,7 @@ jobs:
           echo "::error::devhost did not start"; cat devhost.log; exit 1
 
       - name: Run the test
+        timeout-minutes: 30
         env:
           TEST_NAME: ${{ inputs.test }}
         shell: bash
@@ -80,7 +81,7 @@ jobs:
           # tests"); one retry on the same, now warm, simulator gets past it.
           for attempt in 1 2; do
             rm -rf ui-ipad.xcresult
-            if xcodebuild test \
+            if perl -e 'alarm 780; exec @ARGV' xcodebuild test \
                 -project ios/SecondBrain.xcodeproj -scheme SecondBrain \
                 -destination "platform=iOS Simulator,id=$IPAD" \
                 -only-testing:SecondBrainUITests/ScreenshotTests/$TEST_NAME \

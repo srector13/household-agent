@@ -65,7 +65,12 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             // The page says its own name at 48 pt; the bar takes it over once that has scrolled away.
             .toolbarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .principal) { HeroBarTitle(title: "Settings", shown: heroGone) } }
+            .toolbar(removing: app.wide ? .title : nil)
+            .toolbar {
+                if !app.wide {
+                    ToolbarItem(placement: .principal) { HeroBarTitle(title: "Settings", shown: heroGone) }
+                }
+            }
             .ambientGround(.neutral)
     }
 

@@ -143,6 +143,7 @@ jobs:
       - name: iPad screenshot tests
         if: always()
         continue-on-error: true
+        timeout-minutes: 30
         shell: bash
         run: |
           set -o pipefail
@@ -171,7 +172,7 @@ jobs:
           # tests"); one retry on the same, now warm, simulator gets past it.
           for attempt in 1 2; do
             rm -rf ui-ipad.xcresult
-            if xcodebuild test \
+            if perl -e 'alarm 780; exec @ARGV' xcodebuild test \
                 -project ios/SecondBrain.xcodeproj -scheme SecondBrain \
                 -destination "platform=iOS Simulator,id=$IPAD" \
                 -only-testing:SecondBrainUITests/ScreenshotTests/testIPadScreenshots \
