@@ -147,17 +147,17 @@ export component Ambient inherits Rectangle {
     property <bool> d: Theme.dark;
     property <color> a: kind == "tint" ? tint.with-alpha(d ? 0.40 : 0.52)
         : kind == "morning" ? (d ? #8A4A22 : #FFC39B) : kind == "golden" ? (d ? #9A5214 : #FFB36B)
-        : kind == "rain" ? (d ? #2E4054 : #A6B7C9) : kind == "night" ? (d ? #0D3566 : #8EA9DA)
+        : kind == "rain" ? (d ? #2E4054 : #A6B7C9) : kind == "night" ? (d ? #0D3566 : #6FA3D0)
         : kind == "warm" ? (d ? #7A4428 : #FFC7A6) : kind == "neutral" ? (d ? #2A3444 : #C9D3E2)
         : (d ? #0C5A9E : #86C5FF);
     property <color> b: kind == "tint" ? tint.with-alpha(d ? 0.22 : 0.28)
         : kind == "morning" ? (d ? #5A3420 : #FFE0B0) : kind == "golden" ? (d ? #7A2E22 : #FF9C86)
-        : kind == "rain" ? (d ? #1F2C3A : #C6D2DE) : kind == "night" ? (d ? #08404C : #B6C6E6)
+        : kind == "rain" ? (d ? #1F2C3A : #C6D2DE) : kind == "night" ? (d ? #08404C : #A9C8E0)
         : kind == "warm" ? (d ? #4A2C1E : #FFE2C2) : kind == "neutral" ? (d ? #1A212C : #E2E8F0)
         : (d ? #0A3A66 : #C4E4FF);
     property <color> base: kind == "tint" ? tint.with-alpha(d ? 0.14 : 0.16)
         : kind == "morning" ? (d ? #1C100A : #FFEBDC) : kind == "golden" ? (d ? #1E1008 : #FFE3C6)
-        : kind == "rain" ? (d ? #0B1118 : #DAE2EA) : kind == "night" ? (d ? #040A14 : #D5DDEE)
+        : kind == "rain" ? (d ? #0B1118 : #DAE2EA) : kind == "night" ? (d ? #040A14 : #D3E0EC)
         : kind == "warm" ? (d ? #160D09 : #FBECE2) : kind == "neutral" ? (d ? #0A0D12 : #E9EDF3)
         : (d ? #061A2E : #DDEEFF);
     property <color> spot: kind == "morning" ? (d ? #B06A30 : #FFF2D2) : kind == "golden" ? (d ? #C47A1E : #FFE08A)

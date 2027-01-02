@@ -44,8 +44,13 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                 ForEach(Array(items.prefix(3).enumerated()).reversed(), id: \.element.id) { i, item in
                     card(item)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        // The card in front is the sheet's one bright panel; the ones behind it are content glass.
-                        .cardSurface(focus: i == 0)
+                        // Solid, not glass: the cards lie on top of each other, and the next one's words
+                        // must not show through the one in front.
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Tone.edge, lineWidth: 1)
+                        }
+                        .shadow(color: .black.opacity(i == 0 ? 0.10 : 0.04), radius: 20, y: 8)
                         .overlay(alignment: .topTrailing) {
                             if i == 0 { DeckStamp(text: yesStamp, color: yesTint, amount: (offset.width - 30) / 80, tilt: 12) }
                         }

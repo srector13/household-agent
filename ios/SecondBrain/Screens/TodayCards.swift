@@ -113,6 +113,9 @@ struct TodayCardStack: View {
                     .opacity(1 - 0.25 * Double(depth))
             }
         }
+        // Only what sticks out under the first card: the card is glass, and an edge behind it would show
+        // through.
+        .mask(alignment: .bottom) { Rectangle().frame(height: CGFloat(count) * Space.s) }
         .accessibilityHidden(true)
     }
 

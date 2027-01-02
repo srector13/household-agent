@@ -57,7 +57,7 @@ enum AmbientKind: Equatable {
         case (.morning, false): return Palette(a: c(0xFFC39B), b: c(0xFFE0B0), spot: c(0xFFF2D2), base: c(0xFFEBDC))
         case (.golden, false): return Palette(a: c(0xFFB36B), b: c(0xFF9C86), spot: c(0xFFE08A), base: c(0xFFE3C6))
         case (.rain, false): return Palette(a: c(0xA6B7C9), b: c(0xC6D2DE), spot: nil, base: c(0xDAE2EA))
-        case (.night, false): return Palette(a: c(0x8EA9DA), b: c(0xB6C6E6), spot: nil, base: c(0xD5DDEE))
+        case (.night, false): return Palette(a: c(0x6FA3D0), b: c(0xA9C8E0), spot: nil, base: c(0xD3E0EC))
         case (.warm, false): return Palette(a: c(0xFFC7A6), b: c(0xFFE2C2), spot: nil, base: c(0xFBECE2))
         case (.neutral, false): return Palette(a: c(0xC9D3E2), b: c(0xE2E8F0), spot: nil, base: c(0xE9EDF3))
         case (.day, true): return Palette(a: c(0x0C5A9E), b: c(0x0A3A66), spot: c(0x2A86C8), base: c(0x061A2E))
