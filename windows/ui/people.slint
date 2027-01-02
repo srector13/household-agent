@@ -66,12 +66,12 @@ component PinCell inherits Rectangle {
                     border-radius: 10px;
                     background: Theme.text;
                     border-width: 2px;
-                    border-color: Theme.layer;
+                    border-color: Theme.solid-layer;
                     badge := Text {
                         text: root.pin.count;
                         font-size: Theme.f-caption;
                         font-weight: 600;
-                        color: Theme.layer;
+                        color: Theme.solid-layer;
                     }
                 }
             }
@@ -295,11 +295,21 @@ export component PeoplePage inherits HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;
             spacing: 12px;
-            Text {
-                text: "People";
-                font-size: Theme.f-title;
-                font-weight: 600;
-                color: Theme.text;
+            VerticalLayout {
+                spacing: 0px;
+                if root.needs.length > 0: Text {
+                    text: root.need-count + (root.need-count == "1" ? " NEEDS YOU" : " NEED YOU");
+                    font-size: Theme.f-micro;
+                    font-weight: 600;
+                    letter-spacing: 0.6px;
+                    color: Theme.sub;
+                }
+                Text {
+                    text: "People";
+                    font-size: Theme.f-display;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
             }
             find := Field {
                 glyph: Glyph.search;
@@ -327,11 +337,10 @@ export component PeoplePage inherits HorizontalLayout {
                         clicked => { root.select(p.key); }
                     }
                 }
-                if root.needs.length > 0: Heading {
-                    text: "Needs attention";
-                    count: root.need-count;
-                }
+                if root.needs.length > 0: Rectangle { height: Theme.s3; }
+                // What you owe somebody is the page's one bright panel.
                 if root.needs.length > 0: Card {
+                    bright: true;
                     clip: true;
                     VerticalLayout {
                         padding: 1px;

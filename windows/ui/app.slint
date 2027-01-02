@@ -3,7 +3,7 @@
 // WinTray, WinCapture).
 import { ScrollView, TextEdit, ComboBox, Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Entry, Todo, Day, Face, Meta, MenuItem, MetaLine, TitleText, Glyph, Icon, Card, Caption, FButton, CheckRing, Avatar, Logo, TimelineRow, TodoRow, Field, SettingsCard, Toggle, KeyCap } from "parts.slint";
+import { Entry, Todo, Day, Face, Meta, MenuItem, MetaLine, TitleText, Glyph, Icon, Card, Ambient, Caption, FButton, CheckRing, Avatar, Logo, TimelineRow, TodoRow, Field, SettingsCard, Toggle, KeyCap } from "parts.slint";
 import { Block, Line } from "blocks.slint";
 import { ListsPage, NavLine } from "lists.slint";
 import { PeoplePage, PinFace, PinRow, NeedRow, PersonRow } from "people.slint";
@@ -185,21 +185,31 @@ component SectionTitle inherits HorizontalLayout {
     }
 }
 
+/// The top of a page: a small label in capitals, the page's name at 40 px, one line under it.
 component PageTitle inherits VerticalLayout {
+    in property <string> label;
     in property <string> title;
     in property <string> subtitle;
-    spacing: 2px;
+    spacing: 0px;
+    if root.label != "": Text {
+        text: root.label;
+        font-size: Theme.f-micro;
+        font-weight: 600;
+        letter-spacing: 0.6px;
+        color: Theme.sub;
+        wrap: word-wrap;
+    }
     Text {
         text: root.title;
-        font-size: Theme.f-title;
+        font-size: Theme.f-display;
         font-weight: 600;
         color: Theme.text;
         wrap: word-wrap;
     }
     if root.subtitle != "": Text {
         text: root.subtitle;
-        font-size: Theme.f-caption;
-        color: Theme.sub;
+        font-size: Theme.f-body;
+        color: Theme.text;
         wrap: word-wrap;
     }
 }
@@ -257,12 +267,63 @@ component TodaySide inherits VerticalLayout {
     in property <bool> has-review;
     in property <int> review-count;
     in property <ReviewCard> review;
+    in property <bool> has-next;
+    in property <string> next-label;
+    in property <string> next-title;
+    in property <string> next-detail;
+    in property <color> next-color;
+    in property <string> next-id;
     callback add-review();
     callback edit-review();
     callback skip-review();
     callback add-todo(string);
+    callback open-next();
     spacing: Theme.s4;
     alignment: start;
+    // The page's one bright panel: what is on now, what is next, or that the rest of the day is yours.
+    if root.has-next: Card {
+        bright: true;
+        accessible-role: button;
+        accessible-label: root.next-label + ". " + root.next-title + ". " + root.next-detail;
+        HorizontalLayout {
+            padding: Theme.s4;
+            spacing: Theme.s4;
+            Rectangle {
+                width: 4px;
+                border-radius: 2px;
+                background: root.next-color;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 0px;
+                Text {
+                    text: root.next-label;
+                    font-size: Theme.f-micro;
+                    font-weight: 600;
+                    letter-spacing: 0.6px;
+                    color: Theme.sub;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.next-title;
+                    font-size: Theme.f-subtitle;
+                    font-weight: 600;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if root.next-detail != "": Text {
+                    text: root.next-detail;
+                    font-size: Theme.f-caption;
+                    color: Theme.sub;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if root.next-id != "": TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open-next(); }
+        }
+    }
     if root.has-review: Card {
         VerticalLayout {
             padding: Theme.s4;
@@ -505,6 +566,11 @@ export component MainWindow inherits Window {
 
     in property <bool> dark-mode;
     in property <bool> mica-on;
+    // The light behind the window: Today's follows the hour and the weather ("day", "morning", "golden",
+    // "rain", "night"); People is warm, Settings neutral, Lists the day's blue.
+    in property <string> today-light: "day";
+    property <string> light: root.page == "today" ? root.today-light : root.page == "people" ? "warm"
+        : root.page == "lists" ? "day" : "neutral";
     init => { Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
     changed dark-mode => { Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
 
@@ -540,6 +606,12 @@ export component MainWindow inherits Window {
     in property <bool> empty-retry;
     in property <ReviewCard> review-top;
     in property <bool> has-review;
+    in property <bool> has-next;
+    in property <string> next-label;
+    in property <string> next-title;
+    in property <string> next-detail;
+    in property <color> next-color;
+    in property <string> next-id;
     callback prev-week();
     callback next-week();
     callback pick-day(string);
@@ -764,6 +836,10 @@ export component MainWindow inherits Window {
     // Shortcuts (Ctrl+K, Ctrl+N, F5, ← / → on Review → Learned) need keyboard focus somewhere in the
     // window from the start, not only once a text box was clicked.
     forward-focus: keys;
+
+    Ambient {
+        kind: root.light;
+    }
 
     keys := FocusScope {
         preferred-width: 1280px;
@@ -1049,8 +1125,9 @@ export component MainWindow inherits Window {
                                 padding-right: 16px;
                                 spacing: Theme.s2;
                                 PageTitle {
+                                    label: root.header-date.to-uppercase();
                                     title: "Today";
-                                    subtitle: root.header-date + (root.header-weather != "" ? " · " + root.header-weather : "");
+                                    subtitle: root.header-weather;
                                     horizontal-stretch: 1;
                                 }
                                 VerticalLayout {
@@ -1176,6 +1253,13 @@ export component MainWindow inherits Window {
                                             horizontal-stretch: 1;
                                             spacing: Theme.s4;
                                             if sv1.visible-width < 700px: TodaySide {
+                                                has-next: root.has-next;
+                                                next-label: root.next-label;
+                                                next-title: root.next-title;
+                                                next-detail: root.next-detail;
+                                                next-color: root.next-color;
+                                                next-id: root.next-id;
+                                                open-next => { root.open-entry(root.next-id); }
                                                 has-review: root.has-review;
                                                 review-count: root.review-count;
                                                 review: root.review-top;
@@ -1220,6 +1304,13 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                         if sv1.visible-width >= 700px: TodaySide {
+                                            has-next: root.has-next;
+                                            next-label: root.next-label;
+                                            next-title: root.next-title;
+                                            next-detail: root.next-detail;
+                                            next-color: root.next-color;
+                                            next-id: root.next-id;
+                                            open-next => { root.open-entry(root.next-id); }
                                             width: 340px;
                                             has-review: root.has-review;
                                             review-count: root.review-count;
@@ -1882,7 +1973,7 @@ export component MainWindow inherits Window {
                         x: (parent.width - self.width) / 2;
                         y: max(20px, (parent.height - self.height) / 2);
                         border-radius: 8px;
-                        background: Theme.card;
+                        background: Theme.solid;
                         border-width: 1px;
                         border-color: Theme.border;
                         drop-shadow-blur: 30px;
@@ -1943,7 +2034,7 @@ export component MainWindow inherits Window {
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                         border-radius: 8px;
-                        background: Theme.card;
+                        background: Theme.solid;
                         border-width: 1px;
                         border-color: Theme.border;
                         drop-shadow-blur: 30px;
@@ -1981,7 +2072,7 @@ export component MainWindow inherits Window {
                                 wrap: word-wrap;
                             }
                             Rectangle {
-                                background: Theme.layer;
+                                background: Theme.solid-layer;
                                 border-radius: 6px;
                                 VerticalLayout {
                                     padding: 12px;
@@ -2035,7 +2126,7 @@ export component MainWindow inherits Window {
                         width: 400px;
                         height: parent.height - 24px;
                         border-radius: 8px;
-                        background: Theme.card;
+                        background: Theme.solid;
                         border-width: 1px;
                         border-color: Theme.border;
                         drop-shadow-blur: 24px;
@@ -2193,7 +2284,7 @@ export component MainWindow inherits Window {
                                         Caption { text: "From"; }
                                         Rectangle {
                                             border-radius: 6px;
-                                            background: Theme.layer;
+                                            background: Theme.solid-layer;
                                             VerticalLayout {
                                                 padding: 12px;
                                                 Text {
@@ -2261,7 +2352,7 @@ export component MainWindow inherits Window {
                         width: min(620px, parent.width - 40px);
                         height: parent.height - 80px;
                         border-radius: 8px;
-                        background: Theme.card;
+                        background: Theme.solid;
                         border-width: 1px;
                         border-color: Theme.border;
                         drop-shadow-blur: 32px;
@@ -2546,7 +2637,7 @@ export component MainWindow inherits Window {
                         width: min(620px, parent.width - 40px);
                         height: parent.height - 80px;
                         border-radius: 8px;
-                        background: Theme.card;
+                        background: Theme.solid;
                         border-width: 1px;
                         border-color: Theme.border;
                         drop-shadow-blur: 32px;
@@ -2956,7 +3047,7 @@ export component TrayFlyout inherits Window {
                     padding-right: 12px;
                     Rectangle {
                         border-radius: 6px;
-                        background: Theme.card;
+                        background: Theme.solid;
                         border-width: 1px;
                         border-color: Theme.border;
                         clip: true;
@@ -3236,7 +3327,7 @@ export component CapturePalette inherits Window {
                     Caption { text: root.mode == "ask" ? "ASK" : "YOUR BRAIN WILL MAKE"; }
                     Rectangle {
                         border-radius: 6px;
-                        background: Theme.card;
+                        background: Theme.solid;
                         border-width: 1px;
                         border-color: Theme.border;
                         clip: true;

@@ -3,10 +3,17 @@ import { Palette } from "std-widgets.slint";
 
 export global Theme {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    out property <color> mica: dark ? #202020 : #EFF3F7;
-    out property <color> layer: dark ? #272727 : #F9F9F9;
-    out property <color> card: dark ? #2D2D2D : #FFFFFF;
-    out property <color> border: dark ? #FFFFFF12 : #E5E5E5;
+    out property <color> mica: dark ? #1A1A1C : #EFF3F7;
+    // Layered glass over the light. The content layer and every card are translucent; `focus` is the one
+    // bright panel of a page; `solid` is for what opens over the page (dialogs, menus, the flyout).
+    out property <color> layer: dark ? #FFFFFF08 : #FFFFFF73;
+    out property <color> card: dark ? #FFFFFF12 : #FFFFFFB8;
+    out property <color> focus: dark ? #FFFFFF26 : #FFFFFFF0;
+    out property <color> solid: dark ? #2D2D2D : #FFFFFF;
+    out property <color> solid-layer: dark ? #272727 : #F9F9F9;
+    out property <color> border: dark ? #FFFFFF14 : #FFFFFFCC;
+    // a hairline on a solid ground
+    out property <color> border-solid: dark ? #FFFFFF12 : #E5E5E5;
     out property <color> text: dark ? #FFFFFF : #1A1A1A;
     out property <color> sub: dark ? #C8C8C8 : #5D5D5D;
     out property <color> faint: dark ? #9A9A9A : #8A8A8A;
@@ -36,18 +43,23 @@ export global Theme {
     out property <color> error-bg: dark ? #44272A : #FDE7E9;
     // how much of a calendar's colour shows behind its event
     out property <float> wash-alpha: dark ? 0.26 : 0.15;
+    // Spacing on the 8 px grid, with a 4 px half-step.
     out property <length> s1: 4px;
     out property <length> s2: 8px;
-    out property <length> s3: 12px;
+    out property <length> s3: 16px;
     out property <length> s4: 16px;
     out property <length> s5: 24px;
+    out property <length> s6: 32px;
     out property <length> r-card: 8px;
-    out property <length> r-block: 6px;
+    out property <length> r-block: 8px;
     out property <length> r-ctl: 4px;
+    // The seven text sizes, at Windows sizes: display, title, headline, body, callout, caption, micro.
+    out property <length> f-display: 40px;
     out property <length> f-title: 28px;
     out property <length> f-subtitle: 20px;
     out property <length> f-body: 14px;
     out property <length> f-caption: 12px;
+    out property <length> f-micro: 11px;
     // Segoe Fluent Icons (Windows 11)
     in-out property <string> icon-font: "Segoe Fluent Icons";
 }

@@ -446,6 +446,93 @@ pub fn upcoming(t: &Timeline) -> Upcoming {
     Upcoming { next, later, anytime: todos.into_iter().take(5).collect(), more }
 }
 
+/// Today's one bright panel: what is on now, what is next, or that the rest of the day is yours.
+/// The same words as the iPhone's (`TodayNext`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NextUp {
+    /// "Next · in 1 h 14 min", "Now · until 5:00 PM", "First · 3:30 PM", "Nothing else today".
+    pub label: String,
+    pub title: String,
+    /// "4:00 – 5:00 PM · Ms. Lee's"; "6 done" when the day is clear.
+    pub detail: String,
+    /// The calendar's or list's colour; None for the clear-day panel.
+    pub color: Option<String>,
+    /// The entry it opens; empty for the clear-day panel.
+    pub id: String,
+}
+
+pub fn next_up(t: &Timeline) -> Option<NextUp> {
+    let now = naive(&t.now)?;
+    let start = |e: &TimelineEntry| -> Option<NaiveDateTime> {
+        if e.is_event() { e.start.as_deref().or(e.at.as_deref()).and_then(naive) } else { e.at.as_deref().and_then(naive) }
+    };
+    let timed: Vec<&TimelineEntry> =
+        t.entries.iter().filter(|e| if e.is_event() { !e.all_day } else { !e.done && e.due_time.is_some() && !e.carried }).collect();
+    let panel = |e: &TimelineEntry, label: String| {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(from) = start(e) {
+            let end = if e.is_event() { e.end.as_deref().and_then(naive) } else { None };
+            parts.push(time_range(from, end));
+        }
+        let place = e.location.as_deref().map(str::trim).filter(|p| !p.is_empty());
+        if let Some(p) = place.or(e.calendar.as_deref().filter(|c| !c.is_empty())) {
+            parts.push(p.to_string());
+        }
+        NextUp { label, title: e.title.clone(), detail: parts.join(" · "), color: e.color.clone(), id: e.id.clone() }
+    };
+    let clock = |d: NaiveDateTime| d.format("%-I:%M %p").to_string();
+    if t.date != t.today {
+        let e = timed.first()?;
+        return Some(panel(e, start(e).map(|s| format!("First · {}", clock(s))).unwrap_or_else(|| "First".into())));
+    }
+    if let Some(e) = timed.iter().find(|e| e.is_event() && !e.past && start(e).is_some_and(|s| s <= now)) {
+        let label = e.end.as_deref().and_then(naive).map(|d| format!("Now · until {}", clock(d))).unwrap_or_else(|| "Now".into());
+        return Some(panel(e, label));
+    }
+    if let Some(e) = timed.iter().find(|e| start(e).is_some_and(|s| s > now)) {
+        let minutes = start(e).map(|s| ((s - now).num_seconds() as f64 / 60.0).ceil() as i64).unwrap_or(0);
+        return Some(panel(e, format!("Next · {}", away(minutes))));
+    }
+    let done = t.entries.iter().filter(|e| !e.is_event() && e.done).count();
+    Some(NextUp {
+        label: "Nothing else today".into(),
+        title: "The rest of today is yours".into(),
+        detail: if done > 0 { format!("{done} done") } else { String::new() },
+        color: None,
+        id: String::new(),
+    })
+}
+
+/// "in 14 min", "in 1 h 14 min", "in 2 h", "now".
+pub fn away(minutes: i64) -> String {
+    match minutes {
+        m if m <= 0 => "now".into(),
+        m if m < 60 => format!("in {m} min"),
+        m if m % 60 == 0 => format!("in {} h", m / 60),
+        m => format!("in {} h {} min", m / 60, m % 60),
+    }
+}
+
+/// "4:00 – 5:00 PM", "11:30 AM – 12:30 PM", "4:00 PM".
+pub fn time_range(start: NaiveDateTime, end: Option<NaiveDateTime>) -> String {
+    let from = start.format("%-I:%M %p").to_string();
+    let Some(end) = end.filter(|e| *e > start) else { return from };
+    let to = end.format("%-I:%M %p").to_string();
+    if from[from.len() - 2..] == to[to.len() - 2..] { format!("{} – {to}", &from[..from.len() - 3]) } else { format!("{from} – {to}") }
+}
+
+/// The light behind Today: morning from 5, day from 8, golden hour from 4 PM, night from 7 PM; rain
+/// while the sun is up on a wet day. The same rule as the iPhone's.
+pub fn light(hour: u32, wet: bool) -> &'static str {
+    match hour {
+        5..=18 if wet => "rain",
+        5..=7 => "morning",
+        8..=15 => "day",
+        16..=18 => "golden",
+        _ => "night",
+    }
+}
+
 /// A to-do as a card's row.
 pub fn todo(e: &TimelineEntry, meta: Meta) -> Todo {
     Todo {
@@ -891,6 +978,41 @@ mod tests {
         assert!(event_sub(&e).ends_with("Legacy Barber Shop · Also on Family"), "{}", event_sub(&e));
         let old: TimelineEntry = serde_json::from_str(r#"{"id":"x","kind":"event","title":"Book club"}"#).unwrap();
         assert!(old.also_on.is_empty());
+    }
+
+    #[test]
+    fn next_up_says_what_is_on_next_or_nothing() {
+        let day = |now: &str, entries: &str| -> Timeline {
+            serde_json::from_str(&format!(r#"{{"date":"2026-12-27","today":"2026-12-27","now":"2026-12-27T{now}:00-06:00","entries":[{entries}]}}"#)).unwrap()
+        };
+        let piano = r##"{"id":"apple:p","kind":"event","title":"Piano lesson","start":"2026-12-27T16:00:00-06:00","end":"2026-12-27T17:00:00-06:00","location":"Ms. Lee's","color":"#FF9500"}"##;
+        let bill = r#"{"id":"item:b","kind":"reminder","title":"Pay the water bill","at":"2026-12-27T17:00:00-06:00","due":"2026-12-27","due_time":"17:00","calendar":"Household"}"#;
+        let done = r#"{"id":"item:d","kind":"reminder","title":"Return library books","at":"2026-12-27T14:47:00-06:00","done":true}"#;
+        let n = next_up(&day("14:46", &format!("{piano},{bill}"))).unwrap();
+        assert_eq!((n.label.as_str(), n.title.as_str(), n.detail.as_str()), ("Next · in 1 h 14 min", "Piano lesson", "4:00 – 5:00 PM · Ms. Lee's"));
+        assert_eq!(n.color.as_deref(), Some("#FF9500"));
+        let n = next_up(&day("16:20", &format!("{piano},{bill}"))).unwrap();
+        assert_eq!((n.label.as_str(), n.id.as_str()), ("Now · until 5:00 PM", "apple:p"));
+        let n = next_up(&day("16:20", bill)).unwrap();
+        assert_eq!((n.label.as_str(), n.detail.as_str()), ("Next · in 40 min", "5:00 PM · Household"));
+        let n = next_up(&day("18:12", done)).unwrap();
+        assert_eq!((n.label.as_str(), n.title.as_str(), n.detail.as_str(), n.id.as_str()),
+                   ("Nothing else today", "The rest of today is yours", "1 done", ""));
+        // another day: the first thing on it with a time
+        let mut other = day("14:46", piano);
+        other.date = "2026-12-28".into();
+        assert_eq!(next_up(&other).unwrap().label, "First · 4:00 PM");
+        assert_eq!(away(0), "now");
+        assert_eq!(away(120), "in 2 h");
+        assert_eq!(time_range(at("2026-12-27 11:30"), Some(at("2026-12-27 12:30"))), "11:30 AM – 12:30 PM");
+        assert_eq!(time_range(at("2026-12-27 16:00"), None), "4:00 PM");
+    }
+
+    #[test]
+    fn the_light_follows_the_hour_and_the_weather() {
+        assert_eq!([light(6, false), light(12, false), light(17, false), light(21, false), light(3, false)],
+                   ["morning", "day", "golden", "night", "night"]);
+        assert_eq!([light(12, true), light(17, true), light(21, true)], ["rain", "rain", "night"]);
     }
 
     #[test]

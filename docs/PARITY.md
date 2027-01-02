@@ -52,6 +52,11 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | In Cart / Bought Earlier, aisles from eight items, "already on the list" with Add Anyway, commas add several | ✅ | ✅ | ➖ | ✅ |
 | Saved things with Loved / Done; Completed page with Removed and Restore | ✅ | ✅ | ➖ | ✅ |
 | List widget (pick a list; tick from the Home Screen) and Add to List control | ➖ | ✅ extra large size | ✅ small to extra large, Lock Screen | ➖ widget; "Add to Groceries" in the tray |
+| Overhaul v4: one thing first (a 48 pt title and one bright panel on every screen), the 8 pt grid, seven text sizes | ✅ | ✅ | ✅ seven sizes | ✅ 40 px titles, bright panel on Today and People |
+| Ambient light: Today follows the hour and the weather; People is warm; a list and a person bring their own colour | ✅ | ✅ | ✅ Automatic background only | ✅ Today, People, Lists, Settings |
+| Layered glass: frosted cards, one bright panel, clear floating controls, thick sheets; solid with Reduce Transparency or Increase Contrast | ✅ | ✅ | ➖ (iOS draws the widget's own glass) | ✅ translucent cards; dialogs and menus solid |
+| "What's next" panel on Today: Next · in 1 h 14 min, Now · until 5:00 PM, or "The rest of today is yours" | ✅ | ✅ beside the day | ✅ (Up Next and Today widgets already lead with it) | ✅ |
+| Today's cards (to review, weather, Plan / Wrap Up) as one stack; a tap fans them out | ✅ | ➖ open, there is room | ➖ | ➖ open, there is room |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 
@@ -68,5 +73,13 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 - Mac agent 0.12 sends Contacts birthdays/anniversaries; older agents don't, so only learned/added dates show.
 
 - Windows: Focus timer and Weekly review aren't in the first version.
+- Overhaul v4, a person's photo: contact photos are stored at 256 px, so the photo behind a person's hero is
+  blurred and the sharp round photo sits on it. A sharp edge-to-edge photo needs larger photos from the Mac
+  agent, the brain and the app.
+- Overhaul v4, Windows: a list and a person have no light of their own (the page's light shows), Lists has no
+  large Today tile, and there is no photo behind a person.
+- Overhaul v4, widgets: the Black and White background choices stay pure; only Automatic takes the light.
+- Overhaul v4: the system's own bar buttons (back, search, add) keep Apple's 44 pt size; our own round
+  buttons are 48.
 - Windows: brain-side settings (mail accounts, nightly learning, screenshots, calls, Show on Today incl. Hide duplicates, the model and its thinking level, the Assistants connector) are edited from the iPhone/iPad or the web dashboard.
 - Windows has no Activity screen, so a message's model isn't shown there.

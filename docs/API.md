@@ -443,7 +443,8 @@ Entry: `id` (`item:<item_id>` or `apple:<apple_id>`), `kind` (`event`|`reminder`
 
 Brain ≥ 0.19: entries also have `weather` — for outdoor events only, a heads-up like
 `"70% rain at 5 PM"`, `"28° at 7 AM"`, `"97° at 2 PM"` (all-day: `"70% rain"`, `"High 97°"`), else null —
-and the response has `weather_suggestions` (see Weather; for today: the next 7 days', for another day:
+and the response has `weather` (brain ≥ 0.33; today only, else null): `{temp, high, low, rain_pct, code, summary}`, the
+same object as the widget's, for the line under Today's title and the light behind it; and `weather_suggestions` (see Weather; for today: the next 7 days', for another day:
 that day's). The widget's entries carry `weather` too.
 
 ### Weather (brain ≥ 0.19)

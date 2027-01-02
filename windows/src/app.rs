@@ -1062,6 +1062,19 @@ fn show_today(ctx: &Rc<Ctx>) {
     };
     ctx.main.set_header_date(ss(present::long_date(&t.date)));
     ctx.main.set_header_weather(ss(weather_line(&st, &t.date)));
+    // The light behind Today, and the one bright panel: what is next.
+    let wet = st.weather.as_ref().and_then(|w| w.days.iter().find(|d| d.date == t.today))
+        .is_some_and(|d| d.rain_pct >= 60 || d.code.is_some_and(|c| c >= 51));
+    let hour = present::naive(&t.now).map(|n| chrono::Timelike::hour(&n)).unwrap_or(12);
+    ctx.main.set_today_light(ss(if t.date == t.today { present::light(hour, wet) } else { "neutral" }));
+    let next = present::next_up(t);
+    ctx.main.set_has_next(next.is_some());
+    let next = next.unwrap_or_default();
+    ctx.main.set_next_label(ss(next.label.to_uppercase()));
+    ctx.main.set_next_title(ss(next.title));
+    ctx.main.set_next_detail(ss(next.detail));
+    ctx.main.set_next_color(present::hex_color(next.color.as_deref()).unwrap_or(slint::Color::from_rgb_u8(0x10, 0x7C, 0x10)));
+    ctx.main.set_next_id(ss(next.id));
     ctx.main.set_week(model(present::week(t, &rainy_days(&st))));
     ctx.main.set_rows(model(present::today(t, &st.selected_entry, st.open)));
     match t.weather_suggestions.first() {
