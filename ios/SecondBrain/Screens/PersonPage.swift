@@ -171,11 +171,10 @@ struct PersonDetailList: View {
                 }
                 .listSectionSpacing(Space.m)
             }
-            PersonHeaderSection(d: d, ask: { asking = true }, onPhoto: backdrop != nil)
-                // Where the hero ends on screen while the page is at rest: the photo behind it ends there too.
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bottom in
-                    if abs(scroll.y) < 1 { heroBottom = bottom }
-                }
+            // Where the hero ends on screen while the page is at rest: the photo behind it ends there too.
+            PersonHeaderSection(d: d, ask: { asking = true }, onPhoto: backdrop != nil) { bottom in
+                if abs(scroll.y) < 1 { heroBottom = bottom }
+            }
             openSections
             moreSections
         }
@@ -468,6 +467,9 @@ private struct PersonHeaderSection: View {
 
     /// True when the page has the person's photo behind its top.
     var onPhoto = false
+    /// Told where the hero's bottom edge is on screen. (Measured inside the row: a modifier around the
+    /// section would take the row's clear background away.)
+    var bottom: (CGFloat) -> Void = { _ in }
 
     var body: some View {
         let person = d.person
@@ -477,7 +479,9 @@ private struct PersonHeaderSection: View {
                              caption: PeopleWords.headerCaption(d), onPhoto: onPhoto)
                 PersonActionRow(actions: actions, onPhoto: onPhoto)
             }
+            .padding(.horizontal, Space.l)
             .padding(.bottom, Space.s)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bottom($0) }
             .peopleBareRow()
         }
     }

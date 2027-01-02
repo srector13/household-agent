@@ -314,21 +314,33 @@ private struct ListsTiles: View {
                 ListsTile(list: first, focus: true)
             }
             if typeSize.isAccessibilitySize {
-                ForEach(smart.dropFirst()) { list in
-                    ListsTile(list: list)
-                }
+                stacked
             } else {
-                ForEach(rows.indices, id: \.self) { index in
-                    HStack(alignment: .top, spacing: Space.s) {
-                        ForEach(rows[index]) { list in
-                            ListsTile(list: list)
-                        }
-                        ForEach(0..<(3 - rows[index].count), id: \.self) { _ in
-                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                // Three to a row only where every name fits whole; in a narrow column, one to a row.
+                ViewThatFits(in: .horizontal) {
+                    VStack(spacing: Space.s) {
+                        ForEach(rows.indices, id: \.self) { index in
+                            HStack(alignment: .top, spacing: Space.s) {
+                                ForEach(rows[index]) { list in
+                                    ListsTile(list: list, whole: true)
+                                }
+                                ForEach(0..<(3 - rows[index].count), id: \.self) { _ in
+                                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .fixedSize(horizontal: false, vertical: true)
+                    stacked
                 }
+            }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(spacing: Space.s) {
+            ForEach(smart.dropFirst()) { list in
+                ListsTile(list: list, wide: true)
             }
         }
     }
@@ -353,6 +365,10 @@ private struct ListsTile: View {
     let list: ListsHome.SmartList
     /// The wide tile at the top: the tab's one bright panel, with its count at 48 pt.
     var focus = false
+    /// One to a row: the circle, the name and the count on one line.
+    var wide = false
+    /// Three to a row: the name is never broken, so the row only counts as fitting when it fits whole.
+    var whole = false
 
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
@@ -362,7 +378,8 @@ private struct ListsTile: View {
         } label: {
             face
                 .padding(Space.l)
-                .frame(maxWidth: .infinity, minHeight: focus ? Size.focus : 112, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: focus ? Size.focus : wide ? Size.rowDouble : 112, maxHeight: .infinity,
+                       alignment: .topLeading)
                 .background(app.isOpen(.list("smart:" + list.key), in: .lists) ? Tone.selection : Color.clear,
                             in: .rect(cornerRadius: Radius.card, style: .continuous))
                 .cardSurface(focus: focus)
@@ -374,7 +391,16 @@ private struct ListsTile: View {
     }
 
     @ViewBuilder private var face: some View {
-        if focus {
+        if wide {
+            HStack(alignment: .center, spacing: Space.m) {
+                circle
+                name
+                status
+                Spacer(minLength: Space.s)
+                count
+            }
+            .frame(maxHeight: .infinity, alignment: .center)
+        } else if focus {
             HStack(alignment: .center, spacing: Space.m) {
                 circle
                 VStack(alignment: .leading, spacing: 0) {
@@ -434,7 +460,7 @@ private struct ListsTile: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.primary)
             .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: whole, vertical: true)
     }
 
     @ViewBuilder private var status: some View {
