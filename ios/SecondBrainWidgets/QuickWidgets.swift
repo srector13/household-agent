@@ -65,7 +65,7 @@ struct AskLockView: View {
                     Image(systemName: "sparkle.magnifyingglass").font(.title2)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Ask").font(.headline)
-                        Text("your brain").font(.caption)
+                        Text("your brain").font(.footnote)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,7 +122,7 @@ struct QuickActionsView: View {
         Button(intent: intent) {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: tall ? 22 : 17, weight: .semibold))
-                Text(title).font(.caption.weight(.semibold))
+                Text(title).font(.footnote.weight(.semibold))
             }
             .foregroundStyle(.tint)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

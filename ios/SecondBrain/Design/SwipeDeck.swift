@@ -30,7 +30,7 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
     private static var threshold: CGFloat { 110 }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Space.m) {
             HStack {
                 Text(hint)
                 Spacer()
@@ -44,8 +44,8 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                 ForEach(Array(items.prefix(3).enumerated()).reversed(), id: \.element.id) { i, item in
                     card(item)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
-                        .shadow(color: .black.opacity(i == 0 ? 0.1 : 0.05), radius: 14, y: 6)
+                        // The card in front is the sheet's one bright panel; the ones behind it are content glass.
+                        .cardSurface(focus: i == 0)
                         .overlay(alignment: .topTrailing) {
                             if i == 0 { DeckStamp(text: yesStamp, color: yesTint, amount: (offset.width - 30) / 80, tilt: 12) }
                         }
@@ -66,26 +66,28 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
             // Shrinks (down to 180) rather than overflowing when the space is short, so the hint
             // never slides under the title and the buttons never fall off the bottom.
             .frame(minHeight: 180, idealHeight: cardHeight, maxHeight: cardHeight)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Space.l)
             .layoutPriority(1) // full height first; the "Coming up" list gets what's left
 
             if let top = items.first {
-                HStack(spacing: 12) {
+                // One filled button on the sheet, the accent; the other is neutral. The stamps on a
+                // dragged card keep their green and red.
+                HStack(spacing: Space.s) {
                     Button { go(top, false) } label: {
                         Label(noLabel, systemImage: noSymbol).font(.headline).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered).tint(noTint)
+                    .buttonStyle(.bordered).tint(.primary)
                     .accessibilityIdentifier("deck-no")
                     Button { go(top, true) } label: {
                         Label(yesLabel, systemImage: yesSymbol).font(.headline).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).tint(yesTint)
+                    .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("deck-yes")
                 }
                 .controlSize(.large)
                 .buttonBorderShape(.capsule)
                 .disabled(busy)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Space.l)
             }
 
             if items.count > 1 {

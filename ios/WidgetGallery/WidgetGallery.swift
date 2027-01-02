@@ -125,7 +125,15 @@ private struct Tile<Content: View>: View {
             .environment(\.widgetFamily, family)
             .padding(lock ? 0 : 16)
             .frame(width: size.width, height: size.height)
-            .background(lock ? Color.clear : dark ? Color.black : Color.white)
+            .background {
+                // As the widget's Automatic background draws it: the light over white or black.
+                if !lock {
+                    ZStack {
+                        dark ? Color.black : Color.white
+                        AmbientGlow(kind: dark ? .night : .day, dark: dark, strength: dark ? 0.9 : 0.6)
+                    }
+                }
+            }
             .clipShape(.rect(cornerRadius: lock ? 0 : 26))
             .environment(\.colorScheme, lock || dark ? .dark : .light)
     }

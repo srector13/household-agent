@@ -177,7 +177,7 @@ struct TodayWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.today", intent: TodayWidgetConfig.self,
                                provider: DayProvider()) { entry in
             TodayWidgetView(entry: entry)
-                .solidBackground(entry.background)
+                .solidBackground(entry.background, light: entry.light)
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Today")
@@ -192,7 +192,7 @@ struct TodosWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.todos", intent: TodayWidgetConfig.self,
                                provider: DayProvider()) { entry in
             TodosWidgetView(entry: entry)
-                .solidBackground(entry.background)
+                .solidBackground(entry.background, light: entry.light)
                 .widgetURL(ListLink.today)
         }
         .configurationDisplayName("To-Dos")
@@ -207,7 +207,7 @@ struct UpNextWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.next", intent: TodayWidgetConfig.self,
                                provider: DayProvider()) { entry in
             UpNextView(entry: entry)
-                .solidBackground(entry.background)
+                .solidBackground(entry.background, light: entry.light)
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Up Next")
@@ -219,24 +219,39 @@ struct UpNextWidget: Widget {
 // MARK: - Shared pieces
 
 extension View {
-    /// Pure black or white behind the widget (no gray), with text colors to match.
+    /// What is behind the widget, with text colours to match. Black and White are pure, as chosen.
+    /// Automatic is white or black with the app's light over it: the time of day on Today, a list's
+    /// own colour on a list. iOS takes the whole background away when it tints or clears widgets.
     @ViewBuilder
-    func solidBackground(_ choice: WidgetBackgroundChoice) -> some View {
+    func solidBackground(_ choice: WidgetBackgroundChoice, light: AmbientKind = .time()) -> some View {
         switch choice {
         case .black:
             environment(\.colorScheme, .dark).containerBackground(Color.black, for: .widget)
         case .white:
             environment(\.colorScheme, .light).containerBackground(Color.white, for: .widget)
         case .automatic:
-            containerBackground(for: .widget) { AutomaticBackground() }
+            containerBackground(for: .widget) { AutomaticBackground(light: light) }
         }
     }
 }
 
-/// Black in Dark Mode, white in Light Mode.
+/// Black in Dark Mode, white in Light Mode, with the light over it (thinner than in the app: a widget
+/// is small and its words sit right on it).
 private struct AutomaticBackground: View {
     @Environment(\.colorScheme) private var scheme
-    var body: some View { scheme == .dark ? Color.black : Color.white }
+    let light: AmbientKind
+
+    var body: some View {
+        ZStack {
+            scheme == .dark ? Color.black : Color.white
+            AmbientGlow(kind: light, dark: scheme == .dark, strength: scheme == .dark ? 0.9 : 0.6)
+        }
+    }
+}
+
+extension DayEntry {
+    /// The light of the hour and the weather the entry is drawn at.
+    var light: AmbientKind { .time(date, wet: AmbientKind.isWet(data?.weather)) }
 }
 
 private struct DateHeader: View {
@@ -298,14 +313,14 @@ private struct DayHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased())
-                .font(.caption.weight(.bold)).foregroundStyle(WidgetTone.red(scheme)).widgetAccentable()
+                .font(.footnote.weight(.bold)).foregroundStyle(WidgetTone.red(scheme)).widgetAccentable()
                 .fixedSize()
             if let w = data?.weather, let t = w.temp {
                 HStack(spacing: 2) {
                     WeatherGlyph(name: WeatherSymbol.name(w.code, rain: w.rainPct))
                     Text("\(t)°")
                 }
-                .font(.caption.weight(.medium)).foregroundStyle(.secondary).fixedSize()
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary).fixedSize()
             }
             if offline { Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(.secondary) }
             Spacer(minLength: 4)
@@ -358,7 +373,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: "link.badge.plus").font(.title2).foregroundStyle(.tint)
             Text("Connect").font(.headline)
-            FitPhrase.pasteCode.font(.caption).foregroundStyle(.secondary)
+            FitPhrase.pasteCode.font(.footnote).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -405,7 +420,7 @@ private struct ScheduleRow: View {
         HStack(spacing: 8) {
             // As wide as its own text, so a long time at a large text size is neither wrapped nor cut.
             Text(e.widgetTime ?? "")
-                .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
                 .fixedSize().frame(minWidth: 38, alignment: .trailing)
             RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4).frame(maxHeight: compact ? 18 : 30)
             VStack(alignment: .leading, spacing: 0) {
@@ -518,7 +533,7 @@ private struct NextCard: View {
             // Happening now: the "NOW · until 2:40 PM" line above already says when it ends.
             let sub = e.detailForms(until: !isNow(e))
             VStack(alignment: .leading, spacing: 3) {
-                countdown(e).font(.caption.weight(.bold))
+                countdown(e).font(.footnote.weight(.bold))
                     .foregroundStyle(WidgetTone.ink(e.color, scheme) ?? Color.accentColor).widgetAccentable()
                 // The longest title that fits whole in the space there is (wrapping onto more lines where
                 // there's room), with the detail line under it while that still fits; the detail goes
@@ -528,7 +543,7 @@ private struct NextCard: View {
                     ForEach(Array(variants(e, hasSub: !sub.isEmpty).enumerated()), id: \.offset) { _, v in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(v.title).font(titleFont).fixedSize(horizontal: false, vertical: true)
-                            if v.sub { FitLine(forms: sub).font(.caption).foregroundStyle(.secondary) }
+                            if v.sub { FitLine(forms: sub).font(.footnote).foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -578,9 +593,9 @@ struct TodayWidgetView: View {
 
     var body: some View {
         if entry.problem == .setup {
-            if family.isAccessory { FitPhrase.setUp.font(.caption) } else { SetupView() }
+            if family.isAccessory { FitPhrase.setUp.font(.footnote) } else { SetupView() }
         } else if entry.problem == .offline && entry.data == nil {
-            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView() }
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.footnote) } else { OfflineView() }
         } else {
             switch family {
             case .accessoryInline: inline
@@ -638,7 +653,7 @@ struct TodayWidgetView: View {
             ForEach(listTodos.prefix(data?.next == nil ? 3 : 2)) { e in
                 Label { FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "") } icon: {
                     Image(systemName: "circle")
-                }.font(.caption)
+                }.font(.footnote)
             }
             if data?.next == nil && todos.isEmpty { Text("All Clear").font(.headline) }
         }
@@ -705,7 +720,7 @@ struct TodayWidgetView: View {
                 HStack(alignment: .top) {
                     DateHeader(date: entry.date)
                     Spacer()
-                    if entry.problem == .offline { Image(systemName: "wifi.slash").font(.caption).foregroundStyle(.secondary) }
+                    if entry.problem == .offline { Image(systemName: "wifi.slash").font(.footnote).foregroundStyle(.secondary) }
                 }
                 if let w = data?.weather, let t = w.temp {
                     HStack(spacing: 4) {
@@ -713,10 +728,10 @@ struct TodayWidgetView: View {
                         Text("\(t)°").fontWeight(.semibold)
                         if let h = w.high, let l = w.low { Text("H \(h)° L \(l)°").foregroundStyle(.secondary) }
                     }
-                    .font(.caption)
+                    .font(.footnote)
                 }
                 NextCard(e: data?.next, now: entry.date, large: true)
-                if let w = data?.next?.weather { WeatherNote(text: w).font(.caption.weight(.semibold)) }
+                if let w = data?.next?.weather { WeatherNote(text: w).font(.footnote.weight(.semibold)) }
                 Spacer(minLength: 0)
                 if let all = data?.allDay, !all.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -845,15 +860,15 @@ struct TodosWidgetView: View {
 
     var body: some View {
         if entry.problem == .setup {
-            if family.isAccessory { FitPhrase.setUp.font(.caption) } else { SetupView() }
+            if family.isAccessory { FitPhrase.setUp.font(.footnote) } else { SetupView() }
         } else if entry.problem == .offline && entry.data == nil {
-            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView() }
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.footnote) } else { OfflineView() }
         } else if family == .accessoryRectangular {
             let count: String = todos.isEmpty ? "All Clear" : "\(todos.count) to-do\(todos.count == 1 ? "" : "s")"
             VStack(alignment: .leading, spacing: 1) {
                 Text(count).font(.headline).widgetAccentable()
                 ForEach(todos.prefix(2)) { e in
-                    Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.caption)
+                    Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.footnote)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -877,7 +892,7 @@ struct TodosWidgetView: View {
                 Spacer()
                 if total - shown.count > 0, family != .systemSmall {
                     Link(destination: ListLink.today) {
-                        Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
+                        Text("\(total - shown.count) more ›").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
                     }
                 }
                 // A bare 0 beside "Nothing Due Today" says nothing.
@@ -896,7 +911,7 @@ struct TodosWidgetView: View {
                 column(shown)
             }
             if family == .systemSmall, total - shown.count > 0 {
-                Text("\(total - shown.count) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
+                Text("\(total - shown.count) more ›").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -921,9 +936,9 @@ struct UpNextView: View {
 
     var body: some View {
         if entry.problem == .setup {
-            if family.isAccessory { FitPhrase.setUp.font(.caption) } else { SetupView() }
+            if family.isAccessory { FitPhrase.setUp.font(.footnote) } else { SetupView() }
         } else if entry.problem == .offline && entry.data == nil {
-            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView() }
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.footnote) } else { OfflineView() }
         } else if family == .accessoryRectangular {
             NextCard(e: entry.data?.next, now: entry.date)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1168,7 +1183,7 @@ struct WeekWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.week", intent: TodayWidgetConfig.self,
                                provider: WeekProvider()) { entry in
             WeekWidgetView(entry: entry)
-                .solidBackground(entry.background)
+                .solidBackground(entry.background, light: .time(entry.date))
                 .widgetURL(URL(string: "secondbrain:///"))
         }
         .configurationDisplayName("Week")
@@ -1282,7 +1297,7 @@ private struct WeekLine: View {
                         FitLine(forms: e.titleForms)
                     }
                 }
-                .font(.caption.weight(e.isEvent ? .semibold : .regular))
+                .font(.footnote.weight(e.isEvent ? .semibold : .regular))
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -1344,10 +1359,10 @@ private struct WeekDayRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 // An empty day draws nothing.
                 if per == 0, !all.isEmpty {
-                    Text("\(all.count) thing\(all.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                    Text("\(all.count) thing\(all.count == 1 ? "" : "s")").font(.footnote).foregroundStyle(.secondary)
                 } else {
                     ForEach(all.prefix(per)) { e in
-                        FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "").font(.caption)
+                        FitLine(forms: e.titleForms, before: e.widgetTime.map { $0 + " " } ?? "").font(.footnote)
                     }
                     if all.count > per {
                         Text("+\(all.count - per) more").font(.caption2).foregroundStyle(.secondary)

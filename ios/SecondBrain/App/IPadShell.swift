@@ -110,12 +110,15 @@ struct SidebarActions: View {
             .buttonBorderShape(.capsule)
             .tint(.primary)
             .accessibilityIdentifier("sidebar-ask")
+            // Glass with a blue +, as on iPhone: the one filled button belongs to the page beside it.
             Button { app.startCapture(dictate: false) } label: {
-                Label("Capture", systemImage: "plus").font(.headline).frame(maxWidth: .infinity)
+                Label("Capture", systemImage: "plus")
+                    .font(.headline)
+                    .foregroundStyle(Tone.link)
+                    .frame(maxWidth: .infinity, minHeight: Size.control)
+                    .glassEffect(.regular.interactive(), in: .capsule)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
+            .buttonStyle(.plain)
             .accessibilityIdentifier("sidebar-capture")
         }
         .padding(.horizontal, Space.l)

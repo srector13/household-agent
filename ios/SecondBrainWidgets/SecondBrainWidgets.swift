@@ -58,7 +58,7 @@ struct CaptureLockView: View {
                     Image(systemName: "brain").font(.title2)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Capture").font(.headline)
-                        Text("a thought").font(.caption)
+                        Text("a thought").font(.footnote)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -67,7 +67,7 @@ struct CaptureLockView: View {
                     Image(systemName: "mic.fill").font(.system(size: 28, weight: .semibold)).foregroundStyle(.tint)
                     Spacer()
                     FitPhrase(["Capture a thought", "Capture"]).font(.headline).layoutPriority(1)
-                    Text("Tap and talk").font(.caption).foregroundStyle(.secondary)
+                    Text("Tap and talk").font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }

@@ -106,7 +106,7 @@ struct ListWidget: Widget {
         AppIntentConfiguration(kind: "PolarReality.SecondBrain.list", intent: ListWidgetConfig.self,
                                provider: ListProvider()) { entry in
             ListWidgetView(entry: entry)
-                .solidBackground(entry.background)
+                .solidBackground(entry.background, light: WidgetTone.plain(entry.list?.color).map { AmbientKind.tint($0) } ?? .neutral)
                 .widgetURL(entry.list.map { ListLink.mine($0.name) } ?? ListLink.today)
         }
         .configurationDisplayName("List")
@@ -140,15 +140,15 @@ struct ListWidgetView: View {
 
     var body: some View {
         if entry.problem == .setup {
-            if family.isAccessory { FitPhrase.setUp.font(.caption) } else { SetupView() }
+            if family.isAccessory { FitPhrase.setUp.font(.footnote) } else { SetupView() }
         } else if entry.list == nil {
-            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.caption) } else { OfflineView() }
+            if family.isAccessory { Label("Offline", systemImage: "wifi.slash").font(.footnote) } else { OfflineView() }
         } else if family == .accessoryRectangular {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.headline).widgetAccentable()
-                if lines.isEmpty { empty.font(.caption) }
+                if lines.isEmpty { empty.font(.footnote) }
                 ForEach(lines.prefix(2)) { e in
-                    Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.caption)
+                    Label { FitLine(forms: e.titleForms) } icon: { Image(systemName: "circle") }.font(.footnote)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -175,7 +175,7 @@ struct ListWidgetView: View {
                 column(shown)
             }
             if family == .systemSmall, more > 0 {
-                Text("\(more) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
+                Text("\(more) more ›").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -199,7 +199,7 @@ struct ListWidgetView: View {
                 Image(systemName: "wifi.slash").font(.caption2).foregroundStyle(.secondary).padding(.top, 9)
             }
             if more > 0 {
-                Text("\(more) more ›").font(.caption.weight(.semibold)).foregroundStyle(Color.secondary)
+                Text("\(more) more ›").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
                     .fixedSize().padding(.top, 9)
             }
             // A bare 0 beside "Nothing to Get" says nothing.

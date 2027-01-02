@@ -23,6 +23,11 @@ enum WidgetTone {
         RGB(hex: hex)?.clamped(to: 3, dark: scheme == .dark).color
     }
 
+    /// A colour from the brain as it is, for the light behind a list's widget.
+    static func plain(_ hex: String?) -> Color? {
+        RGB(hex: hex)?.color
+    }
+
     /// The same for words: at least 4.5 : 1.
     static func ink(_ hex: String?, _ scheme: ColorScheme) -> Color? {
         RGB(hex: hex)?.clamped(to: 4.5, dark: scheme == .dark).color
