@@ -5,16 +5,8 @@
     "lon": -95.68,
     "label": "Home"
   },
-  "updated_at": "2027-01-02T02:19:48.381517+00:00",
+  "updated_at": "2027-01-02T13:48:45.044303+00:00",
   "days": [
-    {
-      "date": "2027-01-01",
-      "high": 61,
-      "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
-    },
     {
       "date": "2027-01-02",
       "high": 61,
@@ -27,17 +19,17 @@
       "date": "2027-01-03",
       "high": 61,
       "low": 48,
-      "rain_pct": 80,
-      "code": 63,
-      "summary": "Rain"
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
     },
     {
       "date": "2027-01-04",
       "high": 61,
       "low": 48,
-      "rain_pct": 5,
-      "code": 1,
-      "summary": "Mostly clear"
+      "rain_pct": 80,
+      "code": 63,
+      "summary": "Rain"
     },
     {
       "date": "2027-01-05",
@@ -62,18 +54,26 @@
       "rain_pct": 5,
       "code": 1,
       "summary": "Mostly clear"
+    },
+    {
+      "date": "2027-01-08",
+      "high": 61,
+      "low": 48,
+      "rain_pct": 5,
+      "code": 1,
+      "summary": "Mostly clear"
     }
   ],
   "suggestions": [
     {
-      "id": "wx_3b154420b746",
+      "id": "wx_9a75755facc3",
       "item_id": null,
       "apple_id": "R-mow",
       "title": "Mow the lawn",
-      "due": "2027-01-03",
+      "due": "2027-01-04",
       "due_time": null,
-      "reason": "Rain 80% Sunday",
-      "suggest_due": "2027-01-02",
+      "reason": "Rain 80% Monday",
+      "suggest_due": "2027-01-03",
       "suggest_reason": "Tomorrow — dry, 61°"
     }
   ]

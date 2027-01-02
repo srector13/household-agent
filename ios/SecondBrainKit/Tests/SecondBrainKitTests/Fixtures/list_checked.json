@@ -58,7 +58,7 @@
           "at": null,
           "start": null,
           "end": null,
-          "due": "2026-12-25",
+          "due": "2026-12-31",
           "due_time": null,
           "all_day": false,
           "done": false,
@@ -92,17 +92,17 @@
   ],
   "checked": [
     {
-      "item_id": "itm_001a2b9c6acc3938128d4",
+      "item_id": "itm_001a2d6a8caa6be45f3aa",
       "apple_id": null,
       "title": "Bananas",
-      "at": "2026-12-27T23:12:15.061079+00:00",
+      "at": "2027-01-02T13:48:35.902716+00:00",
       "today": true
     },
     {
       "item_id": null,
       "apple_id": "R-milk",
       "title": "Milk",
-      "at": "2026-12-27T23:12:15.033+00:00",
+      "at": "2027-01-02T13:48:35.860+00:00",
       "today": true
     }
   ],

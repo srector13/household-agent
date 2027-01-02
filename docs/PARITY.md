@@ -57,6 +57,9 @@ What each client does. Keep this current with every feature (see `CLAUDE.md`).
 | Layered glass: frosted cards, one bright panel, clear floating controls, thick sheets; solid with Reduce Transparency or Increase Contrast | ✅ | ✅ | ➖ (iOS draws the widget's own glass) | ✅ translucent cards; dialogs and menus solid |
 | "What's next" panel on Today: Next · in 1 h 14 min, Now · until 5:00 PM, or "The rest of today is yours" | ✅ | ✅ beside the day | ✅ (Up Next and Today widgets already lead with it) | ✅ |
 | Today's cards (to review, weather, Plan / Wrap Up) as one stack; a tap fans them out | ✅ | ➖ open, there is room | ➖ | ➖ open, there is room |
+| Rows about reaching someone (a call to return, a question, keep in touch, something they owe you): round Message and Call buttons, no words | ✅ People and a person's page | ✅ | ➖ | ➖ (Windows can't call or message) |
+| A question someone asked you: Dismiss or Snooze it on their page, as in Needs Attention; it leaves both | ✅ swipe or hold | ✅ swipe or hold | ➖ | ✅ ⋯ on the row |
+| What it learned overnight: Edit a card and Save to keep it in your own words; ignored or kept things don't come back reworded | ✅ | ✅ | ➖ | ✅ Review → Learned |
 | Focus timer | ✅ | ✅ | ➖ | ⏳ |
 | Weekly review | ✅ | ✅ | ➖ | ⏳ |
 

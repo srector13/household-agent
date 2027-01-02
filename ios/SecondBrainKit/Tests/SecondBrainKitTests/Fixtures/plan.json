@@ -1,16 +1,16 @@
 {
-  "date": "2027-01-01",
-  "now": "2027-01-01T20:19:51.193128-06:00",
+  "date": "2027-01-02",
+  "now": "2027-01-02T07:48:36.972542-06:00",
   "cards": [
     {
       "entry": {
-        "id": "item:itm_001a2d43239ea9065729b",
+        "id": "item:itm_001a2d6a8cea487ce9973",
         "kind": "reminder",
         "title": "Order the cake",
-        "at": "2027-01-01T20:19:51.193128-06:00",
+        "at": "2027-01-02T07:48:36.972542-06:00",
         "start": null,
         "end": null,
-        "due": "2027-01-01",
+        "due": "2027-01-02",
         "due_time": null,
         "all_day": false,
         "done": false,
@@ -18,7 +18,7 @@
         "carried": true,
         "past": false,
         "ours": true,
-        "item_id": "itm_001a2d43239ea9065729b",
+        "item_id": "itm_001a2d6a8cea487ce9973",
         "apple_id": "A1",
         "color": "#0A7AFF",
         "calendar": "Household",
@@ -30,7 +30,7 @@
           "photo": null
         },
         "origin_event_id": "imessage:plan",
-        "source_at": "2027-01-01T20:19:51.140472-06:00",
+        "source_at": "2027-01-02T07:48:36.892474-06:00",
         "short_title": null,
         "tiny_title": "Order cake",
         "weather": null,
@@ -39,18 +39,18 @@
       },
       "why": "due today",
       "first_step": null,
-      "suggest_at": "2027-01-01T20:30:00-06:00",
-      "suggest_label": "8:30 PM"
+      "suggest_at": "2027-01-02T08:00:00-06:00",
+      "suggest_label": "8:00 AM"
     },
     {
       "entry": {
-        "id": "item:itm_001a2d43239eb25e61327",
+        "id": "item:itm_001a2d6a8cea54eac1d02",
         "kind": "reminder",
         "title": "Book the vet",
         "at": null,
         "start": null,
         "end": null,
-        "due": "2027-01-03",
+        "due": "2027-01-04",
         "due_time": null,
         "all_day": false,
         "done": false,
@@ -58,7 +58,7 @@
         "carried": false,
         "past": false,
         "ours": true,
-        "item_id": "itm_001a2d43239eb25e61327",
+        "item_id": "itm_001a2d6a8cea54eac1d02",
         "apple_id": "A2",
         "color": null,
         "calendar": null,
@@ -77,14 +77,14 @@
         "faded": false,
         "also_on": null
       },
-      "why": "due Sun",
+      "why": "due Mon",
       "first_step": null,
-      "suggest_at": null,
-      "suggest_label": "Anytime today"
+      "suggest_at": "2027-01-02T08:30:00-06:00",
+      "suggest_label": "8:30 AM"
     },
     {
       "entry": {
-        "id": "item:itm_001a2d43239e9df87c193",
+        "id": "item:itm_001a2d6a8cea3f22b7fb1",
         "kind": "reminder",
         "title": "Call the plumber",
         "at": null,
@@ -98,7 +98,7 @@
         "carried": false,
         "past": false,
         "ours": true,
-        "item_id": "itm_001a2d43239e9df87c193",
+        "item_id": "itm_001a2d6a8cea3f22b7fb1",
         "apple_id": "A0",
         "color": "#0A7AFF",
         "calendar": "Household",
@@ -119,18 +119,18 @@
       },
       "why": "open",
       "first_step": null,
-      "suggest_at": null,
-      "suggest_label": "Anytime today"
+      "suggest_at": "2027-01-02T09:00:00-06:00",
+      "suggest_label": "9:00 AM"
     },
     {
       "entry": {
         "id": "apple:R-late",
         "kind": "reminder",
         "title": "Return library books",
-        "at": "2027-01-01T20:19:51.193128-06:00",
+        "at": "2027-01-02T07:48:36.972542-06:00",
         "start": null,
         "end": null,
-        "due": "2026-12-30",
+        "due": "2026-12-31",
         "due_time": null,
         "all_day": false,
         "done": false,
@@ -155,8 +155,8 @@
       },
       "why": "overdue",
       "first_step": null,
-      "suggest_at": null,
-      "suggest_label": "Anytime today"
+      "suggest_at": "2027-01-02T09:30:00-06:00",
+      "suggest_label": "9:30 AM"
     }
   ]
 }

@@ -7,7 +7,7 @@
   },
   "items": [
     {
-      "id": "itm_001a2b9c6acc3938128d4",
+      "id": "itm_001a2d6a8caa6be45f3aa",
       "title": "Bananas",
       "kind": "reminder",
       "category": "todo",
@@ -29,38 +29,38 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "📝 Note to self · Sun Dec 27\nYou: “Add Bananas to Groceries”\n[ha:listadd:20261227171215041591]",
+      "notes": "📝 Note to self · Sat Jan 2\nYou: “Add Bananas to Groceries”\n[ha:listadd:20270102074835876360]",
       "my_notes": null,
       "short_title": null,
       "tiny_title": null,
       "short_title_mine": false,
       "outdoor": false,
-      "origin_event_id": "listadd:20261227171215041591",
-      "created_at": "2026-12-27T23:12:15.043+00:00",
-      "updated_at": "2026-12-27T23:12:15.061+00:00",
-      "completed_at": "2026-12-27T23:12:15.061079+00:00",
+      "origin_event_id": "listadd:20270102074835876360",
+      "created_at": "2027-01-02T13:48:35.878+00:00",
+      "updated_at": "2027-01-02T13:48:35.902+00:00",
+      "completed_at": "2027-01-02T13:48:35.902716+00:00",
       "origin": {
         "text": "Add Bananas to Groceries",
         "sender": "Me",
         "from_me": true,
-        "at": "2026-12-27T17:12:15.041591-06:00"
+        "at": "2027-01-02T07:48:35.876360-06:00"
       },
       "log": [
         {
           "action": "planned",
-          "at": "2026-12-27T23:12:15.044+00:00",
-          "event_id": "listadd:20261227171215041591",
+          "at": "2027-01-02T13:48:35.879+00:00",
+          "event_id": "listadd:20270102074835876360",
           "detail": null
         },
         {
           "action": "created",
-          "at": "2026-12-27T23:12:15.051+00:00",
-          "event_id": "listadd:20261227171215041591",
+          "at": "2027-01-02T13:48:35.888+00:00",
+          "event_id": "listadd:20270102074835876360",
           "detail": null
         },
         {
           "action": "completed",
-          "at": "2026-12-27T23:12:15.056+00:00",
+          "at": "2027-01-02T13:48:35.896+00:00",
           "event_id": null,
           "detail": "via app"
         }
@@ -98,8 +98,8 @@
       "outdoor": null,
       "origin_event_id": null,
       "created_at": null,
-      "updated_at": "2026-12-27T23:12:15.033+00:00",
-      "completed_at": "2026-12-27T23:12:15.033+00:00",
+      "updated_at": "2027-01-02T13:48:35.860+00:00",
+      "completed_at": "2027-01-02T13:48:35.860+00:00",
       "origin": null,
       "log": []
     }

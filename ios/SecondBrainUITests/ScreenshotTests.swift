@@ -271,6 +271,13 @@ final class ScreenshotTests: XCTestCase {
             guard tap(app.buttons[id].firstMatch) else { continue }
             sleep(2)
             shot(name)
+            // A learned thing can be reworded before it is kept: Edit puts its words in a field.
+            if id == "settings-learned", tap(app.buttons["learned-edit"].firstMatch) {
+                sleep(1)
+                shot("37b-learned-edit")
+                tap(app.buttons["learned-cancel"].firstMatch)
+                sleep(1)
+            }
             if app.buttons["Close"].exists { app.buttons["Close"].tap() }
             else if doneButton(app).exists { doneButton(app).tap() } else { app.swipeDown() }
             sleep(1)

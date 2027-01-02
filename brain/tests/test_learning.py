@@ -371,6 +371,90 @@ def test_ignored_things_are_never_suggested_again_and_waiting_ones_pile_up(clien
     assert client.post(f"/api/v1/learning/pending/{a[1]['id']}", headers=J, json={"action": "maybe"}).status_code == 400
 
 
+def test_ignored_things_stay_gone_in_other_words(client):
+    """The model rewords the same thing every night: an ignored fact, like or rule does not come back."""
+    L = client.app_state.learning
+    who = {"key": "p-sara", "label": "Sara"}
+
+    def fact(value, field="facts"):
+        return {"kind": "person", "person": who, "field": field, "value": value, "text": f"About Sara: {value}"}
+
+    first = L.propose([fact("Loves the outdoors and good coffee."), {"kind": "lesson", "text": "Don't make reminders from store receipts."}],
+                      "2026-12-01T09:00:00+00:00")
+    for p in first:
+        assert L.act(p["id"], "ignore")
+    again = L.propose([fact("She loves coffee and the outdoors"), fact("Loves good coffee and the outdoors"),
+                       {"kind": "lesson", "text": "Do not make reminders from store receipts"},
+                       fact("Allergic to peanuts")], "2026-12-02T09:00:00+00:00")
+    assert [p["value"] or p["text"] for p in again] == ["Allergic to peanuts"]
+    assert L.rejected_about("Sara") == ["loves the outdoors and good coffee."]
+    # the same words about someone else, or as another kind of thing, are not the ignored one
+    other = {"kind": "person", "person": {"key": "p-nick", "label": "Nick"}, "field": "facts",
+             "value": "Loves the outdoors and good coffee.", "text": "About Nick: …"}
+    assert len(L.propose([other, fact("Good coffee and the outdoors", "gift_likes")], "2026-12-02T09:00:00+00:00")) == 2
+    # two wordings of one thing in the same night: one card
+    assert len(L.propose([fact("Ring size 6"), fact("Her ring size is 6.")], "2026-12-03T09:00:00+00:00")) == 1
+
+
+def test_a_summary_is_not_reworded_every_night(client):
+    L = client.app_state.learning
+    who = {"key": "p-sara", "label": "Sara"}
+
+    def summary(value):
+        return {"kind": "person", "person": who, "field": "summary", "value": value, "text": f"About Sara: {value}"}
+
+    (p,) = L.propose([summary("Sara is the user's mother-in-law and helps with the kids.")], "2026-12-01T09:00:00+00:00")
+    L.act(p["id"], "ignore")
+    # a different sentence altogether is still a summary you just said no to
+    assert L.propose([summary("A warm grandmother who shares family updates.")], "2026-12-02T09:00:00+00:00") == []
+    quiet = client.app_state.db.kv_get(L.QUIET)
+    assert list(quiet) == ["sara|summary"]
+    # ... until the quiet time is over
+    client.app_state.db.kv_set(L.QUIET, {"sara|summary": "2026-01-01"})
+    assert len(L.propose([summary("A warm grandmother who shares family updates.")], "2026-12-03T09:00:00+00:00")) == 1
+
+
+def test_the_night_does_not_suggest_what_the_profile_already_says(client):
+    P = client.app_state.learning.profiles
+    person = {"key": "p-sara", "label": "Sara"}
+    old = {"relationship": "mother-in-law", "also_called": [], "gift_likes": ["Insulated water bottles"],
+           "facts": ["Loves the outdoors and good coffee"], "summary": "Sara is your mother-in-law and helps with the kids.",
+           "dates": [], "pinned": {}}
+    new = {"relationship": "Mother in-law", "also_called": [], "gift_likes": ["water bottles (insulated)", "Uggs"],
+           "facts": ["She loves coffee and the outdoors", "Ring size 6", "a", "b c", "d e f", "g h i j"],
+           "summary": "Sara, your mother-in-law, helps with the kids.", "dates": []}
+    got = [(p["field"], p["value"]) for p in P.proposals(person, old, new)]
+    # nothing said again in other words, and three new facts a night at most
+    assert got == [("gift_likes", "Uggs"), ("facts", "Ring size 6"), ("facts", "a"), ("facts", "b c")]
+
+
+def test_keep_a_learned_thing_in_your_own_words(client):
+    L = client.app_state.learning
+    who = {"key": "p-sara", "label": "Sara"}
+    a = L.propose([{"kind": "lesson", "text": "Untimed chores from Sarah are for the evening."},
+                   {"kind": "person", "person": who, "field": "gift_likes", "value": "Walking treadmills",
+                    "text": "Sara likes Walking treadmills"},
+                   {"kind": "person", "person": who, "field": "summary", "value": "Sara is the user's mother-in-law.",
+                    "text": "About Sara: Sara is the user's mother-in-law."}], "2026-12-01T09:00:00+00:00")
+    r = client.post(f"/api/v1/learning/pending/{a[0]['id']}", headers=J,
+                    json={"action": "keep", "text": "  Chores with no time are for after dinner. "})
+    assert r.status_code == 200
+    assert [l["text"] for l in L.lessons()] == ["Chores with no time are for after dinner."]
+    client.post(f"/api/v1/learning/pending/{a[1]['id']}", headers=J, json={"action": "keep", "text": "Under-desk treadmills"})
+    client.post(f"/api/v1/learning/pending/{a[2]['id']}", headers=J, json={"action": "keep", "text": "My mother-in-law; Alex's mom."})
+    prof = L.profiles.get("Sara")
+    assert prof["gift_likes"] == ["Under-desk treadmills"] and prof["summary"] == "My mother-in-law; Alex's mom."
+    assert L.pending() == []
+    # the night's own wording counts as ignored: it is not suggested again
+    assert L.propose([{"kind": "lesson", "text": "Untimed chores from Sarah are for the evening."},
+                      {"kind": "person", "person": who, "field": "gift_likes", "value": "walking treadmills",
+                       "text": "Sara likes walking treadmills"}], "2026-12-02T09:00:00+00:00") == []
+    # the same words as the night's, or nothing typed: a plain keep
+    (b,) = L.propose([{"kind": "lesson", "text": "Skip store receipts."}], "2026-12-03T09:00:00+00:00")
+    client.post(f"/api/v1/learning/pending/{b['id']}", headers=J, json={"action": "keep", "text": "Skip store receipts."})
+    assert "Skip store receipts." in [l["text"] for l in L.lessons()] and len(L.dismissed()) == 3
+
+
 def test_a_newer_relationship_replaces_the_one_still_waiting(client):
     L = client.app_state.learning
     who = {"key": "p-nick", "label": "Nick"}

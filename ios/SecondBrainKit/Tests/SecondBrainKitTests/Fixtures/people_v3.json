@@ -8,7 +8,7 @@
       "photo": null,
       "contact_name": "Sarah Smith",
       "mentioned": false,
-      "last": "2026-12-25T17:11:51.577813-06:00",
+      "last": "2026-12-31T07:48:30.889184-06:00",
       "promises": 1,
       "waiting": 1,
       "gifts": 1,
@@ -16,13 +16,13 @@
       "todos": 4,
       "relationship": "wife",
       "section": "family",
-      "last_talked": "2026-12-25T17:11:51.577813-06:00",
+      "last_talked": "2026-12-31T07:48:30.889184-06:00",
       "cadence_days": 1,
       "next_date": {
         "label": "Birthday",
-        "date": "1985-12-28",
+        "date": "1985-01-03",
         "source": "contacts",
-        "on": "2026-12-28",
+        "on": "2027-01-03",
         "days": 1
       },
       "pinned": true,
@@ -72,13 +72,13 @@
       "can_call": true,
       "rank": 0,
       "title": "Wife’s birthday tomorrow",
-      "subtitle": "Dec 28 · 1 gift idea saved",
+      "subtitle": "Jan 3 · 1 gift idea saved",
       "action": "Gifts",
-      "on": "2026-12-28",
+      "on": "2027-01-03",
       "days": 1,
       "date_label": "Birthday",
       "gift_count": 1,
-      "id": "date:wife:2026-12-28"
+      "id": "date:wife:2027-01-03"
     },
     {
       "kind": "callback",
@@ -92,11 +92,11 @@
       "title": "Call back Dr. Lee's office",
       "subtitle": "Missed call",
       "action": "Call",
-      "item_id": "itm_001a2b9c6513c5f0bb45d",
-      "event_id": "call:+15552013000:2026-12-27",
-      "at": "2026-12-27T16:51:51.608265-06:00",
+      "item_id": "itm_001a2d6a8b76b344a0b3d",
+      "event_id": "call:+15552013000:2027-01-02",
+      "at": "2027-01-02T07:28:30.947855-06:00",
       "item_title": "Call back Dr. Lee's office",
-      "id": "callback:itm_001a2b9c6513c5f0bb45d"
+      "id": "callback:itm_001a2d6a8b76b344a0b3d"
     },
     {
       "kind": "reply",
@@ -111,7 +111,7 @@
       "subtitle": "“Running late. Can you get Emma from piano at 5? 😊”",
       "action": "Reply",
       "event_id": "imessage:q1",
-      "at": "2026-12-25T17:11:51.577813-06:00",
+      "at": "2026-12-31T07:48:30.889184-06:00",
       "question_short": "Can you get Emma from piano at 5?",
       "id": "reply:imessage:q1"
     },
@@ -127,12 +127,12 @@
       "title": "Send Wife the photos from the lake trip",
       "subtitle": "2 days late · You promised",
       "action": "Done",
-      "item_id": "itm_001a2b9c6510369fb3eb6",
+      "item_id": "itm_001a2d6a8b70d3baae71d",
       "item_title": "Send Wife the photos from the lake trip",
       "late_days": 2,
-      "due": "2026-12-25",
+      "due": "2026-12-31",
       "item_short_title": "Send Wife photos lake",
-      "id": "promise:itm_001a2b9c6510369fb3eb6"
+      "id": "promise:itm_001a2d6a8b70d3baae71d"
     },
     {
       "kind": "waiting",
@@ -146,12 +146,12 @@
       "title": "Wife owes you: Babysitter answer",
       "subtitle": "3 days late",
       "action": "Nudge",
-      "item_id": "itm_001a2b9c651094015e9a6",
+      "item_id": "itm_001a2d6a8b71648774ad9",
       "item_title": "Babysitter answer",
       "late_days": 3,
-      "due": "2026-12-24",
+      "due": "2026-12-30",
       "item_short_title": null,
-      "id": "waiting:itm_001a2b9c651094015e9a6"
+      "id": "waiting:itm_001a2d6a8b71648774ad9"
     },
     {
       "kind": "date",
@@ -163,13 +163,13 @@
       "can_call": true,
       "rank": 5,
       "title": "Wife’s anniversary in 9 days",
-      "subtitle": "Jan 5 · 1 gift idea saved",
+      "subtitle": "Jan 11 · 1 gift idea saved",
       "action": "Gifts",
-      "on": "2027-01-05",
+      "on": "2027-01-11",
       "days": 9,
       "date_label": "Anniversary",
       "gift_count": 1,
-      "id": "date:wife:2027-01-05"
+      "id": "date:wife:2027-01-11"
     },
     {
       "kind": "checkin",
@@ -183,7 +183,7 @@
       "title": "Call Wife?",
       "subtitle": "2 days · you said every 1",
       "action": "Call",
-      "at": "2026-12-25T17:11:51.577813-06:00",
+      "at": "2026-12-31T07:48:30.889184-06:00",
       "gap_days": 2,
       "cadence_days": 1,
       "id": "checkin:wife"

@@ -271,6 +271,17 @@ def seed_learned_last(c: httpx.Client, db_path: str, now: datetime):
             "signals": 6}
     con = sqlite3.connect(db_path)
     con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", ("learned_last", json.dumps(last)))
+    # ... and they are still waiting for keep / ignore (the What I Learned cards, with Edit)
+    at = last.get("at") or now.isoformat()
+    sarah = next((p for p in c.get("/api/v1/people").json()["people"] if p["label"] == "Sarah"), None)
+    pending = [{"id": "LPdemo000001", "kind": "lesson", "at": at, "text": "Untimed chores from Sarah are for the evening.",
+                "detail": "A new house rule, from what you changed lately", "person": None, "field": None, "value": None,
+                "lesson_id": None}]
+    if sarah:
+        pending.append({"id": "LPdemo000002", "kind": "person", "at": at, "text": "Sarah likes Insulated water bottles",
+                        "detail": None, "person": {"key": sarah["key"], "label": "Sarah"}, "field": "gift_likes",
+                        "value": "Insulated water bottles", "lesson_id": None})
+    con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", ("learned_pending", json.dumps(pending)))
     con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", ("learning_ran_at", json.dumps(last["at"])))
     con.commit()
     con.close()

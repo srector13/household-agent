@@ -176,6 +176,26 @@ struct PeopleAttentionWords {
     let meta: [MetaPart]
     /// Nil when the verb is impossible (no number to call or text): the row then only opens the person.
     let verb: Verb?
+    /// A row about reaching someone (a call to return, a question, keeping in touch, something they owe
+    /// you): every way there is, Message first as on their page. Empty for any other row.
+    let reach: [Reach]
+
+    struct Reach: Identifiable {
+        enum Way {
+            case message
+            case call
+        }
+
+        let way: Way
+        let url: URL
+        /// The one the row is about: Call on a call to return, Message on a question.
+        let primary: Bool
+
+        var id: String { way == .call ? "call" : "message" }
+        var symbol: String { way == .call ? "phone.fill" : "message.fill" }
+
+        func spoken(_ name: String) -> String { (way == .call ? "Call " : "Message ") + name }
+    }
 
     init(_ item: PeopleAttention, now: Date = Date()) {
         let name = item.label
@@ -247,6 +267,13 @@ struct PeopleAttentionWords {
         self.short = short
         self.meta = meta
         self.verb = verb
+        var reach: [Reach] = []
+        if ["callback", "reply", "waiting", "checkin"].contains(item.kind) {
+            let calls = item.kind == "callback" || (item.kind == "checkin" && callURL != nil)
+            if let messageURL { reach.append(Reach(way: .message, url: messageURL, primary: !calls)) }
+            if let callURL { reach.append(Reach(way: .call, url: callURL, primary: calls)) }
+        }
+        self.reach = reach
     }
 
     /// The button's full name for VoiceOver: "Call Dr. Lee’s office", "Mark Send Sarah the photos done".
@@ -663,6 +690,12 @@ struct PeopleAttentionRow: View {
     }
 
     private func trailing(_ words: PeopleAttentionWords) -> BrainRow.Trailing {
+        if !words.reach.isEmpty {
+            return .icons(words.reach.map { way in
+                BrainRow.Icon(way.symbol, prominent: focus && way.primary, id: "attention-" + way.id,
+                              label: way.spoken(item.label), action: { openURL(way.url) })
+            })
+        }
         guard let verb = words.verb else { return .chevron }
         return .button(verb.word, prominent: focus, id: "attention-" + item.kind, label: words.spoken(verb, name: item.label),
                        action: { act(verb, words: words) })

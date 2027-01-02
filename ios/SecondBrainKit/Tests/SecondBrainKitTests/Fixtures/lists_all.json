@@ -7,7 +7,7 @@
       "at": null,
       "start": null,
       "end": null,
-      "due": "2026-12-25",
+      "due": "2026-12-31",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -37,13 +37,13 @@
       "url": null
     },
     {
-      "id": "item:itm_001a2b9c6afd321e8fb7f",
+      "id": "item:itm_001a2d6a8cc144acd3c52",
       "kind": "reminder",
       "title": "Call the plumber",
       "at": null,
       "start": null,
       "end": null,
-      "due": "2026-12-27",
+      "due": "2027-01-02",
       "due_time": "15:00",
       "all_day": false,
       "done": false,
@@ -51,7 +51,7 @@
       "carried": false,
       "past": false,
       "ours": true,
-      "item_id": "itm_001a2b9c6afd321e8fb7f",
+      "item_id": "itm_001a2d6a8cc144acd3c52",
       "apple_id": "A0",
       "color": "#0A7AFF",
       "calendar": null,
@@ -73,7 +73,7 @@
       "url": null,
       "list": "Household",
       "from_label": "Wife",
-      "from_at": "2026-12-27T17:12:15.821102-06:00",
+      "from_at": "2027-01-02T07:48:36.238805-06:00",
       "aisle": null
     },
     {
@@ -83,7 +83,7 @@
       "at": null,
       "start": null,
       "end": null,
-      "due": "2026-12-27",
+      "due": "2027-01-02",
       "due_time": "17:00",
       "all_day": false,
       "done": false,
@@ -119,7 +119,7 @@
       "at": null,
       "start": null,
       "end": null,
-      "due": "2026-12-28",
+      "due": "2027-01-03",
       "due_time": "13:00",
       "all_day": false,
       "done": false,
@@ -155,7 +155,7 @@
       "at": null,
       "start": null,
       "end": null,
-      "due": "2026-12-30",
+      "due": "2027-01-05",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -191,7 +191,7 @@
       "at": null,
       "start": null,
       "end": null,
-      "due": "2027-01-01",
+      "due": "2027-01-07",
       "due_time": null,
       "all_day": false,
       "done": false,
@@ -367,7 +367,7 @@
   ],
   "saved": [
     {
-      "item_id": "itm_001a2b9c6afd512c83d15",
+      "item_id": "itm_001a2d6a8cc15f8a99ba3",
       "title": "Taqueria El Sol on Main St",
       "url": "https://example.com/sol",
       "image": null,
@@ -376,7 +376,7 @@
       "who": "Wife",
       "person": "Wife",
       "quote": "We should try the new taco place on Main https://example.com/sol",
-      "at": "2026-12-27T23:12:15.829+00:00",
+      "at": "2027-01-02T13:48:36.245+00:00",
       "status": "want",
       "notes": null,
       "who_ref": {
@@ -396,7 +396,7 @@
   ],
   "events": [
     {
-      "id": "itm_001a2b9c6afd4720749f9",
+      "id": "itm_001a2d6a8cc14f422f735",
       "title": "Piano lesson",
       "kind": "event",
       "category": "event",
@@ -406,8 +406,8 @@
       "status": "active",
       "due": null,
       "due_time": null,
-      "start": "2026-12-28T16:30:00-06:00",
-      "end": "2026-12-28T17:15:00-06:00",
+      "start": "2027-01-03T16:30:00-06:00",
+      "end": "2027-01-03T17:15:00-06:00",
       "all_day": false,
       "location": null,
       "list": "Family",
@@ -418,27 +418,27 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Sun Dec 27\nWife: “We should try the new taco place on Main https://example.com/sol”\n[ha:imessage:a1#1]",
+      "notes": "👤 Wife · Sat Jan 2\nWife: “We should try the new taco place on Main https://example.com/sol”\n[ha:imessage:a1#1]",
       "my_notes": null,
       "short_title": null,
       "tiny_title": null,
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:a1",
-      "created_at": "2026-12-27T23:12:15.828+00:00",
-      "updated_at": "2026-12-27T23:12:15.840+00:00",
+      "created_at": "2027-01-02T13:48:36.244+00:00",
+      "updated_at": "2027-01-02T13:48:36.256+00:00",
       "completed_at": null,
       "origin": {
         "text": "We should try the new taco place on Main https://example.com/sol",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-12-27T17:12:15.821102-06:00"
+        "at": "2027-01-02T07:48:36.238805-06:00"
       }
     }
   ],
   "review": [
     {
-      "id": "itm_001a2b9c6afe92a6d9a6e",
+      "id": "itm_001a2d6a8cc2f10e10b07",
       "title": "Maybe paint the fence",
       "kind": "reminder",
       "category": "todo",
@@ -446,7 +446,7 @@
       "collection_label": null,
       "person": "Wife",
       "status": "proposed",
-      "due": "2026-12-25",
+      "due": "2026-12-31",
       "due_time": null,
       "start": null,
       "end": null,
@@ -462,21 +462,21 @@
       "steps": [],
       "steps_done": [],
       "repeat": null,
-      "notes": "👤 Wife · Sun Dec 27\nWife: “we should paint the fence sometime”\n[ha:imessage:a2]",
+      "notes": "👤 Wife · Sat Jan 2\nWife: “we should paint the fence sometime”\n[ha:imessage:a2]",
       "my_notes": null,
       "short_title": null,
       "tiny_title": "Paint fence",
       "short_title_mine": false,
       "outdoor": false,
       "origin_event_id": "imessage:a2",
-      "created_at": "2026-12-27T23:12:15.849+00:00",
-      "updated_at": "2026-12-27T23:12:15.849+00:00",
+      "created_at": "2027-01-02T13:48:36.271+00:00",
+      "updated_at": "2027-01-02T13:48:36.271+00:00",
       "completed_at": null,
       "origin": {
         "text": "we should paint the fence sometime",
         "sender": "Wife",
         "from_me": false,
-        "at": "2026-12-27T17:12:15.844260-06:00"
+        "at": "2027-01-02T07:48:36.260910-06:00"
       }
     }
   ]

@@ -688,6 +688,15 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(bare.suggestions.isEmpty)
     }
 
+    func testLearnedThingsCanBeReworded() throws {
+        let json = ##"[{"id":"LP1","kind":"person","text":"About Sara: Loves coffee","field":"facts","value":"Loves coffee"},{"id":"LP2","kind":"lesson","text":"Skip store receipts."},{"id":"LP3","kind":"lesson_drop","text":"Old rule","lesson_id":"L1"},{"id":"LP4","kind":"lesson_change","text":"Chores after 6.","value":"Chores after 6.","lesson_id":"L2"}]"##
+        let all = try BrainAPI.decoder.decode([LearnedProposal].self, from: Data(json.utf8))
+        XCTAssertEqual(all.map(\.editable), ["Loves coffee", "Skip store receipts.", nil, "Chores after 6."])
+        XCTAssertEqual(BrainAPI.learnedBody(keep: true, text: "  Loves good coffee \n"), ["action": .string("keep"), "text": .string("Loves good coffee")])
+        XCTAssertEqual(BrainAPI.learnedBody(keep: true, text: " "), ["action": .string("keep")])
+        XCTAssertEqual(BrainAPI.learnedBody(keep: false, text: "ignored"), ["action": .string("ignore")])
+    }
+
     func testTimelineIsLenient() throws {
         let json = ##"{"date":"2026-11-28","entries":[{"id":"item:x","title":"Milk"}]}"##
         let t = try BrainAPI.decoder.decode(Timeline.self, from: Data(json.utf8))

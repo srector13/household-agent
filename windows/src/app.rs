@@ -693,6 +693,7 @@ fn show_learned(ctx: &Rc<Ctx>) {
                 night: ss(present::learned_night(&p.at)),
                 text: ss(p.text.clone()),
                 detail: ss(p.detail.clone().unwrap_or_default()),
+                editable: ss(present::learned_editable(p).unwrap_or_default()),
             });
             m.set_learned_position(ss(format!("1 of {}", st.learned.len())));
         }
@@ -708,18 +709,25 @@ fn show_learned(ctx: &Rc<Ctx>) {
     update_badge(ctx);
 }
 
-/// Keep (used from the next message on) or ignore (never suggested again) one learned thing.
-fn learned_act(ctx: &Rc<Ctx>, id: &str, keep: bool) {
+/// Keep (used from the next message on) or ignore (never suggested again, in those words or others) one
+/// learned thing. `text` is your own wording of it, from the card's Edit.
+fn learned_act(ctx: &Rc<Ctx>, id: &str, keep: bool, text: Option<String>) {
     let Some(api) = api(ctx) else { return };
     // Take it off the card right away; the brain's answer is the new list.
     ctx.st.borrow_mut().learned.retain(|p| p.id != id);
+    ctx.main.set_learned_editing(false);
     show_learned(ctx);
     let id = id.to_string();
-    run(async move { api.learned_action(&id, keep).await }, move |ctx, r| match r {
+    let mine = text.is_some();
+    run(async move { api.learned_action(&id, keep, text.as_deref()).await }, move |ctx, r| match r {
         Ok(l) => {
             ctx.st.borrow_mut().learned = l.pending;
             show_learned(ctx);
-            show_note(ctx, if keep { "Kept — your brain uses it from now on." } else { "Ignored — it won't come up again." });
+            show_note(ctx, match (keep, mine) {
+                (true, true) => "Kept in your words — your brain uses it from now on.",
+                (true, false) => "Kept — your brain uses it from now on.",
+                _ => "Ignored — it won't come up again.",
+            });
         }
         Err(e) => {
             show_error(ctx, &e.to_string());
@@ -1842,7 +1850,7 @@ fn nudge(ctx: &Rc<Ctx>, id: String, days: Option<u32>) {
             }
             show_people(ctx);
             show_note_action(ctx, &msg, "Undo");
-            load_people(ctx);
+            load_people(ctx);   // also loads the open person again: a question dismissed on their page leaves it
         }
         Err(e) => show_error(ctx, &e.to_string()),
     });
@@ -2087,6 +2095,8 @@ fn person_act(ctx: &Rc<Ctx>, verb: &str, line: &str, x: f32, y: f32) {
         ("open", "review") => nav(ctx, "review"),
         ("open", "i" | "o") if !id.is_empty() => open_item(ctx, id),
         ("action", "d") => ask_person(ctx, format!("What should I get {} for {}?", ctx.main.get_p_label(), id.to_lowercase())),
+        // a question they asked: the nudge the brain knows it by
+        ("more", "q") if !id.is_empty() => need_menu(ctx, &format!("reply:{id}"), x, y),
         _ => {}
     }
 }
@@ -2876,8 +2886,14 @@ fn wire_main(ctx: &Rc<Ctx>) {
         })
     });
     m.on_open_review(|| with_ctx(|ctx| nav(ctx, "review")));
-    m.on_learned_keep(|id| with_ctx(|ctx| learned_act(ctx, &id, true)));
-    m.on_learned_ignore(|id| with_ctx(|ctx| learned_act(ctx, &id, false)));
+    m.on_learned_keep(|id| with_ctx(|ctx| learned_act(ctx, &id, true, None)));
+    m.on_learned_ignore(|id| with_ctx(|ctx| learned_act(ctx, &id, false, None)));
+    m.on_learned_save(|id, text| {
+        let text = text.trim().to_string();
+        if !text.is_empty() {
+            with_ctx(|ctx| learned_act(ctx, &id, true, Some(text)));
+        }
+    });
     m.on_remove_person(|key| with_ctx(|ctx| remove_person(ctx, &key)));
     m.on_restore_person(|label| with_ctx(|ctx| restore_person(ctx, &label)));
     m.on_retry_failed(|| with_ctx(retry_failed));

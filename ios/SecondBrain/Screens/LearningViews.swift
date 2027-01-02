@@ -53,6 +53,10 @@ struct LearnedDeck: View {
     @State private var pending: [LearnedProposal]?
     @State private var error: String?
     @State private var handled = 0
+    /// The card being reworded, and the words so far.
+    @State private var editing: String?
+    @State private var draft = ""
+    @State private var saving = false
 
     var body: some View {
         Group {
@@ -60,8 +64,11 @@ struct LearnedDeck: View {
                 if pending.isEmpty {
                     ContentUnavailableView("All Caught Up", systemImage: "checkmark.circle")
                 } else {
-                    SwipeDeck(items: pending, handled: handled) { p in
-                        ProposalCard(p: p)
+                    SwipeDeck(items: pending, handled: handled, locked: editing != nil && editing == pending.first?.id) { p in
+                        ProposalCard(p: p, editing: editing == p.id, draft: $draft, saving: saving,
+                                     edit: { draft = p.editable ?? ""; editing = p.id },
+                                     cancel: { editing = nil },
+                                     save: { Task { await save(p) } })
                     } row: { p in
                         HStack(spacing: 10) {
                             ProposalIcon(p: p, size: 26)
@@ -82,10 +89,20 @@ struct LearnedDeck: View {
         .task { await load() }
     }
 
-    private func decide(_ p: LearnedProposal, keep: Bool) async -> Bool {
+    /// Save on a card being reworded: it is kept in your words.
+    private func save(_ p: LearnedProposal) async {
+        saving = true
+        defer { saving = false }
+        if await decide(p, keep: true, text: draft) {
+            editing = nil
+            app.show("Kept in your words")
+        }
+    }
+
+    private func decide(_ p: LearnedProposal, keep: Bool, text: String? = nil) async -> Bool {
         guard let api = app.api else { return false }
         do {
-            let l = try await api.learned(p.id, keep: keep)
+            let l = try await api.learned(p.id, keep: keep, text: text)
             pending = l.pending
             handled += 1
             await app.refreshInfo()
@@ -104,26 +121,84 @@ struct LearnedDeck: View {
 }
 
 /// The card: what kind of thing, who it's about, the night it came from, the headline and why.
+///
+/// Edit puts the words themselves in a field (the fact, like or rule, without "About Sara:" around it);
+/// Save keeps it as you wrote it.
 private struct ProposalCard: View {
     let p: LearnedProposal
+    var editing = false
+    @Binding var draft: String
+    var saving = false
+    var edit: () -> Void = {}
+    var cancel: () -> Void = {}
+    var save: () -> Void = {}
+
+    @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(alignment: .center, spacing: Space.s) {
                 ProposalIcon(p: p, size: 32)
-                Text(ProposalCard.kindLabel(p)).font(.subheadline.weight(.semibold)).foregroundStyle(ProposalCard.color(p))
-                Spacer()
-                Text(ProposalCard.night(p.at)).font(.footnote).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(ProposalCard.kindLabel(p)).font(.subheadline.weight(.semibold)).foregroundStyle(ProposalCard.color(p))
+                    Text(ProposalCard.night(p.at)).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: Space.s)
+                if p.editable != nil, !editing {
+                    Button("Edit", systemImage: "pencil", action: edit)
+                        .labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold))
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                        .accessibilityIdentifier("learned-edit")
+                }
             }
-            Text(p.text).font(.title2.bold()).fixedSize(horizontal: false, vertical: true).lineLimit(5)
-            if let d = p.detail, !d.isEmpty {
-                Text(d).font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
+            if editing {
+                field
+            } else {
+                Text(p.text).font(.title2.bold()).fixedSize(horizontal: false, vertical: true).lineLimit(5)
+                if let d = p.detail, !d.isEmpty {
+                    Text(d).font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
+                }
             }
             Spacer(minLength: 0)
-            Label("Learned overnight by your own model", systemImage: "brain.head.profile")
-                .font(.footnote.weight(.semibold)).foregroundStyle(.teal)
+            if editing {
+                HStack(spacing: Space.s) {
+                    Button("Cancel", action: cancel)
+                        .buttonStyle(CapsuleButtonStyle(height: .tall, wide: true))
+                        .accessibilityIdentifier("learned-cancel")
+                    Button("Save", action: save)
+                        .buttonStyle(CapsuleButtonStyle(prominent: true, height: .tall, wide: true, busy: saving))
+                        .disabled(saving || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("learned-save")
+                }
+            } else {
+                Label("Learned overnight by your own model", systemImage: "brain.head.profile")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.teal)
+            }
         }
         .padding(20)
+        .onChange(of: editing, initial: true) { _, now in typing = now }
+    }
+
+    private var field: some View {
+        TextField(ProposalCard.prompt(p), text: $draft, axis: .vertical)
+            .font(.title3.weight(.semibold))
+            .lineLimit(1...6)
+            .focused($typing)
+            .submitLabel(.done)
+            .padding(Space.m)
+            .background(Tone.fill, in: .rect(cornerRadius: Radius.inner, style: .continuous))
+            .accessibilityIdentifier("learned-field")
+    }
+
+    /// What the field is for, when it is empty.
+    static func prompt(_ p: LearnedProposal) -> String {
+        switch (p.kind, p.field) {
+        case ("person", "relationship"): return "Who they are to you"
+        case ("person", "gift_likes"): return "What they like"
+        case ("person", "also_called"): return "Another name for them"
+        case ("person", _): return "What to remember"
+        default: return "The rule, in your words"
+        }
     }
 
     static func kindLabel(_ p: LearnedProposal) -> String {

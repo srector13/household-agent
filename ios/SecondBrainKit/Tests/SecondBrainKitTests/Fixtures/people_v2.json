@@ -8,7 +8,7 @@
       "photo": null,
       "contact_name": "Sarah Smith",
       "mentioned": false,
-      "last": "2026-12-27T17:12:13.856442-06:00",
+      "last": "2027-01-02T07:48:33.437892-06:00",
       "promises": 0,
       "waiting": 0,
       "gifts": 1,
@@ -16,13 +16,13 @@
       "todos": 0,
       "relationship": null,
       "section": "family",
-      "last_talked": "2026-12-27T17:12:13.856442-06:00",
+      "last_talked": "2027-01-02T07:48:33.437892-06:00",
       "cadence_days": null,
       "next_date": {
         "label": "Birthday",
-        "date": "1985-01-01",
+        "date": "1985-01-07",
         "source": "contacts",
-        "on": "2027-01-01",
+        "on": "2027-01-07",
         "days": 5
       },
       "pinned": true,
@@ -45,13 +45,13 @@
       "can_call": true,
       "rank": 5,
       "title": "Wife’s birthday in 5 days",
-      "subtitle": "Jan 1 · 1 gift idea saved",
+      "subtitle": "Jan 7 · 1 gift idea saved",
       "action": "Gifts",
-      "on": "2027-01-01",
+      "on": "2027-01-07",
       "days": 5,
       "date_label": "Birthday",
       "gift_count": 1,
-      "id": "date:wife:2027-01-01"
+      "id": "date:wife:2027-01-07"
     }
   ],
   "sections": [

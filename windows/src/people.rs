@@ -217,7 +217,8 @@ pub fn overview(d: &PersonDetail, cadence: Option<i64>, open: &Open, marks: &Mar
             Some(q) => format!("“{q}”"),
             None => format!("{} asked you something", d.person.label),
         };
-        between.push(Line { still: true, ..row(format!("q|{}", r.event_id), title, "\u{E8BD}", GREY, ago_iso(Some(&r.at), now).map(|a| format!("Asked {a}")).unwrap_or_default()) });
+        // "⋯": remind me again later, or dismiss it (the same as on its Needs attention row)
+        between.push(Line { still: true, more: true, ..row(format!("q|{}", r.event_id), title, "\u{E8BD}", GREY, ago_iso(Some(&r.at), now).map(|a| format!("Asked {a}")).unwrap_or_default()) });
     }
     for c in &d.callbacks {
         let words = join([Some("Missed call".into()), ago_iso(c.at.as_deref(), now)]);

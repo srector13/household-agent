@@ -72,6 +72,13 @@ def test_owes_reply_and_waiting_in_attention(client, llm):
     key = next(p["key"] for p in d["people"] if p["label"] == "Wife")
     owes = g(client, f"/api/v1/people/{key}")["owes_reply"]
     assert owes and "Saturday" in owes["text"]
+    # dismissed (you answered some other way): gone from Needs Attention and from their page; Undo brings it back
+    nudge = "reply:" + owes["event_id"]
+    assert client.post("/api/v1/people/attention", headers=J, json={"id": nudge, "action": "dismiss"}).status_code == 200
+    assert not any(a["kind"] == "reply" for a in g(client, "/api/v1/people")["attention"])
+    assert g(client, f"/api/v1/people/{key}")["owes_reply"] is None
+    client.post("/api/v1/people/attention", headers=J, json={"id": nudge, "action": "clear"})
+    assert g(client, f"/api/v1/people/{key}")["owes_reply"]["event_id"] == owes["event_id"]
 
 
 def test_keep_in_touch_cadence_and_checkin(client, llm):

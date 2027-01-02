@@ -631,11 +631,17 @@ public final class BrainAPI: @unchecked Sendable {
     @discardableResult
     public func runLearning() async throws -> Learning { try await send("POST", "/api/v1/learning/run") }
 
-    /// Keep (used from the next message on) or ignore (never suggested again) one learned thing.
+    /// Keep (used from the next message on) or ignore (never suggested again, in those words or others)
+    /// one learned thing. `text` with keep is your own wording of it (brain ≥ 0.34).
     @discardableResult
-    public func learned(_ id: String, keep: Bool) async throws -> Learning {
-        try await send("POST", "/api/v1/learning/pending/" + Self.seg(id),
-                       json: .object(["action": .string(keep ? "keep" : "ignore")]))
+    public func learned(_ id: String, keep: Bool, text: String? = nil) async throws -> Learning {
+        try await send("POST", "/api/v1/learning/pending/" + Self.seg(id), json: .object(Self.learnedBody(keep: keep, text: text)))
+    }
+
+    static func learnedBody(keep: Bool, text: String?) -> [String: JSONValue] {
+        var o: [String: JSONValue] = ["action": .string(keep ? "keep" : "ignore")]
+        if keep, let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { o["text"] = .string(text) }
+        return o
     }
 
     /// Edit someone's profile. Keys: relationship, summary (string or null), also_called, gift_likes, facts (arrays).

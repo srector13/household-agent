@@ -31,6 +31,28 @@ struct BrainRow: View {
                     action: () -> Void)
         /// The Loved heart of a saved thing.
         case heart(on: Bool, toggle: () -> Void)
+        /// Round buttons with a symbol and no word: Message and Call on a row about reaching someone.
+        case icons([Icon])
+    }
+
+    /// One round button of a row.
+    struct Icon: Identifiable {
+        let symbol: String
+        /// The row's one accent-filled control (only on a focus panel).
+        let prominent: Bool
+        /// The button's accessibility identifier.
+        let id: String
+        /// What VoiceOver says: "Call Andy".
+        let label: String
+        let action: () -> Void
+
+        init(_ symbol: String, prominent: Bool = false, id: String, label: String, action: @escaping () -> Void) {
+            self.symbol = symbol
+            self.prominent = prominent
+            self.id = id
+            self.label = label
+            self.action = action
+        }
     }
 
     private let leadSlot: CGFloat
@@ -167,15 +189,17 @@ struct BrainRow: View {
 
     private var hasControl: Bool {
         switch trailing {
-        case .button, .heart: return true
+        case .button, .heart, .icons: return true
         case .none, .chevron, .count: return false
         }
     }
 
     private var lines: Int {
         if let titleLines { return titleLines }
-        if case .button = trailing { return 2 }
-        return 3
+        switch trailing {
+        case .button, .icons: return 2
+        case .none, .chevron, .count, .heart: return 3
+        }
     }
 
     // MARK: Parts
@@ -243,7 +267,7 @@ struct BrainRow: View {
                 if chevron { Chevron() }
             }
             .layoutPriority(1)
-        case .none, .button, .heart:
+        case .none, .button, .heart, .icons:
             EmptyView()
         }
     }
@@ -268,6 +292,23 @@ struct BrainRow: View {
             .accessibilityLabel("Loved")
             .accessibilityAddTraits(on ? .isSelected : [])
             .accessibilityIdentifier("saved-status-loved")
+        case .icons(let icons):
+            let side = Size.scaled(Size.lead, by: scale)
+            HStack(spacing: Space.s) {
+                ForEach(icons) { icon in
+                    Button(action: icon.action) {
+                        Image(systemName: icon.symbol)
+                            .font(.system(size: side * 0.42, weight: .semibold))
+                            .foregroundStyle(icon.prominent ? Color.white : Color.primary)
+                            .frame(width: side, height: side)
+                            .background(icon.prominent ? Color.accentColor : Tone.fill, in: .circle)
+                            .hitArea(width: side, height: side)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: icon.label))
+                    .accessibilityIdentifier(icon.id)
+                }
+            }
         case .none, .chevron, .count:
             EmptyView()
         }

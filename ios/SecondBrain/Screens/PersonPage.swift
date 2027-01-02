@@ -677,17 +677,54 @@ private struct PersonBetweenSection: View {
         if let question = reply.questionShort?.nonEmpty { title = "“" + question + "”" }
         var meta: [MetaPart] = []
         if let ago = PeopleWords.ago(reply.at) { meta.append(MetaPart("Asked " + ago)) }
-        var trailing: BrainRow.Trailing = .none
-        if PeopleWords.canMessage(person), let url = PeopleLinks.sms(person.handle) {
-            trailing = .button("Reply", id: "person-reply", label: "Reply to " + person.label, action: { openURL(url) })
-        }
+        let icons = reachIcons(person.handle, call: PeopleWords.canCall(person))
         var open: (() -> Void)? = nil
         if let eventId = reply.eventId {
             open = { EventWork.showMessage(eventId, app: app) }
         }
+        // The same id the brain gives this question in Needs Attention: dismissed here, gone there too.
+        let nudgeId = reply.eventId.map { "reply:" + $0 }
         return BrainRow(lead: .tile(symbol: "bubble.left", fill: .neutral), title: title, meta: meta,
-                        trailing: trailing, id: "person-owed-reply", action: open)
+                        trailing: icons.isEmpty ? .none : .icons(icons), id: "person-owed-reply", action: open)
             .brainListRow()
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if let nudgeId {
+                    SwipeAction("Dismiss", symbol: "xmark") { Task { await nudge(nudgeId, .dismiss) } }
+                    SwipeAction("Snooze", symbol: "moon.zzz") { Task { await nudge(nudgeId, .snooze, days: 3) } }
+                }
+            }
+            .contextMenu {
+                if let nudgeId {
+                    NudgeMenu { action, days in Task { await nudge(nudgeId, action, days: days) } }
+                }
+            }
+    }
+
+    /// Message and Call as round buttons, for a row about reaching them; only the ways there are.
+    private func reachIcons(_ handle: String?, call: Bool) -> [BrainRow.Icon] {
+        let person = d.person
+        var icons: [BrainRow.Icon] = []
+        if PeopleWords.canMessage(person), let url = PeopleLinks.sms(person.handle) {
+            icons.append(BrainRow.Icon("message.fill", id: "person-reach-message", label: "Message " + person.label,
+                                       action: { openURL(url) }))
+        }
+        if call, let url = PeopleLinks.tel(handle) {
+            icons.append(BrainRow.Icon("phone.fill", id: "person-reach-call", label: "Call " + person.label,
+                                       action: { openURL(url) }))
+        }
+        return icons
+    }
+
+    private func nudge(_ id: String, _ action: NudgeAction, days: Int? = nil) async {
+        let message: String
+        switch action {
+        case .snooze: message = "Snoozed until " + NudgeMenu.until(days ?? 1)
+        case .dismiss: message = "Dismissed"
+        case .clear: message = "Back"
+        }
+        await app.run(message, undo: { await app.run(nil) { try await $0.nudge(id, .clear) } }) {
+            _ = try await $0.nudge(id, action, days: days)
+        }
     }
 
     /// "Call back Dr. Lee’s office": a to-do with a ring, and Call when the number is known.
@@ -695,13 +732,9 @@ private struct PersonBetweenSection: View {
         let person = d.person
         var meta: [MetaPart] = [MetaPart("Missed call")]
         if let ago = PeopleWords.ago(callback.at) { meta.append(MetaPart(ago)) }
-        var trailing: BrainRow.Trailing = .none
-        if callback.canCall ?? true, let url = PeopleLinks.tel(callback.handle ?? person.handle) {
-            trailing = .button("Call", id: "person-callback-call", label: "Call " + person.label,
-                               action: { openURL(url) })
-        }
+        let icons = reachIcons(callback.handle ?? person.handle, call: callback.canCall ?? true)
         return PersonTodoRow(todo: PersonTodo.ref(callback.item, person: person), ticks: ticks, sheet: $sheet,
-                             trailing: trailing, meta: meta, id: "person-callback")
+                             trailing: icons.isEmpty ? .none : .icons(icons), meta: meta, id: "person-callback")
     }
 }
 

@@ -18,6 +18,9 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
     var noTint: Color = .red
     var cardHeight: CGFloat = 290
     var upNextTitle = "Coming up"
+    /// The card in front is being edited: it stays put (no swipe, no arrow keys) and its own buttons take
+    /// the place of the pair under it.
+    var locked = false
     @ViewBuilder var card: (Item) -> Card
     @ViewBuilder var row: (Item) -> Row
     /// Returns true when it worked (the parent drops the item); false puts the card back.
@@ -63,7 +66,7 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
                         .offset(i == 0 ? offset : .zero)
                         .rotationEffect(.degrees(i == 0 ? Double(offset.width / 22) : 0))
                         .allowsHitTesting(i == 0)
-                        .gesture(swipe(item), isEnabled: i == 0 && !busy)
+                        .gesture(swipe(item), isEnabled: i == 0 && !busy && !locked)
                         .accessibilityAction(named: yesLabel) { go(item, true) }
                         .accessibilityAction(named: noLabel) { go(item, false) }
                 }
@@ -74,7 +77,7 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
             .padding(.horizontal, Space.l)
             .layoutPriority(1) // full height first; the "Coming up" list gets what's left
 
-            if let top = items.first {
+            if let top = items.first, !locked {
                 // One filled button on the sheet, the accent; the other is neutral. The stamps on a
                 // dragged card keep their green and red.
                 HStack(spacing: Space.s) {
@@ -116,8 +119,16 @@ struct SwipeDeck<Item: Identifiable, Card: View, Row: View>: View {
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(.rightArrow) { if let t = items.first { go(t, true) }; return .handled }
-        .onKeyPress(.leftArrow) { if let t = items.first { go(t, false) }; return .handled }
+        .onKeyPress(.rightArrow) {
+            guard !locked else { return .ignored }   // the arrows move the cursor in the card's field
+            if let t = items.first { go(t, true) }
+            return .handled
+        }
+        .onKeyPress(.leftArrow) {
+            guard !locked else { return .ignored }
+            if let t = items.first { go(t, false) }
+            return .handled
+        }
         .onAppear { focused = true }
         .sensoryFeedback(.success, trigger: handled)
         .onChange(of: items.first?.id) { _, _ in offset = .zero }

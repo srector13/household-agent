@@ -143,8 +143,13 @@ impl Api {
     pub async fn learning(&self) -> Result<Learning> {
         self.get("/api/v1/learning").await
     }
-    pub async fn learned_action(&self, id: &str, keep: bool) -> Result<Learning> {
-        self.send(Method::POST, &format!("/api/v1/learning/pending/{}", seg(id)), json!({"action": if keep { "keep" } else { "ignore" }}))
+    /// `text` with keep is your own wording of it (brain ≥ 0.34).
+    pub async fn learned_action(&self, id: &str, keep: bool, text: Option<&str>) -> Result<Learning> {
+        let mut body = json!({"action": if keep { "keep" } else { "ignore" }});
+        if let (true, Some(t)) = (keep, text) {
+            body["text"] = json!(t);
+        }
+        self.send(Method::POST, &format!("/api/v1/learning/pending/{}", seg(id)), body)
             .await
     }
 

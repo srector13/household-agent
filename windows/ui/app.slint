@@ -47,6 +47,8 @@ export struct LearnedCard {
     night: string,
     text: string,
     detail: string,
+    // the words you may change before keeping it; "" = nothing to reword
+    editable: string,
 }
 
 export struct LearnedRow {
@@ -798,6 +800,10 @@ export component MainWindow inherits Window {
     in property <[LearnedRow]> learned-next;
     callback learned-keep(string);
     callback learned-ignore(string);
+    // Edit on the card: the words in a field, Save keeps them as you wrote them
+    in-out property <bool> learned-editing;
+    property <string> learned-draft;
+    callback learned-save(string, string);
 
     // Ask
     in-out property <string> ask-question;
@@ -893,7 +899,7 @@ export component MainWindow inherits Window {
                 }
             }
             // Review → Learned: → keeps, ← ignores (not while typing in the search box)
-            if (root.page == "review" && root.review-tab == "learned" && root.learned-has && !root.detail-open
+            if (root.page == "review" && root.review-tab == "learned" && root.learned-has && !root.detail-open && !root.learned-editing
                 && !root.remove-open && !search-field.has-focus) {
                 if (e.text == Key.RightArrow) {
                     root.learned-keep(root.learned-top.id);
@@ -1610,20 +1616,20 @@ export component MainWindow inherits Window {
                                                 vertical-alignment: center;
                                             }
                                         }
-                                        Text {
+                                        if !root.learned-editing: Text {
                                             text: root.learned-top.text;
                                             font-size: 18px;
                                             font-weight: 600;
                                             color: Theme.text;
                                             wrap: word-wrap;
                                         }
-                                        if root.learned-top.detail != "": Text {
+                                        if !root.learned-editing && root.learned-top.detail != "": Text {
                                             text: root.learned-top.detail;
                                             font-size: 13px;
                                             color: Theme.sub;
                                             wrap: word-wrap;
                                         }
-                                        HorizontalLayout {
+                                        if !root.learned-editing: HorizontalLayout {
                                             spacing: 8px;
                                             alignment: start;
                                             padding-top: 6px;
@@ -1635,6 +1641,36 @@ export component MainWindow inherits Window {
                                             FButton {
                                                 text: "←  Ignore";
                                                 clicked => { root.learned-ignore(root.learned-top.id); }
+                                            }
+                                            if root.learned-top.editable != "": FButton {
+                                                glyph: Glyph.edit;
+                                                text: "Edit";
+                                                clicked => {
+                                                    root.learned-draft = root.learned-top.editable;
+                                                    root.learned-editing = true;
+                                                }
+                                            }
+                                        }
+                                        // Edit: the words themselves; Save keeps them as you wrote them
+                                        if root.learned-editing: Field {
+                                            text <=> root.learned-draft;
+                                            placeholder: "In your words";
+                                            font-size: 16px;
+                                            init => { self.focus-input(); }
+                                            accepted(t) => { root.learned-save(root.learned-top.id, t); }
+                                        }
+                                        if root.learned-editing: HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            padding-top: 6px;
+                                            FButton {
+                                                kind: "accent";
+                                                text: "Save";
+                                                clicked => { root.learned-save(root.learned-top.id, root.learned-draft); }
+                                            }
+                                            FButton {
+                                                text: "Cancel";
+                                                clicked => { root.learned-editing = false; }
                                             }
                                         }
                                     }

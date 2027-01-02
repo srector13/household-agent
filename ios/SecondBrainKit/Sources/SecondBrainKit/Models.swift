@@ -2124,6 +2124,16 @@ public struct LearnedProposal: Codable, Hashable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey { case id, kind, at, text, detail, person, field, value, lessonId = "lesson_id" }
 
+    /// The words you may change before keeping it: the fact, like, name or rule itself, without the
+    /// sentence around it ("About Sara: …"). Nil for "stop using a rule", which has nothing to reword.
+    public var editable: String? {
+        switch kind {
+        case "lesson_drop": return nil
+        case "lesson": return text
+        default: return value ?? text
+        }
+    }
+
     public init(id: String, kind: String, at: String? = nil, text: String, detail: String? = nil, person: PersonRef? = nil,
                 field: String? = nil, value: String? = nil, lessonId: String? = nil) {
         self.id = id; self.kind = kind; self.at = at; self.text = text; self.detail = detail

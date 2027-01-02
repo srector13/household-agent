@@ -590,6 +590,16 @@ pub fn learned_kind(p: &LearnedProposal) -> String {
 }
 
 /// The icon on a review proposal: event | gift | saved | todo.
+/// The words of a learned thing you may change before keeping it: the fact, like, name or rule itself,
+/// without the sentence around it. None for "stop using a rule".
+pub fn learned_editable(p: &LearnedProposal) -> Option<String> {
+    match p.kind.as_str() {
+        "lesson_drop" => None,
+        "lesson" => Some(p.text.clone()),
+        _ => Some(p.value.clone().unwrap_or_else(|| p.text.clone())),
+    }
+}
+
 pub fn review_kind(p: &Proposal) -> &'static str {
     if p.op == "create_event" {
         "event"
@@ -1006,6 +1016,14 @@ mod tests {
         assert_eq!(away(120), "in 2 h");
         assert_eq!(time_range(at("2026-12-27 11:30"), Some(at("2026-12-27 12:30"))), "11:30 AM – 12:30 PM");
         assert_eq!(time_range(at("2026-12-27 16:00"), None), "4:00 PM");
+    }
+
+    #[test]
+    fn a_learned_thing_is_reworded_without_the_sentence_around_it() {
+        let p = |json: &str| -> LearnedProposal { serde_json::from_str(json).unwrap() };
+        assert_eq!(learned_editable(&p(r#"{"id":"1","kind":"person","text":"About Sara: Loves coffee","field":"facts","value":"Loves coffee"}"#)).as_deref(), Some("Loves coffee"));
+        assert_eq!(learned_editable(&p(r#"{"id":"2","kind":"lesson","text":"Skip store receipts."}"#)).as_deref(), Some("Skip store receipts."));
+        assert_eq!(learned_editable(&p(r#"{"id":"3","kind":"lesson_drop","text":"Old rule"}"#)), None);
     }
 
     #[test]

@@ -28,6 +28,8 @@ FIELDS = ("relationship", "also_called", "gift_likes", "facts", "summary", "date
 LISTS = ("also_called", "gift_likes", "facts", "dates")
 CAP = 12
 NIGHTLY_MAX = 15
+# How many new likes, facts, names or dates one night may suggest about one person.
+NEW_PER_FIELD = 3
 
 PROFILE_SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -56,7 +58,13 @@ PROMPT = (
     "- dates: important dates for this person that messages mention, as \"label: MM-DD\" for yearly ones "
     "(\"anniversary: 12-14\", \"birthday: 03-03\") or \"label: YYYY-MM-DD\" for one-off ones "
     "(\"surgery: 2026-12-03\"). Only dates actually stated.\n"
-    "Keep what the old profile says unless the evidence contradicts it. Never guess; leave things out when unsure. "
+    "Keep what the old profile says, word for word, unless the evidence contradicts it: do not reword an entry "
+    "or the summary just to say the same thing differently. Never guess; leave things out when unsure. "
+    "Only lasting things about the person belong here. Leave out: plans, errands and one-off events (\"is coming "
+    "over Saturday\", \"asked about lunch\"), what they did or said today, moods, anything about the user rather "
+    "than this person, the relationship said again as a fact, and anything you would have to infer. A gift like "
+    "needs them (or someone who knows them) to have said they like or want it. If the evidence lists things the "
+    "user rejected, never include those or the same thing in other words. "
     "Lists hold at most 12 short entries. Reply with the whole profile as JSON."
 )
 
@@ -81,6 +89,40 @@ def same_fact(a: str, b: str) -> bool:
     def norm(x: str) -> str:
         return re.sub(r"[^\w]+", " ", x.lower()).strip()
     return bool(norm(a)) and norm(a) == norm(b)
+
+
+_FILLER = {"a", "an", "the", "is", "are", "was", "to", "of", "for", "and", "or", "in", "on", "at", "with", "that", "this",
+           "it", "its", "as", "by", "be", "from", "she", "he", "they", "her", "his", "their", "your", "you", "my", "me",
+           "user", "users", "really", "very", "also", "usually", "often", "always", "about", "some", "any", "has", "have"}
+
+
+def _tokens(text: str) -> set[str]:
+    out = set()
+    plain = re.sub(r"n[’']t\b", " not", (text or "").lower())   # "don't" and "do not" are the same words
+    for w in re.sub(r"[^\w]+", " ", plain).split():
+        if w in _FILLER:
+            continue
+        for end in ("ing", "ies", "es", "ed", "s"):   # "likes" / "liked" / "liking" are one word here
+            if len(w) > len(end) + 2 and w.endswith(end):
+                w = w[: -len(end)]
+                break
+        out.add(w)
+    return out
+
+
+def alike(a: str, b: str) -> bool:
+    """The same thing said another way: "Loves the outdoors and good coffee." and "She loves coffee and the
+    outdoors". Used so something you kept or ignored isn't suggested again in different words."""
+    if same_fact(a, b):
+        return True
+    x, y = _tokens(a), _tokens(b)
+    if not x or not y:
+        return False
+    both = len(x & y)
+    if both / len(x | y) >= 0.6:
+        return True
+    small = min(len(x), len(y))
+    return small >= 3 and both / small >= 0.8   # one says all of the other, and a little more
 
 
 def split_alias(alias: str) -> tuple[str, str | None]:
@@ -340,18 +382,19 @@ class Profiles:
         return out, changes
 
     def proposals(self, person: dict, old: dict | None, new: dict) -> list[dict[str, Any]]:
-        """What the night thinks is new about someone, one fact per proposal (pinned fields are left alone)."""
+        """What the night thinks is new about someone, one fact per proposal (pinned fields are left alone).
+        Something the profile already says in other words is not new."""
         label = person["label"]
         old = old or _empty()
         pinned = old.get("pinned") or {}
         who = {"key": person.get("key"), "label": label}
         out: list[dict[str, Any]] = []
         rel = " ".join(str(new.get("relationship") or "").split()) or None
-        if rel and not pinned.get("relationship") and rel.lower() != (old.get("relationship") or "").lower():
+        if rel and not pinned.get("relationship") and not alike(rel, old.get("relationship") or ""):
             out.append({"kind": "person", "person": who, "field": "relationship", "value": rel,
                         "text": f"{label} is your {rel}"})
         summ = " ".join(str(new.get("summary") or "").split()) or None
-        if summ and not pinned.get("summary") and summ != old.get("summary"):
+        if summ and not pinned.get("summary") and not alike(summ, old.get("summary") or ""):
             out.append({"kind": "person", "person": who, "field": "summary", "value": summ,
                         "text": f"About {label}: {summ}"})
         words = {"also_called": "{label} is also called “{x}”", "gift_likes": "{label} likes {x}",
@@ -361,11 +404,16 @@ class Profiles:
             if pinned.get(k):
                 continue
             have = {split_alias(y)[0].lower() if k == "also_called" else y.lower() for y in old.get(k, [])}
+            fresh = 0
             for x in _dedupe([str(v) for v in (new.get(k) or [])]):
                 key = split_alias(x)[0].lower() if k == "also_called" else x.lower()
-                if k == "facts" and any(same_fact(x, n) for n in notes):
+                if k == "facts" and any(alike(x, n) for n in notes):
                     continue
-                if key and key not in have and key != label.lower():
+                # names and dates are compared as written; likes and facts by what they say
+                if k in ("gift_likes", "facts") and any(alike(x, y) for y in old.get(k, [])):
+                    continue
+                if key and key not in have and key != label.lower() and fresh < NEW_PER_FIELD:
+                    fresh += 1
                     out.append({"kind": "person", "person": who, "field": k, "value": x,
                                 "text": words[k].format(label=label, x=x)})
         return out
@@ -386,17 +434,21 @@ class Profiles:
             prof[k] = v
         return self.put(label, prof)
 
-    async def update_person(self, person: dict, since: str, signals: list[str]) -> list[dict[str, Any]]:
-        """Asks the model for this person's profile and returns what's new as proposals (nothing is saved)."""
+    async def update_person(self, person: dict, since: str, signals: list[str],
+                            rejected: list[str] | None = None) -> list[dict[str, Any]]:
+        """Asks the model for this person's profile and returns what's new as proposals (nothing is saved).
+        `rejected` is what you ignored about them before: the model is told not to bring it back."""
         label = person["label"]
         old = self.get(label)
         ev = self.evidence(person, since, signals)
         if not ev and self.is_empty(old):
             return []
         current = {k: (old or _empty()).get(k) for k in FIELDS}
+        no = ("\n\nRejected by the user (never include these, or the same thing in other words):\n"
+              + "\n".join(f"- {r}" for r in rejected[:30])) if rejected else ""
         messages = [{"role": "system", "content": PROMPT},
                     {"role": "user", "content": f"Person: {label}\nOld profile: {json.dumps(current, ensure_ascii=False)}\n\n"
-                                                f"Evidence:\n{ev or '(nothing new)'}"}]
+                                                f"Evidence:\n{ev or '(nothing new)'}{no}"}]
         raw = await self.llm.complete_json(messages, PROFILE_SCHEMA, "profile")
         new = json.loads(re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S))
         if not isinstance(new, dict):

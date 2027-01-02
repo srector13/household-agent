@@ -506,7 +506,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
         rest = [i for i in d["todos"] if i["kind"] != "event" and i["item_id"] not in called]
         rest.sort(key=lambda i: (0, i["state"].get("due"), i["state"].get("due_time") or "") if i["state"].get("due")
                   else (1, "", ""))
-        extra = {"owes_reply": p["owes_reply"], "coming_up": social.coming_up(p, now),
+        # a question you dismissed or snoozed in Needs Attention is not owed on their page either
+        owed = p["owes_reply"]
+        if owed and f"reply:{owed['event_id']}" in social.nudges(now.date()):
+            owed = None
+        extra = {"owes_reply": owed, "coming_up": social.coming_up(p, now),
                  "dates": social.dated(p, datetime.now(cfg.tz).date()), "timeline": moments, "timeline_more": more,
                  "gifts_given": [{"item_id": g["item_id"], "title": g["title"].split(" · ")[0], "at": g["completed_at"]}
                                  for g in social.gifts_given(p["label"])],
@@ -903,9 +907,11 @@ def build_router(*, cfg, db, pipeline, daily, health, queue, external, people, w
 
     @r.post("/learning/pending/{proposal_id}")
     async def learning_pending(proposal_id: str, body: dict = Body(...)):
-        """Keep (it's used from the next message on) or ignore (never suggested again) one learned thing."""
+        """Keep (it's used from the next message on) or ignore (never suggested again) one learned thing.
+        `text` with keep is your own wording of it (brain ≥ 0.34)."""
         try:
-            ok = _learning().act(proposal_id, str(body.get("action") or ""))
+            text = body.get("text")
+            ok = _learning().act(proposal_id, str(body.get("action") or ""), str(text) if isinstance(text, str) else None)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         if not ok:

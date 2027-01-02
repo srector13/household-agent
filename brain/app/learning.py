@@ -15,6 +15,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from .profiles import alike
+
 log = logging.getLogger("brain.learning")
 
 MAX_LESSONS = 40
@@ -50,8 +52,10 @@ PROMPT = (
     "Rules are short imperative sentences in plain English about HOW I like things done: times, lists, titles, "
     "what to skip, how to word things (\"Untimed chores from Sarah are for the evening.\", \"Don't make reminders "
     "from store receipts.\", \"Gift ideas from Sarah are usually for someone she mentions, not for her.\"). Never "
-    "write rules about who someone is or what a person is called — that is tracked elsewhere. If nothing is worth "
-    "learning, return empty lists. Reply as JSON.")
+    "write rules about who someone is or what a person is called — that is tracked elsewhere. A rule must be "
+    "general: never a rule about one message, one day or one item, and never a restatement of a rule already on the "
+    "list in other words. Rules I rejected are listed too: never add those again, reworded or not. If nothing is "
+    "worth learning, return empty lists. Reply as JSON.")
 
 CORRECTIONS = ("edited", "rescheduled", "snoozed", "cancelled", "undone", "rejected", "deleted", "weather_kept")
 
@@ -246,6 +250,10 @@ class Learning:
     # ---- proposals: what the night learned waits for you (keep / ignore), one thing at a time ----
     PENDING = "learned_pending"
     DISMISSED = "learned_dismissed"
+    QUIET = "learned_quiet"
+    # After you answer what the night said about who someone is or their one-line summary, it says no more
+    # about that for a while: a summary can always be worded another way.
+    QUIET_DAYS = {"keep": 14, "ignore": 45}
 
     def pending(self) -> list[dict[str, Any]]:
         return list(self.db.kv_get(self.PENDING, []) or [])
@@ -259,17 +267,63 @@ class Learning:
         what = " ".join(str(p.get("value") or p.get("text") or "").split()).lower()
         return f"{p.get('kind')}|{who}|{p.get('field') or ''}|{p.get('lesson_id') or ''}|{what}"
 
+    @staticmethod
+    def _parts(fp: str) -> tuple[str, str, str, str, str]:
+        """A fingerprint back into (kind, who, field, lesson id, what)."""
+        kind, who, field, lesson_id, what = (fp.split("|", 4) + [""] * 5)[:5]
+        return kind, who, field, lesson_id, what
+
+    @classmethod
+    def same_thing(cls, a: str, b: str) -> bool:
+        """Two fingerprints that say one thing: the same kind, person and field, in the same or other words."""
+        if a == b:
+            return True
+        x, y = cls._parts(a), cls._parts(b)
+        if x[:3] != y[:3]:
+            return False
+        if x[0] == "lesson_drop":
+            return x[3] == y[3]
+        if x[0] == "person" and x[2] in ("also_called", "dates"):
+            return x[4] == y[4]          # a name or a date is only itself
+        return alike(x[4], y[4])
+
+    def dismissed(self) -> list[str]:
+        return list(self.db.kv_get(self.DISMISSED, []) or [])
+
+    def rejected_about(self, label: str) -> list[str]:
+        """What you ignored about one person, as they were worded, for the model."""
+        low = label.strip().lower()
+        return [what for kind, who, _, _, what in map(self._parts, self.dismissed()) if kind == "person" and who == low and what]
+
+    def _quiet(self, now: datetime | None = None) -> dict[str, str]:
+        today = (now or datetime.now(timezone.utc)).date().isoformat()
+        return {k: v for k, v in (self.db.kv_get(self.QUIET, {}) or {}).items() if v > today}
+
+    def _hush(self, p: dict[str, Any], action: str) -> None:
+        if p.get("kind") != "person" or p.get("field") not in ("relationship", "summary"):
+            return
+        if action == "keep" and p["field"] == "relationship":
+            return   # a kept relationship may still be corrected the next night
+        quiet = self._quiet()
+        until = datetime.now(timezone.utc).date() + timedelta(days=self.QUIET_DAYS[action])
+        quiet[f"{((p.get('person') or {}).get('label') or '').strip().lower()}|{p['field']}"] = until.isoformat()
+        self.db.kv_set(self.QUIET, quiet)
+
     def propose(self, proposals: list[dict[str, Any]], at: str) -> list[dict[str, Any]]:
-        """Queue new proposals. Skips ones already waiting or that you ignored before; a newer relationship
-        or summary for someone replaces the one still waiting (no pile of rewrites)."""
+        """Queue new proposals. Skips ones already waiting or that you ignored before, in the same or other
+        words; a newer relationship or summary for someone replaces the one still waiting (no pile of
+        rewrites), and is not suggested at all for a while after you answered the last one."""
         queue = self.pending()
-        dismissed = set(self.db.kv_get(self.DISMISSED, []) or [])
+        dismissed = self.dismissed()
+        quiet = self._quiet()
         added = []
         for p in proposals:
             p = {"id": "LP" + uuid.uuid4().hex[:10], "at": at, "detail": None, "person": None, "field": None,
                  "value": None, "lesson_id": None, **p}
             fp = self.fingerprint(p)
-            if fp in dismissed or any(self.fingerprint(q) == fp for q in queue):
+            if any(self.same_thing(fp, d) for d in dismissed) or any(self.same_thing(fp, self.fingerprint(q)) for q in queue):
+                continue
+            if p["kind"] == "person" and f"{((p['person'] or {}).get('label') or '').strip().lower()}|{p['field']}" in quiet:
                 continue
             if p["kind"] == "person" and p["field"] in ("relationship", "summary"):
                 who = (p["person"] or {}).get("label", "").lower()
@@ -280,21 +334,41 @@ class Learning:
         self._save_pending(queue)
         return added
 
-    def act(self, proposal_id: str, action: str) -> bool:
-        """keep → it's applied (used from the next message on); ignore → dropped and never suggested again."""
+    def act(self, proposal_id: str, action: str, text: str | None = None) -> bool:
+        """keep → it's applied (used from the next message on); ignore → dropped and never suggested again,
+        in those words or others. `text` with keep is your own wording: that is what's kept, and the night's
+        wording counts as ignored."""
         if action not in ("keep", "ignore"):
             raise ValueError("action must be keep or ignore")
         queue = self.pending()
         p = next((q for q in queue if q["id"] == proposal_id), None)
         if not p:
             return False
+        mine = " ".join((text or "").split())[:240]
+        edited = action == "keep" and bool(mine) and p["kind"] != "lesson_drop" and mine != self.editable(p)
+        if action == "ignore" or edited:
+            self.db.kv_set(self.DISMISSED, [*self.dismissed(), self.fingerprint(p)][-800:])
         if action == "keep":
-            self._apply(p)
-        else:
-            dis = [*(self.db.kv_get(self.DISMISSED, []) or []), self.fingerprint(p)]
-            self.db.kv_set(self.DISMISSED, dis[-500:])
+            self._apply(self._reworded(p, mine) if edited else p)
+        self._hush(p, action)
         self._save_pending([q for q in queue if q["id"] != proposal_id])
         return True
+
+    @staticmethod
+    def editable(p: dict[str, Any]) -> str | None:
+        """The words of a proposal you may change before keeping it (None: there is nothing to reword)."""
+        if p.get("kind") == "lesson_drop":
+            return None
+        return p.get("value") if p.get("kind") in ("person", "lesson_change") else p.get("text")
+
+    @staticmethod
+    def _reworded(p: dict[str, Any], mine: str) -> dict[str, Any]:
+        q = dict(p)
+        if q["kind"] == "lesson":
+            q["text"] = mine
+        else:
+            q["value"] = mine
+        return q
 
     def _apply(self, p: dict[str, Any]) -> None:
         kind = p["kind"]
@@ -322,12 +396,13 @@ class Learning:
         props = []
         for ad in (ops.get("add") or [])[:MAX_ADDS]:
             t = " ".join(str(ad.get("text") or "").split())[:240]
-            if t and t.lower() not in {l["text"].lower() for l in by.values()}:
+            # a rule the list already has, in these words or others, is not new
+            if t and not any(alike(t, l["text"]) for l in by.values()):
                 props.append({"kind": "lesson", "text": t, "detail": "A new house rule, from what you changed lately"})
         for rv in ops.get("revise") or []:
             t = " ".join(str(rv.get("text") or "").split())[:240]
             old = by.get(rv.get("id"))
-            if old and t and old.get("source") != "you" and t != old["text"]:
+            if old and t and old.get("source") != "you" and not alike(t, old["text"]):
                 props.append({"kind": "lesson_change", "text": t, "value": t, "lesson_id": old["id"],
                               "detail": f"Instead of: “{old['text']}”"})
         for rid in ops.get("remove") or []:
@@ -343,8 +418,11 @@ class Learning:
 
     async def learn_lessons(self, signals: list[str], now: datetime) -> dict[str, Any]:
         current = "\n".join(f"[{l['id']}] {l['text']} (seen {l['seen']}×)" for l in self.lessons()) or "(none yet)"
+        no = [what for kind, _, _, _, what in map(self._parts, self.dismissed()) if kind == "lesson" and what][-30:]
+        rejected = ("\n\nRules I rejected (never add these again, reworded or not):\n"
+                    + "\n".join(f"- {r}" for r in no)) if no else ""
         messages = [{"role": "system", "content": PROMPT},
-                    {"role": "user", "content": "Current rules:\n" + current + "\n\nMy corrections:\n"
+                    {"role": "user", "content": "Current rules:\n" + current + rejected + "\n\nMy corrections:\n"
                                                 + "\n".join(f"- {s}" for s in signals)}]
         raw = await self.llm.complete_json(messages, OPS_SCHEMA, "lessons")
         ops = json.loads(re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S))
@@ -384,7 +462,7 @@ class Learning:
             waiting = {(q.get("person") or {}).get("label", "").lower() for q in self.pending()}
             for p in self.profiles.due_people(since, skip_backfill=waiting):
                 try:
-                    props = await self.profiles.update_person(p, since, sigs)
+                    props = await self.profiles.update_person(p, since, sigs, self.rejected_about(p["label"]))
                 except Exception as e:  # noqa: BLE001
                     log.warning("learning: profile %s failed: %r", p["label"], e)
                     error = f"couldn't reach your model ({e})"
